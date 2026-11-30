@@ -39,8 +39,19 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=5f378bee" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=13842ac8" defer></script>' : ''}
 </head><body>${content}</body></html>`;
+}
+
+// Günlük fiyat: "150 ₺ (adet 15 ₺)". Adet sayısı birimden okunur ("1 poşet · 10 adet").
+const tl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+function priceBlock(product) {
+  const price = Number(product.price);
+  if (!(price > 0)) return '';
+  const per = Number((String(product.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
+  const d = String(product.priceDate || ''), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const label = !d ? 'Güncel fiyat' : d === today ? 'Bugünün fiyatı' : d.slice(8, 10) + '.' + d.slice(5, 7) + ' fiyatı';
+  return `<p class="price" data-price><small>${label}</small><strong>${tl(price)}</strong>${per > 1 ? ` <span>(adet ${tl(Math.round(price / per * 100) / 100)})</span>` : ''}</p>`;
 }
 
 function renderProduct(product) {
@@ -48,7 +59,7 @@ function renderProduct(product) {
     <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
     <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
     <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
-    <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>
+    <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}
     <div class="product-actions"><div class="stepper">
     <button type="button" data-less aria-label="${escapeHtml(product.name)} ekleme miktarını azalt">−</button>
     <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} ekleme miktarı">
@@ -183,7 +194,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=5f378bee" defer></script>`);
+    </article></main><script src="/site.js?v=13842ac8" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -489,14 +500,14 @@ async function loadCatalog() {
     clearTimeout(t);
     if (!res.ok) return null;
     const f = (await res.json()).fields || {};
-    return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [] };
+    return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [], priceDate: f.priceDate ? fsDec(f.priceDate) : '' };
   } catch (e) { return null; }
 }
 // Şablonun beklediği biçim: etkin ürünler, kategori adı eklenmiş, yeni ürünler önce
 function storefrontData(c) {
   const cats = new Map(c.categories.map(x => [x.id, x.name]));
   const products = c.products.filter(p => p.active !== false && p.active !== 0 && cats.has(p.category_id))
-    .map(p => ({ ...p, category: cats.get(p.category_id) }))
+    .map(p => ({ ...p, category: cats.get(p.category_id), priceDate: c.priceDate }))
     .sort((a, b) => (b.is_new ? 1 : 0) - (a.is_new ? 1 : 0) || a.name.localeCompare(b.name, 'tr'));
   return { categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
     campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
@@ -552,7 +563,7 @@ function initContact() {
   if (document.querySelector('#copy-text')) return initContact();
   if (!document.querySelector('#order-form')) return;
   const live = await loadCatalog();
-  if (live && JSON.stringify(live) !== JSON.stringify(YH_DEFAULT_CATALOG)) showPage(renderStorefront(storefrontData(live)));
+  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(renderStorefront(storefrontData(live)));
   initOrderForm();
 })();
 

@@ -269,3 +269,30 @@ function orderToSale(id) {
   applyFilters = function () { const r = origApply.apply(this, arguments); renderOrders(); return r; };
 })();
 window.addEventListener('DOMContentLoaded', renderOrders);
+
+// ---------- Yeni sipariş bildirimi ----------
+// Buluttan (siteden veya öbür telefondan) yeni sipariş gelince üstte bildirim; uygulama arka plandaysa telefon bildirimi.
+function notifyNewOrders(list) {
+  if (!list.length) return;
+  const o = list[0], title = list.length > 1 ? `${list.length} yeni sipariş geldi` : 'Yeni sipariş: ' + (o.business || 'Site');
+  const body = list.length > 1 ? list.map(x => x.business).join(', ') : orderSummary(o) + (o.district ? ' · ' + o.district : '');
+  let t = document.getElementById('order-toast');
+  if (!t) {
+    t = document.createElement('button'); t.type = 'button'; t.id = 'order-toast'; t.className = 'or-toast'; t.setAttribute('role', 'alert');
+    t.onclick = () => { t.classList.remove('show'); switchTab('tab-orders', true); };
+    document.body.appendChild(t);
+  }
+  t.innerHTML = `<i class="fa-solid fa-bell"></i><span><b>${esc(title)}</b><small>${esc(body)}</small></span><em>Gör ›</em>`;
+  t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 10000);
+  try { navigator.vibrate && navigator.vibrate([150, 80, 150]); } catch (e) {}
+  if (document.hidden && window.Notification && Notification.permission === 'granted' && navigator.serviceWorker)
+    navigator.serviceWorker.ready.then(r => r.showNotification(title, { body, icon: 'img/apple-touch-icon.png', tag: 'yeni-siparis' })).catch(() => {});
+}
+function askOrderNotify() {
+  Notification.requestPermission().then(updateNotifyBtn).catch(updateNotifyBtn);
+}
+function updateNotifyBtn() {
+  const b = document.getElementById('notify-btn');
+  if (b) b.classList.toggle('hidden', !(window.Notification && Notification.permission === 'default'));
+}
+updateNotifyBtn();

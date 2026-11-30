@@ -214,7 +214,9 @@ window.__ktApplyData = function (d) {
   cardPays = normList(d.cardPays, normCardPay);
   cashMoves = normList(d.cashMoves, normMove);
   wastes = normList(d.wastes, normWaste);
+  const known = new Set(orders.map(o => o.id));
   orders = normList(d.orders, normOrder);
+  const arrived = orders.filter(o => o.state === 'yeni' && !known.has(o.id));
   try {
     localStorage.setItem('tp_sales', JSON.stringify(sales));
     localStorage.setItem('tp_purchases', JSON.stringify(purchases));
@@ -229,4 +231,5 @@ window.__ktApplyData = function (d) {
   } catch (e) { throw new Error('Bulut verisi alındı fakat bu cihaza kaydedilemedi: ' + e.message); }
   const bizInput = document.getElementById('stmt-biz'); if (bizInput && typeof d.biz === 'string') bizInput.value = d.biz;
   applyFilters(); renderCash(); renderStatement(); updateBackupBanner(); renderOrders();
+  notifyNewOrders(arrived);
 };

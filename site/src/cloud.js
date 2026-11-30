@@ -34,14 +34,14 @@ async function loadCatalog() {
     clearTimeout(t);
     if (!res.ok) return null;
     const f = (await res.json()).fields || {};
-    return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [] };
+    return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [], priceDate: f.priceDate ? fsDec(f.priceDate) : '' };
   } catch (e) { return null; }
 }
 // Şablonun beklediği biçim: etkin ürünler, kategori adı eklenmiş, yeni ürünler önce
 function storefrontData(c) {
   const cats = new Map(c.categories.map(x => [x.id, x.name]));
   const products = c.products.filter(p => p.active !== false && p.active !== 0 && cats.has(p.category_id))
-    .map(p => ({ ...p, category: cats.get(p.category_id) }))
+    .map(p => ({ ...p, category: cats.get(p.category_id), priceDate: c.priceDate }))
     .sort((a, b) => (b.is_new ? 1 : 0) - (a.is_new ? 1 : 0) || a.name.localeCompare(b.name, 'tr'));
   return { categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
     campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
@@ -97,6 +97,6 @@ function initContact() {
   if (document.querySelector('#copy-text')) return initContact();
   if (!document.querySelector('#order-form')) return;
   const live = await loadCatalog();
-  if (live && JSON.stringify(live) !== JSON.stringify(YH_DEFAULT_CATALOG)) showPage(renderStorefront(storefrontData(live)));
+  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(renderStorefront(storefrontData(live)));
   initOrderForm();
 })();

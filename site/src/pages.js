@@ -42,12 +42,23 @@ ${storefront ? '<meta property="og:type" content="website"><meta property="og:ti
 </head><body>${content}</body></html>`;
 }
 
+// Günlük fiyat: "150 ₺ (adet 15 ₺)". Adet sayısı birimden okunur ("1 poşet · 10 adet").
+const tl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+function priceBlock(product) {
+  const price = Number(product.price);
+  if (!(price > 0)) return '';
+  const per = Number((String(product.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
+  const d = String(product.priceDate || ''), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const label = !d ? 'Güncel fiyat' : d === today ? 'Bugünün fiyatı' : d.slice(8, 10) + '.' + d.slice(5, 7) + ' fiyatı';
+  return `<p class="price" data-price><small>${label}</small><strong>${tl(price)}</strong>${per > 1 ? ` <span>(adet ${tl(Math.round(price / per * 100) / 100)})</span>` : ''}</p>`;
+}
+
 function renderProduct(product) {
   return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}">
     <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
     <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
     <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
-    <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>
+    <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}
     <div class="product-actions"><div class="stepper">
     <button type="button" data-less aria-label="${escapeHtml(product.name)} ekleme miktarını azalt">−</button>
     <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} ekleme miktarı">

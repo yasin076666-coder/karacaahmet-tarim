@@ -332,3 +332,7 @@ textarea { resize: vertical; }
 }
 .hero-help { display:inline-block; font-size:.9rem; margin-top:.65rem; color:#e1e9d8; }
 html { scroll-behavior:auto; }
+.price { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .4rem; margin-top: .2rem; }
+.price small { flex-basis: 100%; color: #426337; font-size: .78rem; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; }
+.price strong { font-size: 1.45rem; color: var(--green); line-height: 1.1; }
+.price span { color: var(--muted); font-size: .9rem; font-weight: 650; }

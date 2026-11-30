@@ -1,6 +1,6 @@
 // Önce ağ, ağ yoksa ya da çok yavaşsa önbellek: internet iyiyken her zaman güncel dosya gelir,
 // internet yokken veya 3 sn içinde cevap gelmezse uygulama son çalışan sürümüyle açılır.
-const CACHE = 'kt-v4'; // sürüm yükselince eski dosyalar silinir
+const CACHE = 'kt-v5'; // sürüm yükselince eski dosyalar silinir
 const TIMEOUT = 3000;      // ağı bu kadar bekle
 const SLOW_WINDOW = 15000; // ağ bir kez yavaş kaldıysa bu süre boyunca önbellekten hemen ver
 // Önbelleğe alınacak dış kaynaklar (Firebase SDK, ikonlar). Firestore/kimlik istekleri asla önbelleğe girmez.
@@ -36,4 +36,9 @@ self.addEventListener('fetch', e => {
       throw err;
     }
   })());
+});
+// Yeni sipariş bildirimine dokununca uygulamayı öne getir
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow('/')));
 });

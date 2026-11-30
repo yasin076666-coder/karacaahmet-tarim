@@ -1,0 +1,133 @@
+// ================= SİTE ÜRÜNLERİ VE GÜNLÜK FİYAT (Yeşil Hat Antalya) =================
+// Site, ürünleri Firestore'daki site/catalog belgesinden okur. Buradaki her değişiklik hemen sitede görünür.
+// Bu belge herkese açık okunur: içine yalnızca sitede görünecek bilgi yazılır.
+const SITE_URL = 'https://yesilhat-antalya.web.app';
+const SITE_DEFAULT = {
+  categories: [{ id: 'yesillikler', name: 'Yeşillikler' }],
+  products: [{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/marul.webp', active: 1, is_new: 0 }],
+  campaigns: [], priceDate: ''
+};
+let siteCat = null;      // sunucudan okunan katalog
+let siteEditId = null;   // düzenlenen ürün ('' = yeni ürün)
+let sitePhoto = null;    // formda seçilen yeni fotoğraf (data URL)
+
+const siteSlug = s => String(s || '').toLocaleLowerCase('tr').replace(/[çğıöşü]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[c]))
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'urun';
+const sitePer = unit => Number((String(unit || '').match(/(\d+)\s*adet/i) || [])[1]) || 0;
+const siteTl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+const siteImg = src => !src ? '' : src.startsWith('/') ? SITE_URL + src : src;
+function siteMsg(t, tone) { const el = document.getElementById('site-msg'); el.textContent = t; el.className = 'sc-msg' + (tone ? ' sc-' + tone : ''); }
+function siteDb() { return firebase.firestore().collection('site').doc('catalog'); }
+
+async function openSiteCatalog() {
+  siteCat = null; siteShowForm(false); openModal('site-modal');
+  document.getElementById('site-list').innerHTML = '';
+  const user = window.firebase && firebase.apps.length && firebase.auth().currentUser;
+  if (!user) return siteMsg('Siteyi yönetmek için önce ⚙️ Ayarlar’dan bulut hesabına giriş yapın.', 'err');
+  siteMsg('Site ürünleri okunuyor…');
+  try {
+    const snap = await siteDb().get({ source: 'server' });
+    siteCat = Object.assign({}, SITE_DEFAULT, snap.exists ? snap.data() : {});
+    siteCat.products = (siteCat.products || []).map(p => Object.assign({}, p));
+    siteMsg(''); renderSiteCatalog();
+  } catch (e) { siteMsg('Site ürünleri okunamadı (internet bağlantısını kontrol edin): ' + e.message, 'err'); }
+}
+
+function renderSiteCatalog() {
+  const d = siteCat.priceDate;
+  document.getElementById('site-date').textContent = d ? (d === getTodayString() ? 'Fiyatlar bugün güncellendi' : 'Son fiyat güncellemesi: ' + d.split('-').reverse().join('.')) : 'Henüz fiyat girilmedi';
+  document.getElementById('site-list').innerHTML = siteCat.products.map(p => `
+    <div class="sc-row${p.active ? '' : ' sc-off'}">
+      <div class="sc-img">${p.image ? `<img src="${esc(siteImg(p.image))}" alt="">` : '<i class="fa-solid fa-leaf"></i>'}</div>
+      <div class="sc-info"><b>${esc(p.name)}</b><small>${esc(p.unit)}${p.active ? '' : ' · sitede gizli'}</small>
+        <label class="sc-price"><input type="number" inputmode="decimal" min="0" step="any" data-price="${esc(p.id)}" value="${p.price > 0 ? p.price : ''}" placeholder="Fiyat" oninput="sitePriceInput(this)"> ₺
+        <span data-per-of="${esc(p.id)}">${sitePerText(p.price, p.unit)}</span></label></div>
+      <button type="button" class="or-btn" onclick="siteEditProduct('${esc(p.id)}')" aria-label="${esc(p.name)} düzenle"><i class="fa-solid fa-pen"></i></button>
+    </div>`).join('') || '<p class="sc-empty">Sitede ürün yok. Aşağıdan ürün ekleyin.</p>';
+}
+function sitePerText(price, unit) { const per = sitePer(unit); return price > 0 && per > 1 ? `(adet ${siteTl(round2(price / per))})` : ''; }
+function sitePriceInput(el) {
+  const p = siteCat.products.find(x => x.id === el.dataset.price);
+  document.querySelector(`[data-per-of="${CSS.escape(p.id)}"]`).textContent = sitePerText(num(el.value), p.unit);
+}
+
+// Katalog belgesini yaz. Kategoriler ürünlerden çıkarılır; fiyat tarihi bugüne ayarlanır.
+async function sitePublish(okText) {
+  const cats = new Map();
+  siteCat.products.forEach(p => { if (!cats.has(p.category_id)) cats.set(p.category_id, p._cat || (siteCat.categories.find(c => c.id === p.category_id) || {}).name || 'Ürünler'); });
+  const products = siteCat.products.map(({ _cat, ...p }) => p);
+  const doc = { categories: [...cats].map(([id, name]) => ({ id, name })), products, campaigns: siteCat.campaigns || [], priceDate: getTodayString() };
+  // shortcut: fotoğraflar belgenin içinde (Firestore belge sınırı 1 MB, ~15-20 ürün), daha fazlası için Firebase Storage (Blaze plan) gerekir
+  if (JSON.stringify(doc).length > 950000) return siteMsg('Fotoğraflar çok yer kaplıyor; bir ürünün fotoğrafını kaldırın veya ürün sayısını azaltın.', 'err'), false;
+  siteMsg('Sitede yayınlanıyor…');
+  try {
+    await siteDb().set(Object.assign({}, doc, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }));
+    Object.assign(siteCat, doc); siteCat.products = products.map(p => Object.assign({}, p));
+    renderSiteCatalog(); siteMsg(okText || 'Sitede yayınlandı ✓', 'ok'); return true;
+  } catch (e) {
+    siteMsg(/permission/i.test(e.message) ? 'Bu hesabın siteyi değiştirme yetkisi yok.' : 'Yayınlanamadı (internet bağlantısını kontrol edin): ' + e.message, 'err'); return false;
+  }
+}
+// Listede yazılan fiyatları ürünlere aktar (yayınlanmamış fiyat başka işlemde kaybolmasın)
+function siteSyncPrices() {
+  document.querySelectorAll('[data-price]').forEach(el => { const p = siteCat.products.find(x => x.id === el.dataset.price); if (p) p.price = round2(num(el.value)); });
+}
+function sitePublishPrices() { siteSyncPrices(); return sitePublish('Günlük fiyatlar sitede yayınlandı ✓'); }
+
+// ---------- Ürün formu ----------
+function siteShowForm(show) {
+  document.getElementById('site-form').classList.toggle('hidden', !show);
+  document.getElementById('site-main').classList.toggle('hidden', show);
+}
+function siteEditProduct(id) {
+  siteSyncPrices();
+  const p = siteCat.products.find(x => x.id === id) || { name: '', description: '', unit: '', price: '', image: '', active: 1, is_new: 1, category_id: '' };
+  siteEditId = id || ''; sitePhoto = null;
+  const f = document.getElementById('site-form');
+  f.querySelector('h4').textContent = id ? 'Ürünü düzenle' : 'Yeni ürün';
+  f.elements.name.value = p.name; f.elements.description.value = p.description || ''; f.elements.unit.value = p.unit || '';
+  f.elements.price.value = p.price > 0 ? p.price : ''; f.elements.active.checked = !!p.active; f.elements.isNew.checked = !!p.is_new;
+  f.elements.category.value = (siteCat.categories.find(c => c.id === p.category_id) || {}).name || (siteCat.categories[0] || {}).name || 'Yeşillikler';
+  document.getElementById('site-cats').innerHTML = siteCat.categories.map(c => `<option value="${esc(c.name)}">`).join('');
+  f.elements.photo.value = '';
+  document.getElementById('site-photo-prev').innerHTML = p.image ? `<img src="${esc(siteImg(p.image))}" alt="">` : '';
+  document.getElementById('site-del').classList.toggle('hidden', !id);
+  siteMsg(''); siteShowForm(true);
+}
+// Fotoğrafı sitedeki kart boyutuna (600×400) kırp ve küçült
+function sitePhotoPicked(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const W = 600, H = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
+    c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    let data = c.toDataURL('image/webp', 0.72);
+    if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/jpeg', 0.75); // iPhone Safari webp üretemeyebilir
+    sitePhoto = data; URL.revokeObjectURL(url);
+    document.getElementById('site-photo-prev').innerHTML = `<img src="${data}" alt="">`;
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); siteMsg('Fotoğraf açılamadı.', 'err'); };
+  img.src = url;
+}
+async function siteSaveProduct() {
+  const f = document.getElementById('site-form'), v = k => f.elements[k].value.trim();
+  if (!v('name')) return siteMsg('Ürün adını yazın.', 'err');
+  if (!v('unit')) return siteMsg('Satış birimini yazın (örn. 1 poşet · 10 adet).', 'err');
+  const cat = v('category') || 'Ürünler';
+  let p = siteCat.products.find(x => x.id === siteEditId);
+  if (!p) {
+    let id = siteSlug(v('name')), i = 2; while (siteCat.products.some(x => x.id === id)) id = siteSlug(v('name')) + '-' + i++;
+    p = { id, image: '' }; siteCat.products.push(p);
+  }
+  Object.assign(p, { name: v('name').slice(0, 80), description: v('description').slice(0, 300), unit: v('unit').slice(0, 40), price: round2(num(v('price'))),
+    category_id: siteSlug(cat), _cat: cat.slice(0, 40), active: f.elements.active.checked ? 1 : 0, is_new: f.elements.isNew.checked ? 1 : 0 });
+  if (sitePhoto) p.image = sitePhoto;
+  if (await sitePublish('Ürün kaydedildi ve sitede yayınlandı ✓')) siteShowForm(false);
+}
+async function siteDeleteProduct() {
+  const p = siteCat.products.find(x => x.id === siteEditId); if (!p) return;
+  if (!confirm(`${p.name} siteden kaldırılsın mı?`)) return;
+  siteCat.products = siteCat.products.filter(x => x !== p);
+  if (await sitePublish(p.name + ' siteden kaldırıldı ✓')) siteShowForm(false);
+}

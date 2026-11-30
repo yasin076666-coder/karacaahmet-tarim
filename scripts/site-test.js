@@ -121,5 +121,40 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   let st = ''; for (let i = 0; i < 40 && st !== 'hazir'; i++) { await dp.waitForTimeout(250); const r = await (await api(`${DOCS}/users/${OWNER}/orders/${id}`, {}, true)).json(); st = r.fields.data.mapValue.fields.state.stringValue; }
   check(st === 'hazir', 'defter sahibi siparişi güncelleyebiliyor (durum buluta gitti)');
 
+  console.log('6) Yeni sipariş bildirimi');
+  const id2 = uuid(); await commit(OWNER, id2, order(id2, { business: 'Lezzet Kafe' }));
+  check(await dp.waitForFunction(() => { const t = document.getElementById('order-toast'); return t && t.classList.contains('show') && t.textContent.includes('Lezzet Kafe'); }, null, { timeout: 15000 }).then(() => true, () => false), 'siteden sipariş gelince üstte "Yeni sipariş: Lezzet Kafe" bildirimi');
+  await dp.click('#order-toast');
+  check(await dp.evaluate(() => !document.getElementById('tab-orders').classList.contains('hidden') && !document.getElementById('order-toast').classList.contains('show')), 'bildirime dokununca Sipariş sekmesi açılıyor');
+  await dp.evaluate(x => setOrderState(x, 'hazir'), id2); await dp.waitForTimeout(1500);
+  check(await dp.evaluate(() => !document.getElementById('order-toast').classList.contains('show')), 'kendi yaptığımız değişiklik bildirim çıkarmıyor');
+
+  console.log('7) Site ürünleri ve günlük fiyat (defterden)');
+  await dp.evaluate(() => openSiteCatalog());
+  await dp.waitForFunction(() => document.querySelectorAll('#site-list .sc-row').length === 3);
+  await dp.fill('[data-price="kivircik-marul"]', '150');
+  check((await dp.locator('[data-per-of="kivircik-marul"]').innerText()) === '(adet 15 ₺)', 'fiyat yazınca adet fiyatı hesaplanıyor: (adet 15 ₺)');
+  await dp.click('text=Günlük fiyatları yayınla'); await dp.waitForSelector('#site-msg.sc-ok');
+  const today = await dp.evaluate(() => getTodayString());
+  let cdoc = (await (await api(`${DOCS}/site/catalog`)).json()).fields;
+  check(cdoc.priceDate.stringValue === today && cdoc.products.arrayValue.values.find(v => v.mapValue.fields.id.stringValue === 'kivircik-marul').mapValue.fields.price.integerValue === '150', 'fiyat ve bugünün tarihi siteye yazıldı');
+  await dp.evaluate(() => siteEditProduct(''));
+  await dp.fill('#site-form [name=name]', 'Roka'); await dp.fill('#site-form [name=unit]', '1 kasa · 20 adet'); await dp.fill('#site-form [name=price]', '90');
+  await dp.fill('#site-form [name=category]', 'Yeşillikler'); await dp.check('#site-form [name=active]');
+  await dp.setInputFiles('#site-form [name=photo]', path.join(ROOT, 'site/public/img/marul.webp'));
+  await dp.waitForSelector('#site-photo-prev img');
+  await dp.click('#site-form button[type=submit]'); await dp.waitForSelector('#site-msg.sc-ok');
+  check(await dp.evaluate(() => !document.getElementById('site-main').classList.contains('hidden') && document.querySelectorAll('#site-list .sc-row').length === 4), 'yeni ürün listeye eklendi');
+  p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"]'));
+  const kv = await p.locator('[data-product="kivircik-marul"] [data-price]').textContent();
+  check(/Bugünün fiyatı/i.test(kv) && /150 ₺/.test(kv) && kv.includes('(adet 15 ₺)'), 'sitede: Bugünün fiyatı 150 ₺ (adet 15 ₺) → ' + kv.replace(/\s+/g, ' '));
+  check((await p.locator('[data-product="roka"] img').getAttribute('src')).startsWith('data:image/'), 'yeni ürün fotoğrafıyla sitede');
+  check((await p.locator('[data-product="roka"] [data-price]').innerText()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
+  await p.context().close();
+  await dp.evaluate(() => siteEditProduct('roka')); await dp.click('#site-del'); await dp.waitForSelector('#site-msg.sc-ok');
+  p = await site(); await p.waitForTimeout(800);
+  check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');
+  await p.context().close();
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
