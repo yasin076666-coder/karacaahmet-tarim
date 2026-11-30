@@ -303,7 +303,8 @@ async function pushSubscribe() {
   const { endpoint, keys } = sub.toJSON();
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
   const id = [...new Uint8Array(hash)].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('');
-  const book = window.__ktBook || user.uid; // ortak defterde ana hesabın bildirim listesine yazılır
+  const book = window.__ktBook; // ortak defterde ana hesabın bildirim listesine yazılır
+  if (!book) return false;     // hesap kontrolü bitmeden yazma (yanlış deftere düşmesin)
   await firebase.firestore().collection('users').doc(book).collection('push').doc(id)
     .set({ ownerUid: book, sub: { endpoint, keys }, ua: navigator.userAgent.slice(0, 200), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
   localStorage.setItem('tp_push', id);
@@ -324,10 +325,9 @@ function updateNotifyBtn() {
   const ios = /iPhone|iPad/.test(navigator.userAgent) && !pushOk();
   b.classList.toggle('hidden', !(ios || p === 'default' || (p === 'granted' && !localStorage.getItem('tp_push'))));
 }
-// Açılışta: izin varsa aboneliği tazele (telefon değiştirmiş olabilir); bildirime dokunulunca Sipariş sekmesi
+// Bildirime dokunulunca Sipariş sekmesi (abonelik tazeleme firebase-sync.js'te, defter belli olunca)
 window.addEventListener('load', () => {
   if (location.hash === '#siparis') switchTab('tab-orders', true);
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'siparis') switchTab('tab-orders', true); });
-  if (window.firebase && firebase.apps.length) firebase.auth().onAuthStateChanged(u => { if (u) siteRefreshCache(); if (u) pushSubscribe().catch(() => {}).finally(updateNotifyBtn); });
 });
 updateNotifyBtn();

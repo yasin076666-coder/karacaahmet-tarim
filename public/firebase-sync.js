@@ -270,9 +270,10 @@
       if (d.exists && (d.data().uid === u.uid || u.emailVerified)) return { book: BOOK_OWNER, role: 'member', name: d.data().name };
       return { book: u.uid, role: 'self', revoked: cached.uid === u.uid && (cached.role === 'member' || cached.role === 'revoked') };
     } catch (e) {
-      // İnternet yoksa son bilinen hâl (ilk girişte bilinmiyorsa kendi defteri)
+      // Kontrol edilemedi (internet yok/yavaş): son bilinen hâl. Bilinmiyorsa yanlış deftere bağlanmamak için bekle ve tekrar dene.
       if (cached.uid === u.uid && cached.role === 'revoked') return { revoked: true };
-      return cached.uid === u.uid && cached.book ? cached : { book: u.uid, role: u.uid === BOOK_OWNER ? 'owner' : 'self' };
+      if (cached.uid === u.uid && cached.book) return cached;
+      return { retry: true, error: e.message };
     }
   }
   let authSeq = 0;
@@ -285,6 +286,7 @@
     say('Hesap kontrol ediliyor…');
     const r = await resolveBook(user);
     if (seq !== authSeq) return;
+    if (r.retry) { say('Hesap kontrol edilemedi, tekrar deneniyor… (' + r.error + ')', 'error'); setTimeout(() => { if (user && seq === authSeq) authChanged(user); }, 5000); return; }
     if (r.revoked) {   // ana hesap bu kullanıcıyı çıkardı: ortak defterin bu telefondaki kopyası kaldırılır
       detach(); try { localStorage.setItem('tp_book', JSON.stringify({ uid: user.uid, role: 'revoked' })); localStorage.removeItem('tp_synced'); } catch (e) {}
       window.__ktApplyData({ sales: [], purchases: [], expenses: [], cards: [], cardPays: [], cashMoves: [], wastes: [], orders: [] });
@@ -296,6 +298,9 @@
     $('fb-users').style.display = r.role === 'owner' ? 'block' : 'none';
     if (r.role === 'owner') renderUsers();
     attach();
+    // Defter belli olduktan sonra: bildirim kaydı ve site fiyatları (ortak defterde ana hesabın listesine)
+    if (window.pushSubscribe) window.pushSubscribe().catch(() => {}).finally(() => window.updateNotifyBtn && updateNotifyBtn());
+    if (window.siteRefreshCache) siteRefreshCache();
     // Kullanıcı: ana hesap çıkarırsa (belge silinince) hemen fark et
     if (r.role === 'member') unsubs.push(members().doc(user.email.toLowerCase()).onSnapshot(d => { if (!d.exists && !d.metadata.fromCache && user) authChanged(user); }, () => {}));
   }

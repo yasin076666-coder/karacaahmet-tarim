@@ -54,6 +54,9 @@ http.createServer((q, res) => {
     const B = await phone({});
     check(await signIn(B, 'mehmet@ornek.com', 'mehmet123'), 'Mehmet girdi ve eşitledi');
     check(await nSales(B) === ownerSales && ownerSales > 0, `aynı defter: ${await nSales(B)} satış (ana hesapta ${ownerSales})`);
+    const stray = await (await api(`${DOCS}/users/${muid}/meta`, {}, admin)).json();
+    check(!(stray.documents || []).length, 'Mehmet adına ayrı (boş) defter açılmadı');
+    check(await B.evaluate(() => window.__ktBook) === '9nEdBlMgTzZsxMF628YBvcPSX072', 'Mehmet\'in telefonu ana hesabın defterine bağlı');
     check(await B.evaluate(() => document.getElementById('fb-users').style.display === 'none' && /Ortak defter kullanıcısı/.test(document.getElementById('fb-who').textContent)), 'kullanıcıda "Kullanıcılar" bölümü yok');
 
     console.log('4) Kayıtlar iki yönde eşitlenir');
