@@ -68,6 +68,13 @@
             }
           ]
         }
+      ],
+      "redirects": [
+        {
+          "source": "/b",
+          "destination": "/?utm_source=brosur",
+          "type": 302
+        }
       ]
     }
   ],

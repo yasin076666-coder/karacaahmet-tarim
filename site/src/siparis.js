@@ -33,6 +33,7 @@ const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCa
 const referrer = document.referrer ? new URL(document.referrer).hostname : '';
 if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
 else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
+else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /?utm_source=brosur
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
