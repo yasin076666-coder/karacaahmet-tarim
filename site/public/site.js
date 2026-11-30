@@ -1,0 +1,558 @@
+const YH_DEFAULT_CATALOG = {"categories":[{"id":"yesillikler","name":"Yeşillikler"}],"products":[{"id":"kivircik-marul","category_id":"yesillikler","name":"Kıvırcık Marul","description":"Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.","unit":"1 poşet · 10 adet","image":"/img/marul.webp","active":1,"is_new":0}],"campaigns":[]};
+// Firebase sürümü: sunucu yok, sayfalar tarayıcıda ve yayın öncesi bu şablonlardan üretilir.
+const WHATSAPP_NUMBER = '905535758560';
+const contactMessage = 'Merhaba, Yeşil Hat Antalya’dan kıvırcık marul tedariki için fiyat ve teslimat bilgisi almak istiyorum.';
+function whatsapp(env, message) {
+  const n = (env && env.WHATSAPP_NUMBER) || WHATSAPP_NUMBER;
+  return /^90\d{10}$/.test(n) ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(message) : null;
+}
+const districts = ['Aksu', 'Kepez', 'Konyaaltı', 'Muratpaşa', 'Korkuteli', 'Döşemealtı'];
+const businessTypes = ['Dönerci', 'Kebapçı', 'Kafe', 'Restoran', 'Kantin', 'Fast food işletmesi', 'Yemek şirketi', 'Otel', 'Diğer işletme'];
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+const option = (value, label, current) => `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+const options = (items, current) => items.map(value => option(value, value, current)).join('');
+const checked = value => value ? ' checked' : '';
+
+const icons = {
+  chat: '<path d="M20 11.5a8.5 8.5 0 0 1-12.6 7.4L4 20l1.1-3.5A8.5 8.5 0 1 1 20 11.5Z"/><path d="M9 8.5c0 3 2 5 5 5l1-1.2M9 8.5l1.2 1.2"/>',
+  box: '<path d="M4 7.5 12 4l8 3.5v9L12 20l-8-3.5zM4 7.5l8 3.5 8-3.5M12 11v9m-4-14.25 8 3.5"/>',
+  pin: '<path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+  basket: '<path d="m4 10 2 9h12l2-9H4Zm3 0 3-5m7 5-3-5m-4 8v3m4-3v3"/>',
+  leaf: '<path d="M5 19c7 0 13-5 14-14C10 6 5 12 5 19Zm0 0 7-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
+
+function page(title, content, { admin = false, storefront = false } = {}) {
+  const description = 'Yeşil Hat Antalya, Antalya’daki işletmelere toptan kıvırcık marul tedarik eder. Ürünleri inceleyin, sipariş talebinizi oluşturun ve WhatsApp’tan iletişime geçin.';
+  return `<!doctype html>
+<html lang="tr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
+<title>${escapeHtml(title)}</title>
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
+${admin ? '<meta name="robots" content="noindex">' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=5f378bee" defer></script>' : ''}
+</head><body>${content}</body></html>`;
+}
+
+function renderProduct(product) {
+  return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}">
+    <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
+    <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
+    <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
+    <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>
+    <div class="product-actions"><div class="stepper">
+    <button type="button" data-less aria-label="${escapeHtml(product.name)} ekleme miktarını azalt">−</button>
+    <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} ekleme miktarı">
+    <button type="button" data-more aria-label="${escapeHtml(product.name)} ekleme miktarını artır">+</button></div>
+    <button class="button" type="button" data-add>${icon('basket')} Sepete ekle</button></div>
+    <a class="cart-shortcut" href="#siparis" data-added hidden></a></div>
+  </article>`;
+}
+
+function renderStorefront({ categories, products, campaigns, canManage, chat }) {
+  return page('Yeşil Hat Antalya | İşletmelere Toptan Tedarik', `
+<a class="skip" href="#icerik">İçeriğe geç</a>
+<header id="baslangic" class="site-header"><div class="wrap topbar">
+  ${brand}
+  <nav aria-label="Ana menü"><a href="#urunler">Ürünler</a><a href="#teslimat">Teslimat</a><a href="#siparis">Sipariş</a></nav>
+  <a class="button header-chat" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a>
+</div></header>
+<main id="icerik">
+  <section class="hero"><div class="wrap hero-grid">
+    <div class="hero-content"><p class="eyebrow">${icon('pin')} Antalya · Toptan tedarik</p>
+      <h1>Mutfağınıza<br><em>kıvırcık marul.</em></h1>
+      <p>Antalya’daki profesyonel mutfaklara 10’lu poşetlerle kıvırcık marul tedarik ediyoruz.</p>
+      <div class="hero-actions"><a class="button primary" href="#urunler">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
+      <a class="hero-help" href="/iletisim">Sohbet açılmıyor mu?</a>
+    </div>
+    <figure class="hero-image"><img src="/img/sef.webp" width="872" height="1550" alt="Profesyonel mutfakta şefin elinde taze kıvırcık marul" fetchpriority="high"></figure>
+  </div></section>
+
+  <div class="facts"><div class="wrap facts-grid">
+    <div>${icon('box')}<span><strong>Poşetli tedarik</strong><small>1 poşette 10 adet kıvırcık marul</small></span></div>
+    <div>${icon('pin')}<span><strong>Antalya içi teslimat</strong><small>6 ilçeye planlı teslimat</small></span></div>
+    <div>${icon('chat')}<span><strong>Doğrudan iletişim</strong><small>Fiyat ve teslimat için WhatsApp</small></span></div>
+  </div></div>
+
+  ${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
+
+  <div class="order-desk wrap">
+  <section class="catalog section" id="tedarik"><div class="wrap">
+    <div class="section-head" id="urunler"><div><p class="eyebrow">Toptan katalog</p><h2>Ürün seçimi</h2></div></div>
+    ${products.length > 4 ? '<label class="catalog-search">Ürün ara<input type="search" id="catalog-search" placeholder="Ürün adı yazın"></label>' : ''}
+    <div class="filters" aria-label="Ürün kategorileri">
+      <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
+      ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
+      ${products.some(p => p.is_new) ? '<button type="button" data-filter="new" aria-pressed="false">Yeni ürünler</button>' : ''}
+    </div>
+    <div class="product-grid">${products.map(renderProduct).join('')}</div>
+    <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Bu kategoride şu anda ürün bulunmuyor.</p>
+    <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
+  </div></section>
+
+  <section class="section order-section" id="siparis"><div class="wrap order-grid">
+    <form id="order-form" class="order-card" method="post" action="/siparis">
+      <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
+      <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
+      <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
+        <div class="form-grid">
+          <label>İşletme adı<input name="business" required maxlength="100" autocomplete="organization"></label>
+          <label>Yetkili adı<input name="contact" required maxlength="80" autocomplete="name"></label>
+          <label>İletişim telefonu<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label>
+          <label>İşletme türü<select name="businessType" required>${option('', 'Seçin', '')}${options(businessTypes)}</select></label>
+          <label>İlçe<select name="district" required>${option('', 'Seçin', '')}${options([...districts, 'Diğer ilçe'])}</select></label>
+          <label id="other-label" hidden>İlçe adı<input name="otherDistrict" disabled maxlength="65" autocomplete="address-level2"></label>
+        </div>
+        <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
+        <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
+        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir ve WhatsApp mesajına eklenir.</p>
+        <input type="hidden" name="key" id="order-key">
+        <input type="hidden" name="source" id="order-source">
+        <button class="button wide" type="submit" id="review-order">Özeti kontrol et</button>
+        <div id="order-review" class="review" hidden>
+          <h4>WhatsApp mesaj önizlemesi</h4>
+          <pre id="message-preview"></pre>
+          <button class="button wide" type="submit" id="send-order">${icon('chat')} Sipariş talebini kaydet</button>
+          <button class="subtle" type="button" id="edit-order">Bilgileri düzenle</button>
+          <p class="muted fine">Kayıttan sonra WhatsApp’ta paylaşabileceğiniz talep kodunuz hazırlanır.</p>
+        </div>
+      </fieldset>
+    </form>
+  </div></section>
+
+  </div>
+  <section class="kitchens wrap"><div class="section-head"><div><p class="eyebrow">İşletmelere tedarik</p><h2>Servise hazırlık</h2></div></div>
+    <div class="kitchen-grid">
+      <article><img src="/img/durum.webp" alt="Dürüm hazırlığı için tezgahta kıvırcık marul" width="600" height="1000" loading="lazy"><div><h3>Döner ve kebap mutfakları</h3><p>Dürüm ve tabak servisiniz için günlük poşet ihtiyacınızı bildirin.</p></div></article>
+      <article><img src="/img/sandvic.webp" alt="Sandviç hazırlığı sırasında mutfak tezgâhında marul" width="600" height="1000" loading="lazy"><div><h3>Kafeler ve kantinler</h3><p>Sandviç ve salata hazırlığınız için haftalık ihtiyacınızı planlayın.</p></div></article>
+    </div><p class="kitchen-note">Restoranlar, yemek şirketleri ve fast food işletmeleri de aynı panelden talep oluşturabilir.</p></section>
+  <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
+    <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>İlçenizi sipariş talebinde belirtin. İşletmenize uygun teslimat gününü WhatsApp’ta görüşelim.</p></div>
+    <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
+    <div><h3>Haftada 2 gün teslimat</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
+  </div></section>
+
+  <section class="section help"><div class="wrap delivery-grid">
+    <div><h2>Sık sorulan sorular</h2><p>Yeşil Hat Antalya olarak üreticilerden temin ettiğimiz kıvırcık marulu işletmelere ulaştırıyoruz.</p></div>
+    <div>
+      <details><summary>Kıvırcık marul nasıl paketleniyor?</summary><p>Bir poşette 10 adet kıvırcık marul bulunur.</p></details>
+      <details><summary>Düzenli sipariş verebilir miyim?</summary><p>Haftalık ihtiyacınızı ve sipariş sıklığınızı not olarak yazabilirsiniz. Tedarik planını birlikte görüşelim.</p></details>
+      <details><summary>WhatsApp sohbeti açılmazsa ne yapabilirim?</summary><p><a href="/iletisim">WhatsApp iletişim seçeneklerini açın.</a> Buradan uygulamayı seçebilir veya hazır mesajı kopyalayabilirsiniz.</p></details>
+      <details><summary>Güncel fiyatı nasıl öğrenirim?</summary><p>İhtiyacınız olan miktarı ve işletmenizin ilçesini paylaşın. Fiyat, stok ve teslimat ayrıntılarını WhatsApp’ta görüşelim.</p></details>
+    </div>
+  </div></section>
+</main>
+<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="#siparis" data-cart-link>${icon('basket')} <span>Sipariş</span><span id="cart-count" hidden></span></a></div>
+<div class="visually-hidden" aria-live="polite" id="cart-status"></div>
+<footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/iletisim">WhatsApp iletişim</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>
+`, { storefront: true });
+}
+
+function renderMessage(title, message, href = '/', label = 'Siteye dön') {
+  return page(title + ' | Yeşil Hat Antalya', `
+    <header class="site-header"><div class="wrap topbar">${brand}</div></header>
+    <main class="section wrap admin"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>
+    <a class="button" href="${escapeHtml(href)}" target="_top">${escapeHtml(label)}</a></main>`);
+}
+
+function contactPage(env, message, orderId = '') {
+  const destination = whatsapp(env, message);
+  if (!destination) return renderMessage('İletişim', 'WhatsApp iletişimi şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.');
+  const params = new URLSearchParams({ phone: (env && env.WHATSAPP_NUMBER) || WHATSAPP_NUMBER, text: message }).toString();
+  const heading = orderId ? 'Talebiniz kaydedildi.' : 'WhatsApp iletişim';
+  return page(heading + ' | Yeşil Hat Antalya', `
+    <header class="site-header"><div class="wrap topbar">${brand}<a href="/" class="button outline">Ana sayfa</a></div></header>
+    <main class="contact-main"><article class="contact-card" data-saved="${escapeHtml(orderId)}">
+      <div class="contact-symbol">${icon(orderId ? 'basket' : 'chat')}</div>
+      <h1>${heading}</h1>
+      <p>${orderId ? 'Sipariş özeti hazır. Fiyat ve teslimat gününü görüşmek için mesajı WhatsApp’ta gönderin.' : 'Kıvırcık marulun güncel fiyatını ve işletmenize uygun teslimat gününü sorun.'}</p>
+      ${orderId ? `<p class="receipt-code">Talep kodu <strong>${escapeHtml(orderId)}</strong></p>` : ''}
+      <a class="button wide" href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp sohbetini aç</a>
+      <details class="contact-alternatives"><summary>Sohbet açılmadı mı?</summary>
+        <p>Telefonda uygulamayı, bilgisayarda WhatsApp Web’i seçebilirsiniz. Instagram veya TikTok içindeyseniz sayfayı telefonunuzun tarayıcısında açmayı deneyin.</p>
+        <div><a href="whatsapp://send?${escapeHtml(params)}">Uygulamada aç</a> <a href="https://web.whatsapp.com/send?${escapeHtml(params)}" target="_blank" rel="noopener noreferrer">WhatsApp Web’de aç</a></div>
+      </details>
+      <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
+      <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
+    </article></main><script src="/site.js?v=5f378bee" defer></script>`);
+}
+
+// Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
+function initOrderForm() {
+const form = document.querySelector('#order-form');
+const orderDetails = document.querySelector('#order-details');
+const orderLines = document.querySelector('#order-lines');
+const review = document.querySelector('#order-review');
+const reviewButton = document.querySelector('#review-order');
+const sendButton = document.querySelector('#send-order');
+const liveStatus = document.querySelector('#cart-status');
+const orderKey = document.querySelector('#order-key');
+const sourceInput = document.querySelector('#order-source');
+const cartCount = document.querySelector('#cart-count');
+const formCount = document.querySelector('#form-count');
+const cards = [...document.querySelectorAll('[data-product]')];
+const filters = [...document.querySelectorAll('[data-filter]')];
+const products = new Map(cards.map(card => [card.dataset.product, {
+  name: card.querySelector('[data-name]').textContent,
+  unit: card.querySelector('[data-unit] span').textContent,
+}]));
+const maxTypes = 12;
+const maxQuantity = 500;
+const cart = new Map();
+
+function make(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+const referrer = document.referrer ? new URL(document.referrer).hostname : '';
+if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
+else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
+
+try {
+  const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
+  for (const [id, count] of state) {
+    if (products.has(id) && Number.isInteger(count) && count > 0 && count <= maxQuantity && cart.size < maxTypes) {
+      cart.set(id, count);
+    }
+  }
+} catch {
+  // The current page still works when browser storage is unavailable.
+}
+
+function closeReview() {
+  review.hidden = true;
+  reviewButton.hidden = false;
+  orderKey.value = '';
+}
+
+function updateCounts() {
+  cartCount.hidden = cart.size === 0;
+  cartCount.textContent = cart.size;
+  const total = [...cart.values()].reduce((sum, count) => sum + count, 0);
+  formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' : '';
+  for (const card of cards) {
+    const count = cart.get(card.dataset.product) || 0;
+    const button = card.querySelector('[data-add]');
+    const shortcut = card.querySelector('[data-added]');
+    shortcut.hidden = !count;
+    shortcut.textContent = count + ' paket sepette · Siparişe geç';
+    button.setAttribute('aria-label', products.get(card.dataset.product).name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
+  }
+  try {
+    sessionStorage.setItem('yeşil-hat-sepet', JSON.stringify([...cart]));
+  } catch {}
+}
+
+function renderCart() {
+  const rows = [...cart].map(([id, count]) => {
+    const product = products.get(id);
+    const row = make('div', '', 'cart-line');
+    const description = make('div');
+    description.append(make('strong', product.name), make('small', product.unit, 'muted'));
+    const quantity = make('input');
+    quantity.type = 'number';
+    quantity.inputMode = 'numeric';
+    quantity.name = 'qty:' + id;
+    quantity.min = '1';
+    quantity.max = maxQuantity;
+    quantity.step = '1';
+    quantity.required = true;
+    quantity.value = count;
+    quantity.setAttribute('aria-label', product.name + ' paket miktarı');
+    quantity.addEventListener('input', () => {
+      if (quantity.validity.valid) {
+        cart.set(id, quantity.valueAsNumber);
+        updateCounts();
+      }
+      closeReview();
+    });
+    const remove = make('button', 'Kaldır', 'subtle');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', product.name + ' ürününü kaldır');
+    remove.addEventListener('click', () => {
+      cart.delete(id);
+      closeReview();
+      renderCart();
+      liveStatus.textContent = product.name + ' sepetten kaldırıldı.';
+      orderLines.querySelector('input, a')?.focus();
+    });
+    row.append(description, quantity, remove);
+    return row;
+  });
+
+  if (!rows.length) {
+    const browse = make('a', 'Ürün seçin');
+    browse.href = '#urunler';
+    rows.push(make('p', 'Sepetiniz boş.', 'muted'), browse);
+  }
+  orderLines.replaceChildren(...rows);
+  updateCounts();
+  orderDetails.hidden = cart.size === 0;
+  orderDetails.disabled = cart.size === 0;
+}
+
+for (const card of cards) {
+  const input = card.querySelector('[data-amount]');
+  function changeAmount(delta) {
+    input.setCustomValidity('');
+    input.value = Math.min(maxQuantity, Math.max(1, (input.valueAsNumber || 0) + delta));
+  }
+  card.querySelector('[data-less]').addEventListener('click', () => changeAmount(-1));
+  card.querySelector('[data-more]').addEventListener('click', () => changeAmount(1));
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  card.querySelector('[data-add]').addEventListener('click', () => {
+    const id = card.dataset.product;
+    const count = cart.get(id) || 0;
+    input.setCustomValidity('');
+    const amount = input.valueAsNumber;
+    if (!Number.isInteger(amount) || amount < 1 || count + amount > maxQuantity) {
+      input.setCustomValidity('Bir ürün için toplam 1 ile 500 paket arasında seçim yapabilirsiniz.');
+      input.reportValidity();
+      return;
+    }
+    if (!count && cart.size >= maxTypes) {
+      input.setCustomValidity('Bir talepte en fazla 12 ürün çeşidi seçebilirsiniz.');
+      input.reportValidity();
+      return;
+    }
+    cart.set(id, count + amount);
+    closeReview();
+    renderCart();
+    liveStatus.textContent = products.get(id).name + ' sepete eklendi. Toplam ' + (count + amount) + ' paket.';
+  });
+}
+
+const catalogSearch = document.querySelector('#catalog-search');
+let category = 'all';
+function filterProducts() {
+  const term = (catalogSearch?.value || '').trim().toLocaleLowerCase('tr');
+  for (const card of cards) {
+    const matches = category === 'all' || category === card.dataset.category || (category === 'new' && card.dataset.new === 'yes');
+    card.hidden = !(matches && products.get(card.dataset.product).name.toLocaleLowerCase('tr').includes(term));
+  }
+  document.querySelector('#no-products').hidden = cards.some(card => !card.hidden);
+}
+catalogSearch?.addEventListener('input', filterProducts);
+for (const filter of filters) {
+  filter.addEventListener('click', () => {
+    category = filter.dataset.filter;
+    for (const button of filters) button.setAttribute('aria-pressed', String(button === filter));
+    filterProducts();
+  });
+}
+
+const districtInput = form.elements.namedItem('district');
+const otherDistrict = form.elements.namedItem('otherDistrict');
+const phone = form.elements.namedItem('phone');
+function syncDistrict() {
+  const other = districtInput.value === 'Diğer ilçe';
+  document.querySelector('#other-label').hidden = !other;
+  const hint = document.querySelector('#delivery-hint');
+  hint.hidden = !districtInput.value;
+  hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
+    : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? 'Bu ilçeye haftada iki gün teslimat yapıyoruz.'
+    : 'Bu ilçe teslimat bölgemizde. Teslimat gününü WhatsApp’ta görüşelim.';
+  otherDistrict.required = other;
+  otherDistrict.disabled = !other;
+}
+districtInput.addEventListener('change', syncDistrict);
+form.addEventListener('input', event => {
+  if (event.target === phone) phone.setCustomValidity('');
+  if (!review.hidden) closeReview();
+});
+
+document.querySelector('#edit-order').addEventListener('click', () => {
+  closeReview();
+  form.elements.namedItem('business').focus();
+});
+
+form.addEventListener('submit', event => {
+  if (event.submitter === sendButton && !review.hidden && orderKey.value) {
+    // Firebase sürümü: talep doğrudan Hesap Defterim'e yazılır, ardından WhatsApp mesajı gösterilir
+    event.preventDefault();
+    if (form.getAttribute('aria-busy') === 'true') return;
+    form.setAttribute('aria-busy', 'true');
+    sendButton.textContent = 'Talep kaydediliyor…';
+    const values = new FormData(form), read = key => (values.get(key) || '').trim();
+    const digits = read('phone').replace(/\D/g, '');
+    window.yhSubmitOrder({
+      id: orderKey.value,
+      business: read('business'), btype: read('businessType'), contact: read('contact'),
+      phone: '+' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
+      district: read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district'),
+      note: read('note'), source: sourceInput.value,
+      lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit })),
+    }, document.querySelector('#message-preview').textContent);
+    return;
+  }
+  event.preventDefault();
+  if (!cart.size) return;
+  const values = new FormData(form);
+  const read = key => values.get(key).trim();
+  const phoneValue = read('phone');
+  const digits = phoneValue.replace(/\D/g, '');
+  const validPhone = /^(?:90|0)?\d{10}$/.test(digits) || (/^\+[\d\s().-]+$/.test(phoneValue) && /^\d{8,15}$/.test(digits));
+  if (!validPhone || !/^\+?[\d\s().-]+$/.test(phoneValue)) {
+    phone.setCustomValidity('Geçerli bir iletişim telefonu girin.');
+    phone.reportValidity();
+    return;
+  }
+  orderKey.value = crypto.randomUUID();
+  const district = read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district');
+  const lines = [...cart].map(([id, count]) => {
+    const product = products.get(id);
+    return count + ' × ' + product.name + ' (' + product.unit + ')';
+  });
+  const message = [
+    'Merhaba, Yeşil Hat Antalya için sipariş talebim var.',
+    'Talep kodu: ' + orderKey.value,
+    '',
+    ...lines,
+    '',
+    'İşletme: ' + read('business') + ' (' + read('businessType') + ')',
+    'Yetkili: ' + read('contact'),
+    'İletişim telefonu: +' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
+    'İlçe: ' + district,
+  ];
+  if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
+  if (read('note')) message.push('Not: ' + read('note'));
+  document.querySelector('#message-preview').textContent = message.join('\n');
+  reviewButton.hidden = true;
+  review.hidden = false;
+  sendButton.focus();
+});
+
+renderCart();
+syncDistrict();
+
+window.addEventListener('pageshow', () => {
+  form.removeAttribute('aria-busy');
+  sendButton.textContent = 'Sipariş talebini kaydet';
+  try {
+    if (orderKey.value && sessionStorage.getItem('yeşil-hat-son-talep') === orderKey.value) {
+      cart.clear();
+      form.reset();
+      closeReview();
+      renderCart();
+      syncDistrict();
+    }
+  } catch {}
+});
+}
+
+// Firebase sürümü: katalog Firestore'dan okunur, sipariş talebi doğrudan Hesap Defterim'e yazılır.
+// Sunucu yok: sayfalar pages.js şablonlarından tarayıcıda üretilir (yayın öncesi de hazır HTML olarak üretilir).
+const YH = {
+  project: 'karacaahmet-tarim',
+  key: 'AIzaSyANOVIiEtQ4B34K1evdVpae6c5Q9wkXegk',  // Firebase web anahtarı (gizli değil; erişimi firestore.rules belirler)
+  owner: '9nEdBlMgTzZsxMF628YBvcPSX072',           // siparişlerin düştüğü Hesap Defterim hesabı
+  base: window.YH_FIRESTORE || 'https://firestore.googleapis.com',
+};
+const YH_DOCS = `/v1/projects/${YH.project}/databases/(default)/documents`;
+
+// Firestore REST değer biçimi
+function fsEnc(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(fsEnc) } };
+  return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fsEnc(x)])) } };
+}
+function fsDec(v) {
+  const [t, x] = Object.entries(v)[0];
+  if (t === 'mapValue') return Object.fromEntries(Object.entries(x.fields || {}).map(([k, y]) => [k, fsDec(y)]));
+  if (t === 'arrayValue') return (x.values || []).map(fsDec);
+  if (t === 'integerValue') return Number(x);
+  if (t === 'nullValue') return null;
+  return x;
+}
+
+// Katalog: site/catalog belgesi (herkes okur, yalnız defter sahibi yazar). Gelmezse yayındaki hazır katalog kalır.
+async function loadCatalog() {
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2500);
+    const res = await fetch(`${YH.base}${YH_DOCS}/site/catalog?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!res.ok) return null;
+    const f = (await res.json()).fields || {};
+    return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [] };
+  } catch (e) { return null; }
+}
+// Şablonun beklediği biçim: etkin ürünler, kategori adı eklenmiş, yeni ürünler önce
+function storefrontData(c) {
+  const cats = new Map(c.categories.map(x => [x.id, x.name]));
+  const products = c.products.filter(p => p.active !== false && p.active !== 0 && cats.has(p.category_id))
+    .map(p => ({ ...p, category: cats.get(p.category_id) }))
+    .sort((a, b) => (b.is_new ? 1 : 0) - (a.is_new ? 1 : 0) || a.name.localeCompare(b.name, 'tr'));
+  return { categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
+    campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
+}
+function showPage(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  document.title = doc.title;
+  document.body.innerHTML = doc.body.innerHTML;
+}
+
+// Sipariş: yalnız yeni belge olarak eklenir (var olanın üzerine yazılamaz). Kural tarafı alanları ve uzunlukları doğrular.
+async function saveOrder(order) {
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const data = { id: order.id, date: today, business: order.business, btype: order.btype, contact: order.contact, phone: order.phone,
+    district: order.district, source: order.source, note: order.note, lines: order.lines, state: 'yeni', saleId: '', customer: '' };
+  const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/orders/${order.id}`;
+  const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ writes: [{
+      update: { name, fields: { ownerUid: fsEnc(YH.owner), data: fsEnc(data) } },
+      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      currentDocument: { exists: false },
+    }] }),
+  });
+  if (res.ok) return 'saved';
+  const err = await res.json().catch(() => ({}));
+  if (res.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
+  throw new Error((err.error && err.error.message) || 'HTTP ' + res.status);
+}
+window.yhSubmitOrder = async (order, message) => {
+  let saved = true;
+  try { await saveOrder(order); } catch (e) { saved = false; console.error('Sipariş kaydedilemedi:', e.message); }
+  // Kayıt başarısız olsa da müşteri WhatsApp mesajıyla talebini iletebilir (defterde "yapıştır" ile eklenir)
+  showPage(contactPage(null, message, saved ? order.id : ''));
+  if (!saved) document.querySelector('.contact-card h1').textContent = 'Talebinizi WhatsApp’tan iletin';
+  if (!saved) document.querySelector('.contact-card > p').textContent = 'Talebiniz şu anda kaydedilemedi. Lütfen aşağıdaki mesajı WhatsApp’tan gönderin; siparişiniz bize ulaşır.';
+  initContact();
+  window.scrollTo(0, 0);
+};
+
+// İletişim / onay sayfası: kopyala düğmesi ve sepet temizliği (orijinal iletisim.js)
+function initContact() {
+  const code = document.querySelector('[data-saved]').dataset.saved;
+  if (code) { try { sessionStorage.removeItem('yeşil-hat-sepet'); sessionStorage.setItem('yeşil-hat-son-talep', code); } catch (e) {} }
+  document.querySelector('#copy-text').addEventListener('click', async () => {
+    const field = document.querySelector('#contact-text'), status = document.querySelector('#copy-status');
+    try { await navigator.clipboard.writeText(field.value); status.textContent = 'Mesaj kopyalandı.'; }
+    catch (e) { field.focus(); field.select(); status.textContent = 'Mesaj seçildi. Kopyala seçeneğine dokunun.'; }
+  });
+}
+
+(async function boot() {
+  if (document.querySelector('#copy-text')) return initContact();
+  if (!document.querySelector('#order-form')) return;
+  const live = await loadCatalog();
+  if (live && JSON.stringify(live) !== JSON.stringify(YH_DEFAULT_CATALOG)) showPage(renderStorefront(storefrontData(live)));
+  initOrderForm();
+})();
+

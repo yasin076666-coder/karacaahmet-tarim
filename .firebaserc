@@ -1,1 +1,17 @@
-{"projects":{"default":"karacaahmet-tarim"}}
+{
+  "projects": {
+    "default": "karacaahmet-tarim"
+  },
+  "targets": {
+    "karacaahmet-tarim": {
+      "hosting": {
+        "defter": [
+          "karacaahmet-tarim"
+        ],
+        "site": [
+          "yesilhat-antalya"
+        ]
+      }
+    }
+  }
+}

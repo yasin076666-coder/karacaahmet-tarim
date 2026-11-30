@@ -1,0 +1,125 @@
+// Yeşil Hat sitesi testi (Firebase emülatörüyle). Gerçek veriye dokunmaz.
+// Kullanım: emülatörler açıkken  node scripts/site-test.js
+// Siteden verilen sipariş Firestore'a düşer mi, kurallar kötü niyetli yazmayı engelliyor mu, defter siparişi görüyor mu?
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..');
+const OWNER = '9nEdBlMgTzZsxMF628YBvcPSX072', EMAIL = 'site@ornek.com', PASS = 'test1234';
+const FS = 'http://localhost:8080', DOCS = FS + '/v1/projects/karacaahmet-tarim/databases/(default)/documents';
+let fails = 0; const check = (ok, m) => { console.log((ok ? '  ✔ ' : '  ✘ ') + m); if (!ok) fails++; };
+const T = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const serve = (dir, port) => new Promise(r => http.createServer((q, res) => {
+  let u = q.url.split('?')[0]; if (u === '/') u = '/index.html'; else if (!path.extname(u)) u += '.html'; // cleanUrls
+  const f = path.join(dir, u);
+  fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'text/html' }); res.end(b); });
+}).listen(port, r));
+const api = (url, opt = {}, admin = false) => fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', ...(admin ? { Authorization: 'Bearer owner' } : {}) } });
+const uuid = () => require('crypto').randomUUID();
+const enc = v => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+const order = (id, over = {}) => ({ id, date: '2026-11-30', business: 'Test Döner', btype: 'Dönerci', contact: 'Ali', phone: '+905321112233', district: 'Kepez', source: '', note: '', lines: [{ prod: 'Kıvırcık Marul', qty: 2, unit: '1 poşet · 10 adet' }], state: 'yeni', saleId: '', customer: '', ...over });
+// Sitenin yaptığı yazmanın aynısı (kimliksiz). Dönen HTTP kodu.
+const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`, { method: 'POST', body: JSON.stringify({ writes: [{
+  update: { name: `projects/karacaahmet-tarim/databases/(default)/documents/users/${uid}/orders/${id}`, fields: { ownerUid: enc(uid), data: enc(data), ...extra } },
+  updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: false } }] }) })).status;
+
+(async () => {
+  await serve(path.join(ROOT, 'site/public'), 8820); await serve(path.join(ROOT, 'public'), 8821);
+  await api(`${DOCS}/site/catalog`, { method: 'DELETE' }, true);
+  const b = await chromium.launch();
+  const site = async (opts = {}) => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    if (opts.block) await ctx.route('http://localhost:8080/**', r => r.abort());
+    const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); return p;
+  };
+  const placeOrder = async p => {
+    await p.locator('[data-product] [data-more]').first().click(); // 2 poşet
+    await p.locator('[data-product] [data-add]').first().click();
+    await p.fill('[name=business]', 'Kor Ateş Döner'); await p.selectOption('[name=businessType]', 'Dönerci');
+    await p.fill('[name=contact]', 'Mehmet Yılmaz'); await p.fill('[name=phone]', '0532 111 22 33');
+    await p.selectOption('[name=district]', 'Kepez'); await p.fill('[name=note]', 'Sabah teslim');
+    await p.click('#review-order'); const id = await p.inputValue('#order-key');
+    await p.click('#send-order'); await p.waitForSelector('#copy-text'); return id;
+  };
+
+  console.log('1) Sitede sipariş → Firestore');
+  let p = await site();
+  check(await p.locator('[data-product]').count() === 1 && (await p.title()).includes('Yeşil Hat'), 'ana sayfa açıldı, varsayılan ürün (Kıvırcık Marul) görünüyor');
+  const id = await placeOrder(p);
+  check(/Talebiniz kaydedildi/.test(await p.locator('h1').innerText()) && (await p.locator('.receipt-code').innerText()).includes(id), 'onay sayfası: "Talebiniz kaydedildi" + talep kodu');
+  check((await p.locator('a.button.wide').getAttribute('href')).startsWith('https://wa.me/905535758560?text='), 'WhatsApp düğmesi doğru numaraya gidiyor');
+  const doc = await (await api(`${DOCS}/users/${OWNER}/orders/${id}`, {}, true)).json();
+  const d = doc.fields && doc.fields.data.mapValue.fields;
+  check(d && d.business.stringValue === 'Kor Ateş Döner' && d.phone.stringValue === '+905321112233' && d.state.stringValue === 'yeni'
+    && d.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2' && !!doc.fields.updatedAt.timestampValue, 'sipariş defterin Firestore\'una yazıldı (işletme, telefon, 2 poşet, durum yeni)');
+  check(p.errs.length === 0, 'sayfa hatası yok ' + p.errs.slice(0, 2));
+  await p.context().close();
+
+  console.log('2) Kurallar');
+  check((await api(`${DOCS}/users/${OWNER}/orders/${id}`)).status === 403, 'ziyaretçi siparişleri OKUYAMAZ');
+  check(await commit(OWNER, id, order(id, { business: 'Sahte' })) !== 200, 'var olan siparişin üzerine YAZILAMAZ');
+  check((await api(`${DOCS}/users/${OWNER}/orders/${id}?updateMask.fieldPaths=data`, { method: 'PATCH', body: JSON.stringify({ fields: { data: enc(order(id, { state: 'iptal' })) } }) })).status === 403, 'sipariş DEĞİŞTİRİLEMEZ');
+  check((await api(`${DOCS}/users/${OWNER}/orders/${id}`, { method: 'DELETE' })).status === 403, 'sipariş SİLİNEMEZ');
+  let n = uuid(); check(await commit(OWNER, n, order(n)) === 200, 'geçerli yeni talep kabul ediliyor');
+  const bad = {
+    'başka hesaba yazma': () => { const x = uuid(); return commit('baskaKullanici123', x, order(x)); },
+    'satış kaydına yazma': async () => (await api(`${DOCS}/users/${OWNER}/sales/S1`, { method: 'PATCH', body: JSON.stringify({ fields: { ownerUid: enc(OWNER), data: enc({ id: 'S1' }) } }) })).status,
+    'uuid olmayan kod': () => commit(OWNER, 'abc', order('abc')),
+    'durum "teslim"': () => { const x = uuid(); return commit(OWNER, x, order(x, { state: 'teslim' })); },
+    'satışa bağlı': () => { const x = uuid(); return commit(OWNER, x, order(x, { saleId: 'S1' })); },
+    'fazladan alan': () => { const x = uuid(); return commit(OWNER, x, order(x, { price: 1 })); },
+    'fazladan üst alan': () => { const x = uuid(); return commit(OWNER, x, order(x), { hack: enc('1') }); },
+    'miktar 0': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: 0, unit: '' }] })); },
+    'miktar 501': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: 501, unit: '' }] })); },
+    '13 ürün çeşidi': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: Array(13).fill({ prod: 'M', qty: 1, unit: '' }) })); },
+    '12. satır bozuk': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [...Array(11).fill({ prod: 'M', qty: 1, unit: '' }), { prod: 'M', qty: 1, unit: '', x: 1 }] })); },
+    'uzun ürün adı (81)': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'a'.repeat(81), qty: 1, unit: '' }] })); },
+    'miktar sayı değil': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: '5', unit: '' }] })); },
+    'boş ürün listesi': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [] })); },
+    'uzun not (301)': () => { const x = uuid(); return commit(OWNER, x, order(x, { note: 'a'.repeat(301) })); },
+    'boş işletme': () => { const x = uuid(); return commit(OWNER, x, order(x, { business: '' })); },
+    'kimlik ≠ belge': () => { const x = uuid(); return commit(OWNER, x, order(uuid())); },
+  };
+  for (const [name, fn] of Object.entries(bad)) check(await fn() === 403, 'engellendi: ' + name);
+  n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(12).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40) }), note: 'a'.repeat(300) })) === 200, 'sınırda geçerli talep (12 çeşit, 500 adet, 300 harf not) kabul');
+  check((await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: { products: enc([]) } }) })).status === 403, 'ziyaretçi kataloğu DEĞİŞTİREMEZ');
+  check((await api(`${DOCS}/site/baska`)).status !== 403, 'katalog herkese açık okunur');
+
+  console.log('3) Katalog Firestore\'dan');
+  const cat = { categories: [{ id: 'yesillikler', name: 'Yeşillikler' }, { id: 'baharat', name: 'Baharat' }],
+    products: [{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'x', unit: '1 poşet · 10 adet', image: '/img/marul.webp', active: 1, is_new: 0 },
+      { id: 'maydanoz', category_id: 'yesillikler', name: 'Maydanoz', description: 'Taze', unit: '1 bağ', image: '', active: 1, is_new: 1 },
+      { id: 'eski', category_id: 'baharat', name: 'Pasif Ürün', description: '', unit: '', image: '', active: 0, is_new: 0 }], campaigns: [] };
+  await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, enc(v)])) }) }, true);
+  p = await site(); await p.waitForFunction(() => document.querySelectorAll('[data-product]').length === 2);
+  const names = await p.$$eval('[data-product] [data-name]', e => e.map(x => x.textContent));
+  check(names.join() === 'Maydanoz,Kıvırcık Marul', 'katalogdaki ürünler gösteriliyor: yeni ürün önce, pasif ürün gizli (' + names + ')');
+  await p.locator('[data-product="maydanoz"] [data-add]').click();
+  check((await p.locator('#form-count').innerText()).includes('1 ürün'), 'katalogdan gelen ürün sepete eklenebiliyor');
+  await p.context().close();
+
+  console.log('4) Firestore\'a ulaşılamazsa');
+  p = await site({ block: true });
+  check(await p.locator('[data-product]').count() === 1, 'hazır katalogla açılıyor');
+  await placeOrder(p);
+  check(/WhatsApp/.test(await p.locator('h1').innerText()) && (await p.inputValue('#contact-text')).includes('Kor Ateş Döner'), 'kayıt olmasa da WhatsApp mesajı hazır gösteriliyor');
+  await p.context().close();
+
+  console.log('5) Defter siparişi görüyor');
+  await api(`http://localhost:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake`, { method: 'POST', body: JSON.stringify({ localId: OWNER, email: EMAIL, password: PASS }) }, true);
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(() => { window.KT_EMULATOR = true; });
+  const dp = await ctx.newPage(); dp.on('dialog', x => x.accept());
+  await dp.goto('http://localhost:8821/', { waitUntil: 'networkidle' });
+  await dp.evaluate(([e, pw]) => firebase.auth().signInWithEmailAndPassword(e, pw), [EMAIL, PASS]);
+  let seen = false; for (let i = 0; i < 60 && !seen; i++) { seen = await dp.evaluate(x => orders.some(o => o.id === x), id); if (!seen) await dp.waitForTimeout(250); }
+  check(seen, 'siteden gelen sipariş defterin Sipariş listesinde');
+  const o = await dp.evaluate(x => orders.find(o => o.id === x), id);
+  check(o && o.business === 'Kor Ateş Döner' && o.lines[0].qty === 2 && o.note === 'Sabah teslim', 'sipariş bilgileri doğru');
+  await dp.evaluate(x => setOrderState(x, 'hazir'), id);
+  let st = ''; for (let i = 0; i < 40 && st !== 'hazir'; i++) { await dp.waitForTimeout(250); const r = await (await api(`${DOCS}/users/${OWNER}/orders/${id}`, {}, true)).json(); st = r.fields.data.mapValue.fields.state.stringValue; }
+  check(st === 'hazir', 'defter sahibi siparişi güncelleyebiliyor (durum buluta gitti)');
+
+  console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

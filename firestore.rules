@@ -16,6 +16,48 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && validKind();
     }
 
+    // Yeşil Hat sitesi: ziyaretçi yalnızca yeni sipariş talebi EKLEYEBİLİR (okuyamaz, değiştiremez, silemez).
+    // Sabit hesap: siparişler bu defterin Sipariş sekmesine düşer.
+    function siteOwner() { return '9nEdBlMgTzZsxMF628YBvcPSX072'; }
+    function shortStr(v, n) { return v is string && v.size() <= n; }
+    // Kural dili her kullanımda ifadeyi yeniden hesaplar ve istek başına 1000 ifade sınırı var: kalem denetimi kısa tutuldu.
+    // Eksik alan okunursa kural hata verir ve yazma reddedilir; bu yüzden hasAll gerekmez.
+    function validLine(l) {
+      return l.keys().hasOnly(['prod', 'qty', 'unit']) && l.prod.size() <= 80 && l.unit.size() <= 40 && l.qty is int && l.qty >= 1 && l.qty <= 500;
+    }
+    // 1–12 kalem (sitede en fazla 12 ürün çeşidi). Döngü olmadığı için kalemler tek tek denetlenir.
+    function validLines(ls) {
+      return ls.size() >= 1 && ls.size() <= 12 && validLine(ls[0])
+        && (ls.size() < 2 || validLine(ls[1])) && (ls.size() < 3 || validLine(ls[2])) && (ls.size() < 4 || validLine(ls[3]))
+        && (ls.size() < 5 || validLine(ls[4])) && (ls.size() < 6 || validLine(ls[5])) && (ls.size() < 7 || validLine(ls[6]))
+        && (ls.size() < 8 || validLine(ls[7])) && (ls.size() < 9 || validLine(ls[8])) && (ls.size() < 10 || validLine(ls[9]))
+        && (ls.size() < 11 || validLine(ls[10])) && (ls.size() < 12 || validLine(ls[11]));
+    }
+    function validSiteOrder(r, docId) {
+      let d = r.data;
+      return r.keys().hasOnly(['ownerUid', 'data', 'updatedAt']) && r.ownerUid == siteOwner() && r.updatedAt == request.time
+        && d is map
+        && d.keys().hasOnly(['id', 'date', 'business', 'btype', 'contact', 'phone', 'district', 'source', 'note', 'lines', 'state', 'saleId', 'customer'])
+        && d.keys().hasAll(['id', 'date', 'business', 'phone', 'lines', 'state'])
+        && d.id == docId && d.state == 'yeni' && d.get('saleId', '') == '' && d.get('customer', '') == ''
+        && d.date is string && d.date.size() == 10
+        && d.business is string && d.business.size() > 0 && d.business.size() <= 100
+        && shortStr(d.get('btype', ''), 40) && shortStr(d.get('contact', ''), 80) && shortStr(d.phone, 30)
+        && shortStr(d.get('district', ''), 65) && shortStr(d.get('source', ''), 20) && shortStr(d.get('note', ''), 300)
+        && request.resource.data.data.lines is list && validLines(request.resource.data.data.lines);
+    }
+    match /users/{userId}/orders/{docId} {
+      allow create: if request.auth == null && userId == siteOwner()
+        && docId.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && validSiteOrder(request.resource.data, docId);
+    }
+
+    // Site kataloğu: herkes okur, yalnızca defter sahibi yazar.
+    match /site/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == siteOwner() && doc == 'catalog';
+    }
+
     // Eski tek belgelik kayıt (revizyon 122'ye kadar): yalnızca okunur yedek. Eski sürüm artık yazamaz.
     match /users/{userId}/appData/{docId} {
       allow read: if isOwner(userId) && docId == 'main';

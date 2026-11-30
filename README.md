@@ -35,5 +35,15 @@ node scripts/assistant-test.js public <tohum.json>        # asistan: form doldur
 node scripts/orders-test.js public <tohum.json>           # siteden gelen siparişler
 node scripts/gift-discount-test.js public <tohum.json>    # kesinti ve hediye
 node scripts/sync-test.js <tohum.json> <emülatör-uid>     # iki telefonlu eşitleme + arayüz testi
+node scripts/site-test.js                                 # Yeşil Hat sitesi: sipariş → defter, kurallar (emülatör açıkken)
 ```
 `scripts/migrate.py` eski tek belgeyi kayıt başına belgelere taşır ve doğrular (`--emulator`, `--dry-run`).
+
+## Yeşil Hat Antalya sitesi (`site/`)
+
+https://yesilhat-antalya.web.app — aynı Firebase projesinde ikinci Hosting sitesi.
+
+- Kaynak `site/src/` (pages.js şablonlar, siparis.js sepet/form, cloud.js Firestore). `node site/build.mjs` → `site/public/` içine index.html, iletisim.html, site.js üretir.
+- Sipariş talebi doğrudan defterin `orders` koleksiyonuna yazılır (Sipariş sekmesinde görünür), ardından WhatsApp mesajı gösterilir. Kayıt olmazsa müşteri mesajı WhatsApp'tan gönderir; defterde "yapıştır" ile eklenir.
+- Katalog Firestore `site/catalog` belgesinden okunur; yoksa build.mjs içindeki varsayılan katalog görünür.
+- Yayın: `firebase deploy --only hosting:site` (defter: `hosting:defter`).
