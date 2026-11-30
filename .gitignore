@@ -4,3 +4,4 @@ node_modules/
 .firebase/
 *.log
 *-debug.log
+functions/.secret.local

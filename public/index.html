@@ -156,7 +156,7 @@
       <button type="button" onclick="openOrderPaste()" class="or-paste-btn"><i class="fa-brands fa-whatsapp"></i> WhatsApp siparişini yapıştır</button>
       <div class="or-tools">
         <button type="button" onclick="openSiteCatalog()" class="or-btn or-btn-main"><i class="fa-solid fa-store"></i> Site: ürünler ve günlük fiyat</button>
-        <button type="button" id="notify-btn" onclick="askOrderNotify()" class="or-btn hidden"><i class="fa-solid fa-bell"></i> Telefon bildirimi kur</button>
+        <button type="button" id="notify-btn" onclick="askOrderNotify()" class="or-btn hidden"><i class="fa-solid fa-bell"></i> Bildirimleri aç</button>
       </div>
       <div class="or-filter" role="tablist">
         <button type="button" data-of="open" onclick="setOrderFilter('open')" class="on">Açık</button>
@@ -589,25 +589,6 @@
         </div>
         <button type="button" id="site-del" onclick="siteDeleteProduct()" class="w-full py-2 or-btn-del rounded-xl font-semibold">Ürünü siteden kaldır</button>
       </form>
-    </div>
-  </div>
-
-  <!-- MODAL: TELEFON BİLDİRİMİ KURULUMU (ntfy) -->
-  <div id="notify-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-sm text-slate-700">
-      <h3 class="font-bold text-slate-800">Siparişte telefona bildirim</h3>
-      <p class="text-xs text-slate-500">Siteden sipariş gelince, uygulama kapalıyken de telefonunuza haber gelir. Her iki telefonda bir kez yapın.</p>
-      <ol class="space-y-2 sc-steps">
-        <li><b>1.</b> App Store’dan ücretsiz <b>ntfy</b> uygulamasını indirin. <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener" class="sc-link">App Store ›</a></li>
-        <li><b>2.</b> Uygulamayı açın, bildirim iznine <b>İzin Ver</b> deyin, sağ üstteki <b>+</b> düğmesine basın.</li>
-        <li><b>3.</b> Konu adına bunu yapıştırıp <b>Subscribe</b> deyin:
-          <div class="sc-topic"><code id="ntfy-topic"></code><button type="button" id="ntfy-copy" onclick="copyNtfyTopic()" class="or-btn">Kopyala</button></div></li>
-      </ol>
-      <p class="text-xs text-slate-500">Bildirimde müşteri bilgisi yer almaz; ayrıntılar burada, Sipariş sekmesinde görünür.</p>
-      <div class="flex gap-2 pt-1">
-        <button type="button" onclick="closeModal('notify-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Sonra</button>
-        <button type="button" onclick="ntfyDone()" class="w-1/2 py-2 text-white bg-slate-900 rounded-xl font-bold">Kurdum</button>
-      </div>
     </div>
   </div>
 

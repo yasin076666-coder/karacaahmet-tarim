@@ -79,6 +79,3 @@
 .sc-f input,.sc-f textarea{border:1px solid #D8E0D2;background:#F8FAF6;border-radius:10px;padding:8px;font-size:14px;font-weight:400;color:#213529}
 .sc-check{display:flex;align-items:center;gap:8px;font-size:13px;color:#2B4335}
 .sc-prev img{width:100%;aspect-ratio:1.5;object-fit:cover;border-radius:12px}
-.sc-steps li{line-height:1.45}
-.sc-topic{display:flex;align-items:center;gap:8px;margin-top:6px;background:#F5F7F2;border:1px solid #D8E0D2;border-radius:12px;padding:6px 6px 6px 10px}
-.sc-topic code{flex:1;font-size:14px;font-weight:700;color:#213529;word-break:break-all}

@@ -5,7 +5,6 @@ const YH = {
   key: 'AIzaSyANOVIiEtQ4B34K1evdVpae6c5Q9wkXegk',  // Firebase web anahtarı (gizli değil; erişimi firestore.rules belirler)
   owner: '9nEdBlMgTzZsxMF628YBvcPSX072',           // siparişlerin düştüğü Hesap Defterim hesabı
   base: window.YH_FIRESTORE || 'https://firestore.googleapis.com',
-  ntfy: 'yesilhat-5qt9wradrqn1',  // telefon bildirimi konusu (ntfy uygulaması); içine müşteri bilgisi yazılmaz
 };
 const YH_DOCS = `/v1/projects/${YH.project}/databases/(default)/documents`;
 
@@ -72,14 +71,9 @@ async function saveOrder(order) {
   if (res.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
   throw new Error((err.error && err.error.message) || 'HTTP ' + res.status);
 }
-// Defter sahibinin telefonlarına ntfy ile "yeni sipariş" bildirimi. Konu herkese açık bir serviste: yalnızca haber verilir, ayrıntı defterde.
-function notifyPhones() {
-  fetch('https://ntfy.sh/', { method: 'POST', keepalive: true, body: JSON.stringify({ topic: YH.ntfy, title: 'Yeşil Hat: yeni sipariş', message: 'Siteden yeni sipariş geldi. Ayrıntılar Hesap Defterim’de, Sipariş sekmesinde.',
-    tags: ['shopping_cart'], priority: 4, click: 'https://karacaahmet-tarim.web.app/#siparis' }) }).catch(() => {});
-}
 window.yhSubmitOrder = async (order, message) => {
   let saved = true;
-  try { if (await saveOrder(order) === 'saved') notifyPhones(); } catch (e) { saved = false; console.error('Sipariş kaydedilemedi:', e.message); }
+  try { await saveOrder(order); } catch (e) { saved = false; console.error('Sipariş kaydedilemedi:', e.message); }
   // Kayıt başarısız olsa da müşteri WhatsApp mesajıyla talebini iletebilir (defterde "yapıştır" ile eklenir)
   showPage(contactPage(null, message, saved ? order.id : ''));
   if (!saved) document.querySelector('.contact-card h1').textContent = 'Talebinizi WhatsApp’tan iletin';

@@ -288,19 +288,43 @@ function notifyNewOrders(list) {
 }
 
 // ---------- Telefon bildirimi (uygulama kapalıyken de) ----------
-// Site, sipariş gelince ücretsiz ntfy servisine kısa bir haber atar; telefondaki ntfy uygulaması bu konuya abone olur.
-const NTFY_TOPIC = 'yesilhat-5qt9wradrqn1'; // site/src/cloud.js ile aynı
-function askOrderNotify() {
-  document.getElementById('ntfy-topic').textContent = NTFY_TOPIC;
-  openModal('notify-modal');
+// Telefon bir bildirim aboneliği alır ve buluta yazar; siteden sipariş gelince sunucu (functions/index.js) bu aboneliğe gönderir.
+const PUSH_KEY = 'BMbLSB0rsQxZ_mY-T63V7TWaNRLeNXTdyOqQ_dJsry73MJiDIzh27WHpLSKFMJQ4Ap26r-p_VUuABM_NzrYZ0qw'; // functions/index.js ile aynı
+const pushUser = () => window.firebase && firebase.apps.length && firebase.auth().currentUser;
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && window.Notification;
+async function pushSubscribe() {
+  const user = pushUser();
+  if (!user || !pushOk() || Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(PUSH_KEY.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const { endpoint, keys } = sub.toJSON();
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  const id = [...new Uint8Array(hash)].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('');
+  await firebase.firestore().collection('users').doc(user.uid).collection('push').doc(id)
+    .set({ ownerUid: user.uid, sub: { endpoint, keys }, ua: navigator.userAgent.slice(0, 200), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  localStorage.setItem('tp_push', id);
+  return true;
 }
-function copyNtfyTopic() {
-  navigator.clipboard.writeText(NTFY_TOPIC).then(() => { document.getElementById('ntfy-copy').textContent = 'Kopyalandı ✓'; }).catch(() => {});
+async function askOrderNotify() {
+  if (!pushOk()) return alert('iPhone’da bildirim için uygulamayı Safari’de açıp Paylaş → “Ana Ekrana Ekle” ile ekleyin, sonra ana ekrandaki simgeden açıp bu düğmeye tekrar basın.');
+  if (!pushUser()) return alert('Bildirim için önce ⚙️ Ayarlar’dan bulut hesabına giriş yapın.');
+  try {
+    if (await Notification.requestPermission() !== 'granted') return alert('Bildirim izni verilmedi. Telefon ayarlarından bu uygulamaya bildirim izni verebilirsiniz.');
+    if (await pushSubscribe()) alert('Bildirimler açık ✓ Siteden sipariş gelince uygulama kapalıyken de haber verilecek.');
+  } catch (e) { alert('Bildirim açılamadı: ' + (e.message || e)); }
+  finally { updateNotifyBtn(); }
 }
-function ntfyDone() { try { localStorage.setItem('tp_ntfy', '1'); } catch (e) {} closeModal('notify-modal'); updateNotifyBtn(); }
 function updateNotifyBtn() {
-  const b = document.getElementById('notify-btn'); if (b) b.classList.toggle('hidden', !!localStorage.getItem('tp_ntfy'));
+  const b = document.getElementById('notify-btn'); if (!b) return;
+  const p = window.Notification && Notification.permission;
+  const ios = /iPhone|iPad/.test(navigator.userAgent) && !pushOk();
+  b.classList.toggle('hidden', !(ios || p === 'default' || (p === 'granted' && !localStorage.getItem('tp_push'))));
 }
-// Bildirime dokununca uygulama "#siparis" ile açılır
-window.addEventListener('load', () => { if (location.hash === '#siparis') switchTab('tab-orders', true); });
+// Açılışta: izin varsa aboneliği tazele (telefon değiştirmiş olabilir); bildirime dokunulunca Sipariş sekmesi
+window.addEventListener('load', () => {
+  if (location.hash === '#siparis') switchTab('tab-orders', true);
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'siparis') switchTab('tab-orders', true); });
+  if (window.firebase && firebase.apps.length) firebase.auth().onAuthStateChanged(u => { if (u) pushSubscribe().catch(() => {}).finally(updateNotifyBtn); });
+});
 updateNotifyBtn();
