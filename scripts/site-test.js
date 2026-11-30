@@ -156,5 +156,16 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');
   await p.context().close();
 
+  console.log('8) Telefon bildirimi aboneliği');
+  await dp.evaluate(() => {
+    const fake = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test-telefon', keys: { p256dh: 'BTest', auth: 'aTest' } }) };
+    PushManager.prototype.getSubscription = async () => null; PushManager.prototype.subscribe = async () => fake; // gerçek push servisi testte yok
+    let perm = 'default'; Object.defineProperty(Notification, 'permission', { get: () => perm }); Notification.requestPermission = async () => (perm = 'granted'); // headless izin veremiyor
+  });
+  await dp.evaluate(() => askOrderNotify());
+  const subs = await (await api(`${DOCS}/users/${OWNER}/push`, {}, true)).json();
+  check((subs.documents || []).some(d => d.fields.sub.mapValue.fields.endpoint.stringValue.endsWith('test-telefon')), '"Bildirimleri aç" telefonu buluta kaydetti');
+  check(await dp.evaluate(() => document.getElementById('notify-btn').classList.contains('hidden')), 'kayıttan sonra düğme gizlendi');
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -58,6 +58,19 @@ service cloud.firestore {
       allow write: if request.auth != null && request.auth.uid == siteOwner() && doc == 'catalog';
     }
 
+    // Telefon bildirim abonelikleri (Web Push). Sunucu kodu (Cloud Functions) yönetici yetkisiyle okur.
+    match /users/{userId}/push/{docId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['ownerUid', 'sub', 'ua', 'updatedAt'])
+        && request.resource.data.ownerUid == userId
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.sub.keys().hasOnly(['endpoint', 'keys', 'expirationTime'])
+        && request.resource.data.sub.endpoint is string && request.resource.data.sub.endpoint.size() < 1000
+        && request.resource.data.sub.endpoint.matches('https://.+')
+        && shortStr(request.resource.data.ua, 200);
+    }
+
     // Eski tek belgelik kayıt (revizyon 122'ye kadar): yalnızca okunur yedek. Eski sürüm artık yazamaz.
     match /users/{userId}/appData/{docId} {
       allow read: if isOwner(userId) && docId == 'main';

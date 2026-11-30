@@ -36,6 +36,7 @@ node scripts/orders-test.js public <tohum.json>           # siteden gelen sipari
 node scripts/gift-discount-test.js public <tohum.json>    # kesinti ve hediye
 node scripts/sync-test.js <tohum.json> <emülatör-uid>     # iki telefonlu eşitleme + arayüz testi
 node scripts/site-test.js                                 # Yeşil Hat sitesi: sipariş → defter, kurallar (emülatör açıkken)
+node scripts/push-test.js [emu <emülatör-log>]            # telefon bildirimi (functions emülatörüyle)
 ```
 `scripts/migrate.py` eski tek belgeyi kayıt başına belgelere taşır ve doğrular (`--emulator`, `--dry-run`).
 
@@ -47,3 +48,10 @@ https://yesilhat-antalya.web.app — aynı Firebase projesinde ikinci Hosting si
 - Sipariş talebi doğrudan defterin `orders` koleksiyonuna yazılır (Sipariş sekmesinde görünür), ardından WhatsApp mesajı gösterilir. Kayıt olmazsa müşteri mesajı WhatsApp'tan gönderir; defterde "yapıştır" ile eklenir.
 - Katalog Firestore `site/catalog` belgesinden okunur; yoksa build.mjs içindeki varsayılan katalog görünür.
 - Yayın: `firebase deploy --only hosting:site` (defter: `hosting:defter`).
+
+## Telefon bildirimi (`functions/`)
+
+Siteden bugünün tarihli yeni sipariş gelince `notifyNewOrder` (Cloud Functions, europe-west1) defter sahibinin kayıtlı telefonlarına Web Push gönderir.
+Telefonlar uygulamada **Sipariş → Bildirimleri aç** ile `users/{uid}/push` altına kaydolur (iPhone'da uygulama ana ekrana eklenmiş olmalı).
+VAPID gizli anahtarı Secret Manager'da: `firebase functions:secrets:set VAPID_PRIVATE`. Açık anahtar `functions/index.js` ve `public/js/orders.js` içinde.
+Yayın: `firebase deploy --only functions` (Blaze plan gerekir).
