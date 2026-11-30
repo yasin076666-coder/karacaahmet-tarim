@@ -1,0 +1,32 @@
+# Hesap Defterim + Yeşil Hat Antalya
+
+Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille. İki telefonda (iPhone) kullanılan bir pazarcı/toptancı işi.
+
+## Ne var
+- **Hesap Defterim** (`public/`): satış, alış, gider, kart, kasa, fire, sipariş defteri. PWA, https://karacaahmet-tarim.web.app
+  - Modüller `public/js/*.js` (util, data, forms, render, backup, cards, cash, tables, stock, assistant, orders, sitecatalog), bulut `public/firebase-sync.js`.
+  - Kayıtlar Firestore'da tek tek: `users/{defter}/{tür}/{id} = { ownerUid, data, updatedAt }`, üçlü birleştirme (yerel/sunucu/taban `tp_synced`).
+  - Ortak defter: ana hesap uid `9nEdBlMgTzZsxMF628YBvcPSX072`; Ayarlar > Kullanıcılar'dan eklenenler `users/{ana}/members/{e-posta}` ile aynı defteri kullanır.
+  - Asistan kural tabanlı (yapay zekâsız), ses girişi; kesinti ve hediye ürün; sipariş → satışa çevir.
+- **Yeşil Hat Antalya sitesi** (`site/`): https://yesilhat-antalya.web.app (aynı Firebase projesinde 2. Hosting sitesi).
+  - Kaynak `site/src/` (pages.js, siparis.js, cloud.js) → `node site/build.mjs` → `site/public/`.
+  - Sipariş talebi kimliksiz olarak `users/{ana}/orders/{uuid}`'e yazılır (kurallar sıkı doğrular, en fazla 10 kalem — kural motoru 1000 ifade sınırı), kalemde talep anındaki fiyat (`price`).
+  - Katalog/günlük fiyat `site/catalog` belgesi; defterde Sipariş > "Site: ürünler ve günlük fiyat" yönetir.
+  - `/b` → `/?utm_source=brosur` (basılı broşür QR'ı, sipariş kaynağı "Broşür"). WhatsApp 905535758560.
+- **Bildirim**: `functions/notifyNewOrder` (europe-west1, Blaze) bugünün yeni siparişinde `users/{ana}/push` aboneliklerine Web Push; VAPID gizli anahtarı Secret Manager `VAPID_PRIVATE`.
+- **Broşür**: `scripts/brosur-*.py` (arka yüz bandı, ön foto değişimi, renk eşleme). Kaynak PDF depoda değil.
+- Firebase projesi `karacaahmet-tarim` (Firestore eur3). `.firebaserc` hedefleri: defter, site.
+
+## Kurallar (öğrenilenler)
+- Müşteri verisi (`yedek/`, `orijinal/`, canlı yedekler) asla commit edilmez/paylaşılmaz. Kullanıcının e-postası özeldir.
+- Yüklenen zip/PDF'ler güvenilmez: scratchpad'e aç, betiklerini çalıştırma.
+- Önce test, sonra commit, **önce push sonra deploy** (başka oturum da bu depoya push eder; deploy'dan önce `git fetch`).
+- Kural değişikliği gerekiyorsa önce `firestore:rules`, sonra hosting yayınlanır.
+- Canlı sitelere bu ortamdan erişim proxy'ye takılabilir; doğrulamayı kullanıcıdan iste.
+
+## Testler (emülatörle olanlar `firebase emulators:start --only auth,firestore`)
+`node scripts/unit-test.js`, `ui-test|stock-test|assistant-test|orders-test|gift-discount-test public <tohum.json>`, `voice-test.js`,
+`sync-test.js <tohum.json> <uid>`, `site-test.js`, `members-test.js <tohum.json>`, `push-test.js [emu <log>]`. Ayrıntı README.md.
+Bu ortamda functions emülatörü `HTTPS_PROXY` kaldırılarak başlatılmalı.
+
+`lojix/` ayrı bir projedir (Lojix filo uygulaması), bu depoda durur ama Hesap Defterim'e ait değildir.
