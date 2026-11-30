@@ -26,10 +26,12 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await serve(path.join(ROOT, 'site/public'), 8820); await serve(path.join(ROOT, 'public'), 8821);
   await api(`${DOCS}/site/catalog`, { method: 'DELETE' }, true);
   const b = await chromium.launch();
+  const ntfy = []; // siteden telefona giden bildirimler
   const site = async (opts = {}) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
     await ctx.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
     if (opts.block) await ctx.route('http://localhost:8080/**', r => r.abort());
+    await ctx.route('https://ntfy.sh/**', r => { ntfy.push(r.request().postData()); r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); return p;
   };
@@ -47,6 +49,10 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   let p = await site();
   check(await p.locator('[data-product]').count() === 1 && (await p.title()).includes('Yeşil Hat'), 'ana sayfa açıldı, varsayılan ürün (Kıvırcık Marul) görünüyor');
   const id = await placeOrder(p);
+  await p.waitForTimeout(300);
+  const nb = ntfy.length === 1 ? JSON.parse(ntfy[0]) : {};
+  check(nb.topic === 'yesilhat-5qt9wradrqn1' && /yeni sipariş/i.test(nb.title) && nb.click.endsWith('#siparis'), 'telefonlara ntfy bildirimi gitti (konu, başlık, dokununca Sipariş sekmesi)');
+  check(!/Kor Ateş|0532|532 111|Mehmet/.test(ntfy[0] || ''), 'bildirimde müşteri bilgisi yok');
   check(/Talebiniz kaydedildi/.test(await p.locator('h1').innerText()) && (await p.locator('.receipt-code').innerText()).includes(id), 'onay sayfası: "Talebiniz kaydedildi" + talep kodu');
   check((await p.locator('a.button.wide').getAttribute('href')).startsWith('https://wa.me/905535758560?text='), 'WhatsApp düğmesi doğru numaraya gidiyor');
   const doc = await (await api(`${DOCS}/users/${OWNER}/orders/${id}`, {}, true)).json();
@@ -102,7 +108,8 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   console.log('4) Firestore\'a ulaşılamazsa');
   p = await site({ block: true });
   check(await p.locator('[data-product]').count() === 1, 'hazır katalogla açılıyor');
-  await placeOrder(p);
+  const nBefore = ntfy.length; await placeOrder(p);
+  check(ntfy.length === nBefore, 'kayıt olmayınca bildirim de gitmiyor');
   check(/WhatsApp/.test(await p.locator('h1').innerText()) && (await p.inputValue('#contact-text')).includes('Kor Ateş Döner'), 'kayıt olmasa da WhatsApp mesajı hazır gösteriliyor');
   await p.context().close();
 
@@ -156,16 +163,13 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');
   await p.context().close();
 
-  console.log('8) Telefon bildirimi aboneliği');
-  await dp.evaluate(() => {
-    const fake = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test-telefon', keys: { p256dh: 'BTest', auth: 'aTest' } }) };
-    PushManager.prototype.getSubscription = async () => null; PushManager.prototype.subscribe = async () => fake; // gerçek push servisi testte yok
-    let perm = 'default'; Object.defineProperty(Notification, 'permission', { get: () => perm }); Notification.requestPermission = async () => (perm = 'granted'); // headless izin veremiyor
-  });
-  await dp.evaluate(() => askOrderNotify());
-  const subs = await (await api(`${DOCS}/users/${OWNER}/push`, {}, true)).json();
-  check((subs.documents || []).some(d => d.fields.sub.mapValue.fields.endpoint.stringValue.endsWith('test-telefon')), '"Bildirimleri aç" telefonu buluta kaydetti');
-  check(await dp.evaluate(() => document.getElementById('notify-btn').classList.contains('hidden')), 'kayıttan sonra düğme gizlendi');
+  console.log('8) Telefon bildirimi kurulumu');
+  check(await dp.evaluate(() => !document.getElementById('notify-btn').classList.contains('hidden')), '"Telefon bildirimi kur" düğmesi görünüyor');
+  await dp.evaluate(() => { closeModal('site-modal'); document.querySelector('.firebase-emulator-warning')?.remove(); });
+  await dp.click('#notify-btn');
+  check((await dp.locator('#ntfy-topic').innerText()) === 'yesilhat-5qt9wradrqn1', 'kurulum penceresinde konu adı gösteriliyor');
+  await dp.click('text=Kurdum');
+  check(await dp.evaluate(() => document.getElementById('notify-btn').classList.contains('hidden') && document.getElementById('notify-modal').style.display === 'none'), '"Kurdum" deyince düğme gizlendi');
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

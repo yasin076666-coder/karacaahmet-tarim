@@ -1,6 +1,6 @@
 // Önce ağ, ağ yoksa ya da çok yavaşsa önbellek: internet iyiyken her zaman güncel dosya gelir,
 // internet yokken veya 3 sn içinde cevap gelmezse uygulama son çalışan sürümüyle açılır.
-const CACHE = 'kt-v6'; // sürüm yükselince eski dosyalar silinir
+const CACHE = 'kt-v7'; // sürüm yükselince eski dosyalar silinir
 const TIMEOUT = 3000;      // ağı bu kadar bekle
 const SLOW_WINDOW = 15000; // ağ bir kez yavaş kaldıysa bu süre boyunca önbellekten hemen ver
 // Önbelleğe alınacak dış kaynaklar (Firebase SDK, ikonlar). Firestore/kimlik istekleri asla önbelleğe girmez.
@@ -36,17 +36,4 @@ self.addEventListener('fetch', e => {
       throw err;
     }
   })());
-});
-// Sunucudan gelen sipariş bildirimi (uygulama kapalıyken de)
-self.addEventListener('push', e => {
-  let d = {}; try { d = e.data.json(); } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'Yeni sipariş', { body: d.body || '', icon: 'img/apple-touch-icon.png', data: { url: d.url || '/#siparis' } }));
-});
-// Bildirime dokununca uygulamayı aç, Sipariş sekmesine geç
-self.addEventListener('notificationclick', e => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    if (cs.length) { cs[0].postMessage('siparis'); return cs[0].focus(); }
-    return self.clients.openWindow((e.notification.data && e.notification.data.url) || '/#siparis');
-  }));
 });

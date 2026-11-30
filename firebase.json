@@ -84,22 +84,6 @@
     "ui": {
       "enabled": false
     },
-    "singleProjectMode": true,
-    "functions": {
-      "port": 5001
-    }
-  },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "default",
-      "runtime": "nodejs22",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "*.local",
-        "test"
-      ]
-    }
-  ]
+    "singleProjectMode": true
+  }
 }
