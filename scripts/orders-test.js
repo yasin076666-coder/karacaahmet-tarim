@@ -1,0 +1,65 @@
+// Siteden gelen sipariş testi.  node scripts/orders-test.js public <tohum.json>
+const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
+const [dir, seedFile] = process.argv.slice(2); const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
+let fails = 0; const check = (ok, m) => { console.log((ok ? '  ✔ ' : '  ✘ ') + m); if (!ok) fails++; };
+const T = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+const MSG = `[30.11.2026 09:12] Kor Ateş Restoran: *Merhaba, Yeşil Hat Antalya için sipariş talebim var.*
+Talep kodu: 3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90
+İşletme: Kor ateş (Restoran)
+Yetkili: Mehmet Yılmaz
+İletişim telefonu: 0532 111 22 33
+İlçe: Muratpaşa
+3 × Kıvırcık Marul (1 poşet · 10 adet)
+2 × Maydanoz (1 bağ)
+Kaynak: Web sitesi
+Not: Sabah 9'dan önce teslim`;
+const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f = path.join(dir, u === '/' ? 'index.html' : u); fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'text/html' }); res.end(b); }); }).listen(0, async () => {
+  const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await c.addInitScript(s => { if (!sessionStorage.x) { for (const k in s) localStorage.setItem(k, s[k]); sessionStorage.x = 1; } }, seed);
+  const p = await c.newPage(); const errs = [], bad = []; p.on('pageerror', e => errs.push(e.message)); p.on('response', r => { if (r.status() >= 400) bad.push(r.url()); }); p.on('dialog', d => d.accept());
+  await p.goto('http://localhost:' + s.address().port + '/', { waitUntil: 'networkidle' });
+  const paste = async t => { await p.evaluate(() => openOrderPaste()); await p.fill('#order-text', t); await p.locator('#order-text').dispatchEvent('input'); };
+
+  console.log('1) Mesajı okuma');
+  await paste(MSG);
+  const pv = await p.locator('#order-preview').innerText();
+  check(pv.includes('Kor ateş') && pv.includes('30 adet Kıvırcık') && pv.includes('2 bağ Maydanoz'), 'önizleme: işletme ve ürünler doğru (poşet → 30 adet)');
+  check(pv.includes('Kayıtlı müşteri'), 'kayıtlı müşteriyle eşleşti');
+  check(!(await p.locator('#order-save').isDisabled()), '"Siparişi ekle" düğmesi açık');
+  await paste('merhaba nasılsın');
+  check(await p.locator('#order-save').isDisabled(), 'sipariş olmayan metinde ekle düğmesi kapalı');
+  await paste(MSG); await p.evaluate(() => saveOrderFromText());
+  const o = await p.evaluate(() => orders[0]);
+  check(o && o.id === '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90' && o.state === 'yeni' && o.phone === '0532 111 22 33' && o.lines.length === 2, 'sipariş talep koduyla kaydedildi');
+  check((await p.locator('#order-banner').innerText()).includes('1 yeni sipariş'), 'ana ekranda "1 yeni sipariş" uyarısı');
+
+  console.log('2) Tekrar koruması');
+  await paste(MSG);
+  check((await p.locator('#order-preview').innerText()).includes('zaten ekli') && await p.locator('#order-save').isDisabled(), 'aynı sipariş ikinci kez eklenemiyor');
+  await p.evaluate(() => closeModal('order-modal'));
+  check(await p.evaluate(() => orders.length) === 1, 'tek sipariş var');
+
+  console.log('3) Durumlar');
+  await p.evaluate(id => setOrderState(id, 'hazir'), o.id);
+  check(await p.evaluate(id => orders.find(x => x.id === id).state, o.id) === 'hazir', '"Hazırlanıyor" yapıldı');
+
+  console.log('4) Satışa çevirme');
+  const lp = await p.evaluate(() => lastPrice('Kıvırcık', sales));
+  await p.evaluate(id => orderToSale(id), o.id);
+  const rows = await p.$$eval('#sale-items-container .item-row', rs => rs.map(r => [r.querySelector('.row-prod').value, r.querySelector('.row-qty').value, r.querySelector('.row-unit').value, r.querySelector('.row-price').value]));
+  check(await p.inputValue('#sale-customer') === 'Kor ateş', 'satış formunda müşteri: Kor ateş');
+  check(rows[0][0] === 'Kıvırcık' && rows[0][1] === '30' && rows[0][2] === 'adet' && +rows[0][3] === lp, `ilk kalem: Kıvırcık 30 adet × son fiyat ${lp}`);
+  await p.locator('#sale-form').evaluate(f => f.requestSubmit());
+  const linked = await p.evaluate(id => { const x = orders.find(y => y.id === id); const s = sales.find(z => z.id === x.saleId); return { state: x.state, sale: !!s, total: s && s.total }; }, o.id);
+  check(linked.state === 'teslim' && linked.sale, `kaydedilince sipariş "Teslim edildi" ve satışa bağlı (${linked.total} ₺)`);
+
+  console.log('5) Kalıcılık, yedek, silme');
+  await p.reload({ waitUntil: 'networkidle' });
+  check(await p.evaluate(id => orders.some(x => x.id === id && x.state === 'teslim'), o.id), 'yeniden açınca sipariş duruyor');
+  check(await p.evaluate(() => { let got = null; const u = URL.createObjectURL; URL.createObjectURL = x => { got = x; return u.call(URL, x); }; exportData(); return got && got.size > 0; }), 'yedek alınabiliyor');
+  check(await p.evaluate(() => JSON.stringify(window.__ktGetData().orders).includes('3f2a9c1e')), 'eşitleme verisinde siparişler var');
+  await p.evaluate(id => deleteOrder(id), o.id);
+  check(await p.evaluate(() => orders.length) === 0, 'sipariş silindi');
+  check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
+  console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
+});

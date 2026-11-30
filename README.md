@@ -8,6 +8,12 @@ Al-sat, masraf ve cari hesap uygulaması. Firebase Hosting + Firestore.
 - `public/firebase-sync.js` — bulut eşitleme
 - `src/app.css` — Tailwind girdisi; `public/css/app.css` buradan üretilir
 
+## Siparişler (Yeşil Hat Antalya sitesi)
+`public/js/orders.js` + `public/css/orders.css`. Sitenin WhatsApp'a gönderdiği sipariş mesajı "Sipariş" sekmesinde yapıştırılır;
+talep kodu kayıt kimliği olur (aynı sipariş iki kez eklenmez). Müşteri önce telefondan, sonra isimden eşleşir.
+"Satışa çevir" satış formunu doldurur (poşet → adet, son satış fiyatı); kaydedilince sipariş "Teslim edildi" olur ve satışa bağlanır.
+Bulutta `users/{uid}/orders/{talepKodu}` olarak eşitlenir — `firestore.rules` güncellendi, yayınlarken kurallar da gitmeli.
+
 ## Komutlar
 ```bash
 npm install
@@ -26,6 +32,8 @@ node scripts/unit-test.js                                 # yardımcı fonksiyon
 node scripts/ui-test.js public <tohum.json>               # son fiyat, grafik, internetsiz açılış
 node scripts/stock-test.js public <tohum.json>            # fire ve otomatik birim
 node scripts/assistant-test.js public <tohum.json>        # asistan: form doldurma, tahsilat, raporlar
+node scripts/orders-test.js public <tohum.json>           # siteden gelen siparişler
+node scripts/gift-discount-test.js public <tohum.json>    # kesinti ve hediye
 node scripts/sync-test.js <tohum.json> <emülatör-uid>     # iki telefonlu eşitleme + arayüz testi
 ```
 `scripts/migrate.py` eski tek belgeyi kayıt başına belgelere taşır ve doğrular (`--emulator`, `--dry-run`).

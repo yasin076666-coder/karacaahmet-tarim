@@ -31,7 +31,7 @@ await p.reload({waitUntil:'load'}).catch(e=>errs.push('offline reload: '+e.messa
 await p.waitForTimeout(800);
 const n=await p.evaluate(()=>typeof sales!=='undefined'?sales.length:-1).catch(()=>-1);
 check(n===JSON.parse(seed.tp_sales).length, `internet yokken uygulama açıldı ve ${n} satış görünüyor`);
-check(await p.locator('nav button').count()===6, 'internet yokken alt menü yerinde (stil yüklendi)');
+check(await p.locator('nav button').count()===7, 'internet yokken alt menü yerinde (7 sekme, stil yüklendi)');
 await c.setOffline(false);
 // 5) Zayıf internet: ağ cevap vermezse birkaç saniye içinde son çalışan sürümle açılır
 slow=true; const t0=Date.now();

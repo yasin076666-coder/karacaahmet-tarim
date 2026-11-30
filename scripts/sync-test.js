@@ -222,6 +222,12 @@ async function run() {
   await B.waitForTimeout(4000);
   for (const P of [A2, B]) { const s = (await data(P)).sales.find(x => x.id === sid18); check(Math.abs(s.paid - s.total) < 0.01, `${P.name}: ödenen ${s.paid} = toplam ${s.total} (iki kez sayılmadı)`); }
 
+  console.log('19) Sipariş kaydı eşitlenir');
+  await A2.evaluate(() => { orders.unshift(normOrder({ id: '11111111-2222-4333-8444-555555555555', business: 'Test Lokanta', phone: '0532 000 00 00', lines: [{ prod: 'Kıvırcık', qty: 2, unit: '1 poşet · 10 adet' }] })); saveAll(); renderOrders(); });
+  check(await until(B, async () => (await data(B)).orders.some(o => o.business === 'Test Lokanta' && o.state === 'yeni')), 'A’da eklenen sipariş B’ye ulaştı');
+  await B.evaluate(() => { setOrderState('11111111-2222-4333-8444-555555555555', 'hazir'); });
+  check(await until(A2, async () => (await data(A2)).orders.some(o => o.business === 'Test Lokanta' && o.state === 'hazir')), 'B’deki durum değişikliği A’ya ulaştı');
+
   const errs = [...A.errs, ...B.errs, ...A2.errs];
   check(errs.length === 0, 'sayfa hatası yok ' + (errs.length ? JSON.stringify(errs.slice(0, 3)) : ''));
   console.log(fails ? `SONUÇ: ${fails} KONTROL BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ');

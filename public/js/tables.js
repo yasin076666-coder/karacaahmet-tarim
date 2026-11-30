@@ -203,7 +203,7 @@ function exportMovesCsv() {
 
 // Firebase köprüsü: mevcut hesaplama ve kayıt işlevleri değiştirilmeden veri erişimi açılır.
 window.__ktGetData = function () {
-  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, biz: getBiz(), phones: getPhones() };
+  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, biz: getBiz(), phones: getPhones() };
 };
 window.__ktApplyData = function (d) {
   if (!d || typeof d !== 'object') throw new Error('Bulut verisi geçersiz.');
@@ -214,6 +214,7 @@ window.__ktApplyData = function (d) {
   cardPays = normList(d.cardPays, normCardPay);
   cashMoves = normList(d.cashMoves, normMove);
   wastes = normList(d.wastes, normWaste);
+  orders = normList(d.orders, normOrder);
   try {
     localStorage.setItem('tp_sales', JSON.stringify(sales));
     localStorage.setItem('tp_purchases', JSON.stringify(purchases));
@@ -222,9 +223,10 @@ window.__ktApplyData = function (d) {
     localStorage.setItem('tp_cardpay', JSON.stringify(cardPays));
     localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
     localStorage.setItem('tp_wastes', JSON.stringify(wastes));
+    localStorage.setItem('tp_orders', JSON.stringify(orders));
     if (typeof d.biz === 'string') localStorage.setItem('tp_biz', d.biz);
     if (d.phones && typeof d.phones === 'object') localStorage.setItem('tp_phones', JSON.stringify(d.phones));
   } catch (e) { throw new Error('Bulut verisi alındı fakat bu cihaza kaydedilemedi: ' + e.message); }
   const bizInput = document.getElementById('stmt-biz'); if (bizInput && typeof d.biz === 'string') bizInput.value = d.biz;
-  applyFilters(); renderCash(); renderStatement(); updateBackupBanner();
+  applyFilters(); renderCash(); renderStatement(); updateBackupBanner(); renderOrders();
 };

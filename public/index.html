@@ -10,7 +10,8 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <title>Hesap Defterim</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="css/app.css"><!-- ikon stillerinden sonra: Tailwind satır yüksekliği geçerli olsun -->
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/orders.css"><!-- ikon stillerinden sonra: Tailwind satır yüksekliği geçerli olsun -->
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
 
@@ -66,6 +67,7 @@
     </section>
 
     <!-- Uyarılar -->
+    <button type="button" id="order-banner" onclick="switchTab('tab-orders', true)" class="or-banner hidden"></button>
     <div id="card-banner" class="hidden bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl px-3.5 py-3 text-sm"></div>
     <div id="backup-banner" class="hidden bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-3.5 py-3 text-sm flex items-center justify-between gap-2">
       <span id="backup-banner-text"></span>
@@ -130,8 +132,9 @@
 
     <!-- Sekme Navigasyonu: telefonda ekranın altında sabit -->
     <nav class="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-1 pt-1" style="padding-bottom:calc(4px + env(safe-area-inset-bottom))">
-      <div class="max-w-5xl mx-auto grid grid-cols-6 gap-0.5 font-bold">
+      <div class="max-w-5xl mx-auto grid grid-cols-6 or-nav7 gap-0.5 font-bold">
       <button onclick="switchTab('tab-sales', true)" id="nav-tab-sales" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight active"><i class="fa-solid fa-arrow-trend-up text-base text-emerald-500"></i><span>Satış <span class="text-slate-400 font-normal">(<span id="count-sales">0</span>)</span></span></button>
+      <button onclick="switchTab('tab-orders', true)" id="nav-tab-orders" class="tab-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-clipboard-list text-base text-lime-600"></i><span>Sipariş</span><b id="order-badge" class="or-badge hidden">0</b></button>
       <button onclick="switchTab('tab-purchases', true)" id="nav-tab-purchases" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-truck text-base text-amber-500"></i><span>Alış <span class="text-slate-400 font-normal">(<span id="count-purchases">0</span>)</span></span></button>
       <button onclick="switchTab('tab-expenses', true)" id="nav-tab-expenses" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-gas-pump text-base text-rose-500"></i><span>Gider <span class="text-slate-400 font-normal">(<span id="count-expenses">0</span>)</span></span></button>
       <button onclick="switchTab('tab-tables', true)" id="nav-tab-tables" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-chart-column text-base text-indigo-500"></i><span>Tablolar</span></button>
@@ -146,6 +149,19 @@
       <div id="sales-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden">
         Bu dönemde kayıtlı satış bulunmuyor.
       </div>
+    </div>
+
+    <!-- SEKME: SİPARİŞLER (Yeşil Hat Antalya sitesinden gelen talepler) -->
+    <div id="tab-orders" class="tab-content space-y-3 hidden">
+      <button type="button" onclick="openOrderPaste()" class="or-paste-btn"><i class="fa-brands fa-whatsapp"></i> WhatsApp siparişini yapıştır</button>
+      <div class="or-filter" role="tablist">
+        <button type="button" data-of="open" onclick="setOrderFilter('open')" class="on">Açık</button>
+        <button type="button" data-of="done" onclick="setOrderFilter('done')">Teslim edilen</button>
+        <button type="button" data-of="cancel" onclick="setOrderFilter('cancel')">İptal</button>
+        <button type="button" data-of="all" onclick="setOrderFilter('all')">Tümü</button>
+      </div>
+      <div id="orders-list" class="space-y-2.5"></div>
+      <div id="orders-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden"></div>
     </div>
 
     <!-- SEKME 2: ALIŞLAR -->
@@ -522,6 +538,21 @@
     </div>
   </div>
 
+  <!-- MODAL: SİPARİŞ YAPIŞTIR -->
+  <div id="order-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs">
+      <h3 class="font-bold text-sm text-slate-800">Siteden gelen siparişi ekle</h3>
+      <p class="text-slate-500">WhatsApp'ta gelen sipariş mesajına basılı tutup <b>Kopyala</b> deyin, sonra buraya yapıştırın.</p>
+      <button type="button" id="order-clip" onclick="pasteOrderFromClipboard()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold"><i class="fa-regular fa-clipboard"></i> Panodan yapıştır</button>
+      <textarea id="order-text" rows="7" oninput="previewOrder()" placeholder="Merhaba, Yeşil Hat Antalya için sipariş talebim var.&#10;Talep kodu: …" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></textarea>
+      <div id="order-preview" class="or-preview hidden"></div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeModal('order-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
+        <button type="button" id="order-save" onclick="saveOrderFromText()" class="w-1/2 py-2 text-white bg-slate-900 rounded-xl font-bold" disabled>Siparişi ekle</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: KASA HAREKETİ -->
   <div id="cash-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs">
@@ -568,6 +599,7 @@
   <script src="js/tables.js"></script>
   <script src="js/stock.js"></script>
   <script src="js/assistant.js"></script>
+  <script src="js/orders.js"></script>
 
   <!-- Firebase bulut ayarları: küçük ayar simgesinden açılır; yerel kayıtlar korunur. -->
   <div id="firebase-panel" role="dialog" aria-label="Hesap Defterim bulut ayarları" aria-modal="false" style="display:none;position:fixed;z-index:99999;top:calc(72px + env(safe-area-inset-top));right:12px;width:min(370px,calc(100vw - 24px));max-height:calc(100dvh - 110px - env(safe-area-inset-top));overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 12px 35px #21352930;padding:14px;font:13px/1.45 system-ui,sans-serif;color:#213529">

@@ -128,6 +128,7 @@ let cards = normList(safeLoad('tp_cards'), normCard);
 let cardPays = normList(safeLoad('tp_cardpay'), normCardPay);
 let cashMoves = normList(safeLoad('tp_cash'), normMove);
 let wastes = normList(safeLoad('tp_wastes'), normWaste); // fire ve sayım düzeltmeleri
+let orders = []; // Yeşil Hat sipariş talepleri (js/orders.js doldurur)
 
 // ================= DURUM =================
 let sales = normList(safeLoad('tp_sales'), normSale);
@@ -159,6 +160,7 @@ function saveAll() {
     localStorage.setItem('tp_cardpay', JSON.stringify(cardPays));
     localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
     localStorage.setItem('tp_wastes', JSON.stringify(wastes));
+    localStorage.setItem('tp_orders', JSON.stringify(orders));
   } catch (e) {
     alert('Veriler cihaza kaydedilemedi (depolama dolu veya kapalı olabilir). Lütfen hemen yedek alın.');
   }

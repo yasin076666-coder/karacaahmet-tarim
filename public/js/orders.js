@@ -1,0 +1,271 @@
+// ================= SİPARİŞLER (Yeşil Hat Antalya sitesi) =================
+// Site, sipariş talebini kaydedip müşterinin WhatsApp'ından hazır bir mesaj gönderir.
+// Bu mesaj buraya yapıştırılınca sipariş kaydı açılır; "Satışa çevir" ile normal satış formu dolar.
+// Talep kodu sitedeki kodla aynıdır: aynı sipariş iki kez eklenmez, sitedeki panelde de aynı kodla bulunur.
+
+const ORDER_STATES = { yeni: 'Yeni', hazir: 'Hazırlanıyor', teslim: 'Teslim edildi', iptal: 'İptal' };
+const ORDER_UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i;
+const ORDER_RANK = { yeni: 0, hazir: 1, teslim: 2, iptal: 3 };
+let orderFilter = 'open';
+let orderDraft = null;      // yapıştırılan metinden çözülen sipariş (kaydetmeden önce)
+let orderSaleFor = null;    // satış formu bu sipariş için açıldıysa sipariş kimliği
+
+function normOrder(o) {
+  const lines = (Array.isArray(o.lines) ? o.lines : []).filter(l => l && typeof l === 'object').map(l => ({
+    prod: String(l.prod || '').trim(), qty: Math.max(0, num(l.qty)), unit: String(l.unit || '')
+  }));
+  return {
+    id: safeId(o.id, 'O'),
+    date: validDate(o.date),
+    business: String(o.business || ''),
+    btype: String(o.btype || ''),
+    contact: String(o.contact || ''),
+    phone: String(o.phone || ''),
+    district: String(o.district || ''),
+    source: String(o.source || ''),
+    note: String(o.note || ''),
+    lines,
+    state: Object.hasOwn(ORDER_STATES, o.state) ? o.state : 'yeni',
+    saleId: String(o.saleId || '').replace(/[^\w-]/g, ''),
+    customer: String(o.customer || '')
+  };
+}
+orders = normList(safeLoad('tp_orders'), normOrder);
+
+// ---------- Mesajı çözme ----------
+// WhatsApp kopyalarken başa "[30.11.2026 13:20] Ad Soyad:" ekleyebilir, satırlar *kalın* gelebilir.
+function parseOrderText(text) {
+  const raw = String(text || '').replace(/\r/g, '');
+  const code = (raw.match(/Talep\s*kodu\s*[:：]?\s*([0-9a-f-]{36})/i) || [])[1] || (raw.match(ORDER_UUID) || [])[0];
+  const rows = raw.split('\n').map(s => s.replace(/^\s*\[[^\]]*\]\s*[^:]{0,40}:\s*/, '').replace(/[*_~]/g, '').trim()).filter(Boolean);
+  const get = label => {
+    const re = new RegExp('^' + label + '\\s*[:：]\\s*(.+)$', 'i');
+    for (const r of rows) { const m = r.match(re); if (m) return m[1].trim(); }
+    return '';
+  };
+  const lines = [];
+  rows.forEach(r => {
+    const m = r.match(/^(\d+(?:[.,]\d+)?)\s*[×xX*]\s*(.+?)\s*(?:\(([^()]*)\))?\s*$/);
+    if (m && !/^(talep|işletme|yetkili|iletişim|ilçe|kaynak|not)\b/i.test(r)) lines.push({ prod: m[2].trim(), qty: num(m[1].replace(',', '.')), unit: (m[3] || '').trim() });
+  });
+  let business = get('İşletme') || get('Isletme'), btype = '';
+  const bm = business.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+  if (bm) { business = bm[1].trim(); btype = bm[2].trim(); }
+  const o = {
+    id: code ? code.toLowerCase() : '',
+    date: getTodayString(),
+    business, btype,
+    contact: get('Yetkili'),
+    phone: get('İletişim telefonu') || get('Telefon'),
+    district: get('İlçe') || get('Ilce'),
+    source: get('Kaynak'),
+    note: get('Not'),
+    lines
+  };
+  const problems = [];
+  if (!o.id) problems.push('talep kodu');
+  if (!o.business) problems.push('işletme adı');
+  if (!lines.length) problems.push('ürün satırı');
+  return { order: o, problems };
+}
+
+// Siparişteki satırı satış kalemine çevir: "3 × Kıvırcık Marul (1 poşet · 10 adet)" → 30 adet
+// Defterde kayıtlı ürün adını kullan: sitede "Kıvırcık Marul", defterde "Kıvırcık" olabilir (stok ve raporlar bölünmesin)
+function orderProdName(prod) {
+  const k = fk(prod), names = [...new Map([...sales, ...purchases].flatMap(r => r.items.map(i => i.prod)).filter(Boolean).map(n => [fk(n), n.trim()])).values()];
+  const exact = names.find(n => fk(n) === k); if (exact) return exact;
+  const first = k.split(/\s+/)[0];
+  return names.find(n => fk(n) === first) || names.find(n => k.includes(fk(n)) && fk(n).length >= 4) || prod;
+}
+function orderLineToItem(l) {
+  const prod = orderProdName(l.prod);
+  const per = (l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1];
+  if (per) return { prod, qty: round2(l.qty * num(per.replace(',', '.'))), unit: 'adet' };
+  const u = UNITS.find(x => new RegExp('(^|\\s)' + x + '(\\s|$)', 'i').test(l.unit));
+  return { prod, qty: l.qty, unit: u || lastUnit(prod) || 'adet' };
+}
+function orderSummary(o) {
+  return o.lines.map(l => { const it = orderLineToItem(l); return `${it.qty} ${it.unit} ${it.prod}`; }).join(', ');
+}
+
+// Müşteri eşleştirme: önce kayıtlı telefon, sonra aynı isim; yoksa işletme adı yeni müşteri olur.
+function matchOrderCustomer(o) {
+  const tel = waPhone(o.phone), phones = getPhones();
+  const names = [...new Map(sales.map(s => s.customer).filter(Boolean).map(n => [fk(n), n.trim()])).values()];
+  if (tel) {
+    const hit = names.find(n => waPhone(phones[fk(n)]) === tel);
+    if (hit) return { name: hit, known: true, by: 'telefon' };
+    const key = Object.keys(phones).find(k => waPhone(phones[k]) === tel);
+    if (key) return { name: names.find(n => fk(n) === key) || o.business, known: true, by: 'telefon' };
+  }
+  const same = names.find(n => fk(n) === fk(o.business));
+  if (same) return { name: same, known: true, by: 'isim' };
+  return { name: o.business, known: false, by: '' };
+}
+
+// ---------- Yapıştırma penceresi ----------
+function openOrderPaste() {
+  orderDraft = null;
+  document.getElementById('order-text').value = '';
+  document.getElementById('order-preview').classList.add('hidden');
+  document.getElementById('order-save').disabled = true;
+  document.getElementById('order-clip').style.display = navigator.clipboard && navigator.clipboard.readText ? '' : 'none';
+  document.getElementById('order-modal').style.display = 'flex';
+}
+async function pasteOrderFromClipboard() {
+  try {
+    const t = await navigator.clipboard.readText();
+    document.getElementById('order-text').value = t || '';
+    previewOrder();
+  } catch (e) {
+    document.getElementById('order-clip').style.display = 'none';
+    const box = document.getElementById('order-text'); box.focus();
+    showOrderPreview('<span class="or-warn">Pano okunamadı. Kutuya basılı tutup <b>Yapıştır</b> deyin.</span>');
+  }
+}
+function showOrderPreview(html) {
+  const el = document.getElementById('order-preview'); el.innerHTML = html; el.classList.remove('hidden');
+}
+function previewOrder() {
+  const text = document.getElementById('order-text').value, btn = document.getElementById('order-save');
+  orderDraft = null; btn.disabled = true;
+  if (!text.trim()) return document.getElementById('order-preview').classList.add('hidden');
+  const { order, problems } = parseOrderText(text);
+  if (problems.length) return showOrderPreview(`<span class="or-warn">Bu mesajda ${problems.join(', ')} bulunamadı. Siteden gelen mesajın tamamını kopyalayın.</span>`);
+  const dup = orders.find(x => x.id === order.id);
+  if (dup) return showOrderPreview(`<span class="or-warn">Bu sipariş zaten ekli: <b>${esc(dup.business)}</b> · ${formatDate(dup.date)} · ${ORDER_STATES[dup.state]}</span>`);
+  const m = matchOrderCustomer(order);
+  orderDraft = order;
+  btn.disabled = false;
+  showOrderPreview(`<b>${esc(order.business)}</b>${order.btype ? ' · ' + esc(order.btype) : ''}<br>
+    ${esc(orderSummary(order))}<br>
+    ${esc(order.district)}${order.contact ? ' · ' + esc(order.contact) : ''}<br>
+    ${m.known ? `<span class="or-ok">Kayıtlı müşteri: <b>${esc(m.name)}</b> (${m.by} eşleşti)</span>` : '<span class="or-new">Yeni müşteri olarak eklenecek</span>'}`);
+}
+function saveOrderFromText() {
+  if (!orderDraft) return;
+  if (orders.some(x => x.id === orderDraft.id)) return previewOrder();
+  const m = matchOrderCustomer(orderDraft);
+  const o = normOrder({ ...orderDraft, customer: m.name, state: 'yeni' });
+  orders.unshift(o);
+  // Telefonu müşteri kartına yaz (cari ekstreden WhatsApp hatırlatması için); var olanın üstüne yazmaz
+  if (o.phone) {
+    const p = getPhones(), k = fk(m.name);
+    if (!p[k]) { p[k] = o.phone; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }
+  }
+  saveAll();
+  closeModal('order-modal');
+  orderFilter = 'open';
+  switchTab('tab-orders', true);
+  renderOrders();
+}
+
+// ---------- Liste ----------
+function setOrderFilter(f) { orderFilter = f; renderOrders(); }
+function orderCard(o) {
+  const sale = o.saleId && sales.find(s => s.id === o.saleId);
+  const tel = waPhone(o.phone);
+  const stateCls = { yeni: 'or-s-new', hazir: 'or-s-prep', teslim: 'or-s-done', iptal: 'or-s-cancel' }[o.state];
+  const btn = (label, fn, cls) => `<button type="button" onclick="${fn}" class="or-btn ${cls || ''}">${label}</button>`;
+  const actions = [];
+  if (sale) actions.push(btn('<i class="fa-solid fa-receipt"></i> Satışı aç', `editRecord('sale','${sale.id}')`, 'or-btn-main'));
+  else if (o.state !== 'iptal') actions.push(btn('<i class="fa-solid fa-arrow-trend-up"></i> Satışa çevir', `orderToSale('${o.id}')`, 'or-btn-main'));
+  if (o.state === 'yeni') actions.push(btn('Hazırlanıyor', `setOrderState('${o.id}','hazir')`));
+  if (tel && o.state !== 'iptal') actions.push(btn('<i class="fa-brands fa-whatsapp"></i> Yaz', `orderWhatsApp('${o.id}')`, 'or-btn-wa'));
+  const more = [];
+  if (o.state === 'iptal' || o.state === 'teslim') more.push(btn('Yeniden aç', `setOrderState('${o.id}','yeni')`));
+  if (o.state !== 'iptal' && !sale) more.push(btn('İptal et', `setOrderState('${o.id}','iptal')`));
+  if (o.state !== 'teslim' && !sale) more.push(btn('Teslim edildi (satışsız)', `setOrderState('${o.id}','teslim')`));
+  more.push(btn('Sil', `deleteOrder('${o.id}')`, 'or-btn-del'));
+  const saleLine = sale ? `<div class="or-sale">Satış: ${formatMoney(sale.total)} · ${sale.paid >= sale.total ? 'tahsil edildi' : 'kalan ' + formatMoney(round2(sale.total - sale.paid))}</div>` : (o.saleId ? '<div class="or-sale or-warn">Bağlı satış silinmiş</div>' : '');
+  return `<div class="or-card">
+    <div class="or-head"><div class="min-w-0"><div class="or-name">${esc(o.customer || o.business)}</div>
+      <div class="or-meta">${esc([o.btype, o.district, o.contact].filter(Boolean).join(' · '))}</div></div>
+      <span class="or-state ${stateCls}">${ORDER_STATES[o.state]}</span></div>
+    <div class="or-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)} <span>${l.unit ? '(' + esc(l.qty) + ' × ' + esc(l.unit) + ')' : ''}</span></div>`; }).join('')}</div>
+    ${o.note ? `<div class="or-note"><i class="fa-regular fa-note-sticky"></i> ${esc(o.note)}</div>` : ''}
+    ${saleLine}
+    <div class="or-foot">${formatDate(o.date)}${o.source ? ' · ' + esc(o.source) : ''} · Kod ${esc(o.id.slice(0, 8))}</div>
+    <div class="or-actions">${actions.join('')}</div>
+    <details class="or-more"><summary>Diğer</summary><div class="or-actions">${more.join('')}</div></details>
+  </div>`;
+}
+function renderOrders() {
+  const list = document.getElementById('orders-list');
+  if (!list) return;
+  const open = orders.filter(o => o.state === 'yeni' || o.state === 'hazir');
+  const pass = o => orderFilter === 'all' || (orderFilter === 'open' ? (o.state === 'yeni' || o.state === 'hazir') : orderFilter === 'done' ? o.state === 'teslim' : o.state === 'iptal');
+  const q = fk(document.getElementById('filter-search')?.value || '');
+  const shown = orders.filter(pass).filter(o => !q || fk([o.customer, o.business, o.district, o.contact, ...o.lines.map(l => l.prod)].join(' ')).includes(q))
+    .sort((a, b) => ORDER_RANK[a.state] - ORDER_RANK[b.state] || b.date.localeCompare(a.date));
+  list.innerHTML = shown.map(orderCard).join('');
+  const empty = document.getElementById('orders-empty');
+  empty.textContent = orders.length ? 'Bu listede sipariş yok.' : 'Henüz sipariş yok. Siteden gelen WhatsApp mesajını yukarıdaki düğmeyle ekleyin.';
+  empty.classList.toggle('hidden', shown.length > 0);
+  document.querySelectorAll('[data-of]').forEach(b => b.classList.toggle('on', b.dataset.of === orderFilter));
+  const badge = document.getElementById('order-badge');
+  badge.textContent = open.length; badge.classList.toggle('hidden', !open.length);
+  const fresh = orders.filter(o => o.state === 'yeni').length, banner = document.getElementById('order-banner');
+  banner.innerHTML = `<i class="fa-solid fa-bell"></i> ${fresh} yeni sipariş bekliyor <span>Gör ›</span>`;
+  banner.classList.toggle('hidden', !fresh);
+}
+
+// ---------- İşlemler ----------
+function findOrder(id) { return orders.find(o => o.id === id); }
+function setOrderState(id, state) {
+  const o = findOrder(id); if (!o) return;
+  o.state = state; saveAll(); renderOrders();
+}
+function deleteOrder(id) {
+  const o = findOrder(id); if (!o) return;
+  if (!confirm(`${o.customer || o.business} siparişi silinsin mi?${o.saleId ? ' (Bağlı satış silinmez.)' : ''}`)) return;
+  orders = orders.filter(x => x.id !== id); saveAll(); renderOrders();
+}
+function orderWhatsApp(id) {
+  const o = findOrder(id), tel = o && waPhone(o.phone); if (!tel) return;
+  const name = o.contact || o.business, what = orderSummary(o);
+  const msg = o.state === 'teslim'
+    ? `Merhaba ${name}, ${what} siparişiniz teslim edildi. Teşekkür ederiz. Yeşil Hat Antalya`
+    : `Merhaba ${name}, ${what} siparişinizi aldık, hazırlıyoruz. Teslimat için sizinle iletişime geçeceğiz. Yeşil Hat Antalya`;
+  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank');
+}
+// Satış formunu siparişten doldur. Fiyat: o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
+function orderToSale(id) {
+  const o = findOrder(id); if (!o) return;
+  openModal('sale-modal');
+  orderSaleFor = id;
+  document.getElementById('sale-customer').value = o.customer || o.business;
+  document.getElementById('sale-date').value = getTodayString();
+  const cont = document.getElementById('sale-items-container');
+  cont.innerHTML = '';
+  o.lines.forEach(l => {
+    const it = orderLineToItem(l);
+    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: lastPrice(it.prod, sales) || '' });
+  });
+  setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
+  calcModalTotal('sale-items-container', 'sale-total-preview');
+}
+// Kaydet'e basılınca yeni satışı siparişe bağla ve siparişi teslim edildi yap
+(function () {
+  const origSave = saveSale, origClose = closeModal;
+  saveSale = function (e) {
+    const forOrder = orderSaleFor, before = new Set(sales.map(s => s.id));
+    const r = origSave.apply(this, arguments);
+    const created = sales.find(s => !before.has(s.id));
+    if (forOrder && created) {
+      const o = findOrder(forOrder);
+      if (o) { o.saleId = created.id; o.state = 'teslim'; saveAll(); }
+      renderOrders();
+    }
+    return r;
+  };
+  closeModal = function (id) {
+    if (id === 'sale-modal') orderSaleFor = null;
+    return origClose.apply(this, arguments);
+  };
+  const origOpen = openModal;
+  openModal = function (id) { if (id === 'sale-modal') orderSaleFor = null; return origOpen.apply(this, arguments); };
+  const origApply = applyFilters;
+  applyFilters = function () { const r = origApply.apply(this, arguments); renderOrders(); return r; };
+})();
+window.addEventListener('DOMContentLoaded', renderOrders);
