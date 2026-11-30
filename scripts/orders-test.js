@@ -44,11 +44,16 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(id => orders.find(x => x.id === id).state, o.id) === 'hazir', '"Hazırlanıyor" yapıldı');
 
   console.log('4) Satışa çevirme');
-  const lp = await p.evaluate(() => lastPrice('Kıvırcık', sales));
+  const lp = await p.evaluate(() => lastPrice('Maydanoz', sales));
+  // Sitede Kıvırcık Marul'un günlük fiyatı 150 ₺/poşet (10 adet); Maydanoz'un site fiyatı yok
+  await p.evaluate(() => localStorage.setItem('tp_sitecat', JSON.stringify([{ name: 'Kıvırcık Marul', unit: '1 poşet · 10 adet', price: 150 }, { name: 'Maydanoz', unit: '1 bağ', price: 0 }])));
   await p.evaluate(id => orderToSale(id), o.id);
   const rows = await p.$$eval('#sale-items-container .item-row', rs => rs.map(r => [r.querySelector('.row-prod').value, r.querySelector('.row-qty').value, r.querySelector('.row-unit').value, r.querySelector('.row-price').value]));
   check(await p.inputValue('#sale-customer') === 'Kor ateş', 'satış formunda müşteri: Kor ateş');
-  check(rows[0][0] === 'Kıvırcık' && rows[0][1] === '30' && rows[0][2] === 'adet' && +rows[0][3] === lp, `ilk kalem: Kıvırcık 30 adet × son fiyat ${lp}`);
+  check(rows[0][0] === 'Kıvırcık' && rows[0][1] === '30' && rows[0][2] === 'adet' && +rows[0][3] === 15, `ilk kalem: Kıvırcık 30 adet × site fiyatı 15 ₺ (150 ₺ poşet / 10) → ${rows[0]}`);
+  check(+rows[1][3] === (lp || 0) || (rows[1][3] === '' && !lp), `site fiyatı olmayan Maydanoz: son satış fiyatı ${lp} → ${rows[1]}`);
+  await p.fill('#sale-items-container .item-row .row-price', '14');
+  check(await p.inputValue('#sale-items-container .item-row .row-price') === '14', 'fiyat elle değiştirilebiliyor');
   await p.locator('#sale-form').evaluate(f => f.requestSubmit());
   const linked = await p.evaluate(id => { const x = orders.find(y => y.id === id); const s = sales.find(z => z.id === x.saleId); return { state: x.state, sale: !!s, total: s && s.total }; }, o.id);
   check(linked.state === 'teslim' && linked.sale, `kaydedilince sipariş "Teslim edildi" ve satışa bağlı (${linked.total} ₺)`);

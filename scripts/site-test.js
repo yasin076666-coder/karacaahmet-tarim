@@ -156,6 +156,13 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');
   await p.context().close();
 
+  console.log('7b) Satışa çevirince site fiyatı');
+  await dp.evaluate(() => { closeModal('site-modal'); localStorage.removeItem('tp_sitecat'); });
+  await dp.evaluate(x => orderToSale(x), id);
+  const row = await dp.$eval('#sale-items-container .item-row', r => [r.querySelector('.row-qty').value, r.querySelector('.row-unit').value, r.querySelector('.row-price').value]);
+  check(row.join() === '20,adet,15', 'buluttaki günlük fiyat satış formunda: 20 adet × 15 ₺ → ' + row);
+  await dp.evaluate(() => closeModal('sale-modal'));
+
   console.log('8) Telefon bildirimi aboneliği');
   await dp.evaluate(() => {
     const fake = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test-telefon', keys: { p256dh: 'BTest', auth: 'aTest' } }) };

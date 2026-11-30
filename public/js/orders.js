@@ -229,9 +229,11 @@ function orderWhatsApp(id) {
     : `Merhaba ${name}, ${what} siparişinizi aldık, hazırlıyoruz. Teslimat için sizinle iletişime geçeceğiz. Yeşil Hat Antalya`;
   window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank');
 }
-// Satış formunu siparişten doldur. Fiyat: o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
-function orderToSale(id) {
+// Satış formunu siparişten doldur. Fiyat: sitedeki günlük fiyat, yoksa o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
+async function orderToSale(id) {
   const o = findOrder(id); if (!o) return;
+  // Güncel site fiyatını al (en çok 2 sn bekle; internet yoksa son okunan fiyat kullanılır)
+  if (window.firebase && firebase.apps.length && firebase.auth().currentUser) await Promise.race([siteRefreshCache(), new Promise(r => setTimeout(r, 2000))]);
   openModal('sale-modal');
   orderSaleFor = id;
   document.getElementById('sale-customer').value = o.customer || o.business;
@@ -240,7 +242,7 @@ function orderToSale(id) {
   cont.innerHTML = '';
   o.lines.forEach(l => {
     const it = orderLineToItem(l);
-    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: lastPrice(it.prod, sales) || '' });
+    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: sitePriceFor(l) || lastPrice(it.prod, sales) || '' });
   });
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
@@ -325,6 +327,6 @@ function updateNotifyBtn() {
 window.addEventListener('load', () => {
   if (location.hash === '#siparis') switchTab('tab-orders', true);
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'siparis') switchTab('tab-orders', true); });
-  if (window.firebase && firebase.apps.length) firebase.auth().onAuthStateChanged(u => { if (u) pushSubscribe().catch(() => {}).finally(updateNotifyBtn); });
+  if (window.firebase && firebase.apps.length) firebase.auth().onAuthStateChanged(u => { if (u) siteRefreshCache(); if (u) pushSubscribe().catch(() => {}).finally(updateNotifyBtn); });
 });
 updateNotifyBtn();

@@ -29,7 +29,7 @@ async function openSiteCatalog() {
     const snap = await siteDb().get({ source: 'server' });
     siteCat = Object.assign({}, SITE_DEFAULT, snap.exists ? snap.data() : {});
     siteCat.products = (siteCat.products || []).map(p => Object.assign({}, p));
-    siteMsg(''); renderSiteCatalog();
+    siteCacheSave(siteCat); siteMsg(''); renderSiteCatalog();
   } catch (e) { siteMsg('Site ürünleri okunamadı (internet bağlantısını kontrol edin): ' + e.message, 'err'); }
 }
 
@@ -63,7 +63,7 @@ async function sitePublish(okText) {
   try {
     await siteDb().set(Object.assign({}, doc, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }));
     Object.assign(siteCat, doc); siteCat.products = products.map(p => Object.assign({}, p));
-    renderSiteCatalog(); siteMsg(okText || 'Sitede yayınlandı ✓', 'ok'); return true;
+    siteCacheSave(doc); renderSiteCatalog(); siteMsg(okText || 'Sitede yayınlandı ✓', 'ok'); return true;
   } catch (e) {
     siteMsg(/permission/i.test(e.message) ? 'Bu hesabın siteyi değiştirme yetkisi yok.' : 'Yayınlanamadı (internet bağlantısını kontrol edin): ' + e.message, 'err'); return false;
   }
@@ -130,4 +130,21 @@ async function siteDeleteProduct() {
   if (!confirm(`${p.name} siteden kaldırılsın mı?`)) return;
   siteCat.products = siteCat.products.filter(x => x !== p);
   if (await sitePublish(p.name + ' siteden kaldırıldı ✓')) siteShowForm(false);
+}
+
+// ---------- Site fiyatı satış formunda ----------
+// Son okunan katalog cihazda saklanır; sipariş satışa çevrilince fiyat buradan gelir (internet yoksa da).
+function siteCacheSave(cat) {
+  try { localStorage.setItem('tp_sitecat', JSON.stringify((cat.products || []).map(p => ({ name: p.name, unit: p.unit, price: p.price })))); } catch (e) {}
+}
+async function siteRefreshCache() {
+  try { const snap = await siteDb().get(); if (snap.exists) siteCacheSave(snap.data()); } catch (e) {}
+}
+// Sipariş satırı için satış birim fiyatı: satır adede çevrildiyse (1 poşet · 10 adet) poşet fiyatı / adet sayısı
+function sitePriceFor(line) {
+  let list = []; try { list = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
+  const p = list.find(x => fk(x.name) === fk(line.prod));
+  if (!p || !(p.price > 0)) return 0;
+  const per = sitePer(p.unit);
+  return sitePer(line.unit) && per > 1 ? round2(p.price / per) : p.price;
 }
