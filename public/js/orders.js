@@ -303,8 +303,9 @@ async function pushSubscribe() {
   const { endpoint, keys } = sub.toJSON();
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
   const id = [...new Uint8Array(hash)].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('');
-  await firebase.firestore().collection('users').doc(user.uid).collection('push').doc(id)
-    .set({ ownerUid: user.uid, sub: { endpoint, keys }, ua: navigator.userAgent.slice(0, 200), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  const book = window.__ktBook || user.uid; // ortak defterde ana hesabın bildirim listesine yazılır
+  await firebase.firestore().collection('users').doc(book).collection('push').doc(id)
+    .set({ ownerUid: book, sub: { endpoint, keys }, ua: navigator.userAgent.slice(0, 200), updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
   localStorage.setItem('tp_push', id);
   return true;
 }

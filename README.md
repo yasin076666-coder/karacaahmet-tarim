@@ -36,6 +36,7 @@ node scripts/orders-test.js public <tohum.json>           # siteden gelen sipari
 node scripts/gift-discount-test.js public <tohum.json>    # kesinti ve hediye
 node scripts/sync-test.js <tohum.json> <emülatör-uid>     # iki telefonlu eşitleme + arayüz testi
 node scripts/site-test.js                                 # Yeşil Hat sitesi: sipariş → defter, kurallar (emülatör açıkken)
+node scripts/members-test.js <tohum.json>                 # ortak defter kullanıcıları (emülatör açıkken)
 node scripts/push-test.js [emu <emülatör-log>]            # telefon bildirimi (functions emülatörüyle)
 ```
 `scripts/migrate.py` eski tek belgeyi kayıt başına belgelere taşır ve doğrular (`--emulator`, `--dry-run`).
@@ -55,3 +56,10 @@ Siteden bugünün tarihli yeni sipariş gelince `notifyNewOrder` (Cloud Function
 Telefonlar uygulamada **Sipariş → Bildirimleri aç** ile `users/{uid}/push` altına kaydolur (iPhone'da uygulama ana ekrana eklenmiş olmalı).
 VAPID gizli anahtarı Secret Manager'da: `firebase functions:secrets:set VAPID_PRIVATE`. Açık anahtar `functions/index.js` ve `public/js/orders.js` içinde.
 Yayın: `firebase deploy --only functions` (Blaze plan gerekir).
+
+## Ortak defter kullanıcıları
+
+Ana hesap (uid `9nEdBlMgTzZsxMF628YBvcPSX072`) ⚙️ Ayarlar → **Kullanıcılar**'dan ad + e-posta ile kullanıcı ekler/çıkarır.
+Kişinin hesabı rastgele parolayla açılır ve parola belirleme e-postası gider; kişi kendi e-postasıyla girince ana hesabın defterini (users/{ana}/…) kullanır.
+Kayıt: `users/{ana}/members/{e-posta}` = { email, name, uid, addedAt }. Kurallar: belgedeki uid girişle eşleşmeli ya da e-posta doğrulanmış olmalı.
+Çıkarılan kullanıcının telefonundaki ortak defter kopyası silinir.

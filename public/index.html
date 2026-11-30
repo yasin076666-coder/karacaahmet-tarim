@@ -649,8 +649,20 @@
       <input id="fb-email" type="email" autocomplete="username" placeholder="E-posta" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
       <input id="fb-password" type="password" autocomplete="current-password" placeholder="Şifre (en az 6 karakter)" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button id="fb-signin" type="button" style="background:#213529;color:#fff;border-radius:8px;padding:8px 10px">E-posta ile giriş</button><button id="fb-signup" type="button" style="background:#e2e8f0;border-radius:8px;padding:8px 10px">Yeni hesap</button><button id="fb-google" type="button" style="background:#e2e8f0;border-radius:8px;padding:8px 10px">Google ile giriş</button></div>
+      <button id="fb-forgot" type="button" style="background:none;color:#047857;text-align:left;padding:2px 0;font-size:12px">Parolamı unuttum / parola belirle</button>
     </div>
     <div id="fb-cloud-actions" style="display:none;gap:6px;flex-wrap:wrap;margin-top:8px"><button id="fb-upload" type="button" style="background:#047857;color:#fff;border-radius:8px;padding:8px 10px">Mevcut kayıtları ilk kez buluta aktar</button><button id="fb-refresh" type="button" style="background:#e2e8f0;border-radius:8px;padding:8px 10px">Bulutu yenile</button><button id="fb-signout" type="button" style="background:#fee2e2;color:#991b1b;border-radius:8px;padding:8px 10px">Çıkış</button></div>
+    <div id="fb-who" style="font-size:12px;color:#475569;margin-top:6px"></div>
+    <div id="fb-users" style="display:none;margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px">
+      <strong>👥 Kullanıcılar</strong>
+      <div style="font-size:12px;color:#64748b;margin:3px 0 7px">Eklediğiniz kişi kendi e-postası ve parolasıyla girer, aynı defteri görür ve kayıt ekler. İstediğiniz zaman çıkarabilirsiniz.</div>
+      <div id="fb-user-list" style="display:grid;gap:6px"></div>
+      <div style="display:grid;gap:6px;margin-top:8px">
+        <input id="fb-user-name" type="text" maxlength="60" placeholder="Ad (örn. Mehmet)" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
+        <input id="fb-user-email" type="email" autocomplete="off" placeholder="E-posta" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
+        <button id="fb-user-add" type="button" style="background:#213529;color:#fff;border-radius:8px;padding:8px 10px">Kullanıcı ekle</button>
+      </div>
+    </div>
     <div style="font-size:11px;color:#64748b;margin-top:8px">Yerel kayıtlar önce korunur. İlk aktarım manuel onay ister. Çevrimdışı değişiklikler bu cihazda kalır; bağlantı ve bulut durumu burada gösterilir.</div>
   </div>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>

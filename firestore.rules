@@ -2,18 +2,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(userId) { return request.auth != null && request.auth.uid == userId; }
+    // Ana hesabın eklediği kullanıcı: users/{ana}/members/{e-posta} = { email, name, uid?, addedAt }.
+    // Belgedeki uid girişle eşleşmeli ya da e-posta doğrulanmış olmalı (başkasının e-postasıyla açılan hesap giremez).
+    function memberOf(userId) {
+      return request.auth != null && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/users/$(userId)/members/$(request.auth.token.email))
+        && (get(/databases/$(database)/documents/users/$(userId)/members/$(request.auth.token.email)).data.get('uid', '') == request.auth.uid
+            || request.auth.token.email_verified == true);
+    }
+    function canUse(userId) { return isOwner(userId) || memberOf(userId); }
 
     // Her kayıt ayrı belge: users/{uid}/{tür}/{kayıtId} = { ownerUid, data, updatedAt }
     match /users/{userId}/{kind}/{docId} {
       function validKind() { return kind in ['sales', 'purchases', 'expenses', 'cards', 'cardPays', 'cashMoves', 'wastes', 'orders', 'meta']; }
-      allow read: if isOwner(userId) && validKind();
-      allow create, update: if isOwner(userId) && validKind()
+      allow read: if canUse(userId) && validKind();
+      allow create, update: if canUse(userId) && validKind()
         && request.resource.data.keys().hasOnly(['ownerUid', 'data', 'updatedAt'])
         && request.resource.data.ownerUid == userId
         && request.resource.data.data is map
         && request.resource.data.updatedAt == request.time
         && (kind == 'meta' ? docId == 'settings' : request.resource.data.data.id == docId);
-      allow delete: if isOwner(userId) && validKind();
+      allow delete: if canUse(userId) && validKind();
     }
 
     // Yeşil Hat sitesi: ziyaretçi yalnızca yeni sipariş talebi EKLEYEBİLİR (okuyamaz, değiştiremez, silemez).
@@ -55,13 +64,13 @@ service cloud.firestore {
     // Site kataloğu: herkes okur, yalnızca defter sahibi yazar.
     match /site/{doc} {
       allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == siteOwner() && doc == 'catalog';
+      allow write: if canUse(siteOwner()) && doc == 'catalog';
     }
 
     // Telefon bildirim abonelikleri (Web Push). Sunucu kodu (Cloud Functions) yönetici yetkisiyle okur.
     match /users/{userId}/push/{docId} {
-      allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
+      allow read, delete: if canUse(userId);
+      allow create, update: if canUse(userId)
         && request.resource.data.keys().hasOnly(['ownerUid', 'sub', 'ua', 'updatedAt'])
         && request.resource.data.ownerUid == userId
         && request.resource.data.updatedAt == request.time
@@ -69,6 +78,16 @@ service cloud.firestore {
         && request.resource.data.sub.endpoint is string && request.resource.data.sub.endpoint.size() < 1000
         && request.resource.data.sub.endpoint.matches('https://.+')
         && shortStr(request.resource.data.ua, 200);
+    }
+
+    // Kullanıcılar: yalnızca ana hesap ekler ve çıkarır; kişi yalnızca kendi belgesini okur.
+    match /users/{userId}/members/{email} {
+      allow read: if isOwner(userId) || (request.auth != null && request.auth.token.email == email);
+      allow delete: if isOwner(userId) && userId == siteOwner();
+      allow create, update: if isOwner(userId) && userId == siteOwner()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'uid', 'addedAt'])
+        && request.resource.data.email == email && email.matches('[^@ ]+@[^@ ]+')
+        && shortStr(request.resource.data.name, 60);
     }
 
     // Eski tek belgelik kayıt (revizyon 122'ye kadar): yalnızca okunur yedek. Eski sürüm artık yazamaz.
