@@ -39,7 +39,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=13842ac8" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=d986b319" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -55,7 +55,7 @@ function priceBlock(product) {
 }
 
 function renderProduct(product) {
-  return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}">
+  return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
     <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
     <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
     <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
@@ -194,7 +194,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=13842ac8" defer></script>`);
+    </article></main><script src="/site.js?v=d986b319" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -215,8 +215,9 @@ const filters = [...document.querySelectorAll('[data-filter]')];
 const products = new Map(cards.map(card => [card.dataset.product, {
   name: card.querySelector('[data-name]').textContent,
   unit: card.querySelector('[data-unit] span').textContent,
+  price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
 }]));
-const maxTypes = 12;
+const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
 
@@ -335,7 +336,7 @@ for (const card of cards) {
       return;
     }
     if (!count && cart.size >= maxTypes) {
-      input.setCustomValidity('Bir talepte en fazla 12 ürün çeşidi seçebilirsiniz.');
+      input.setCustomValidity('Bir talepte en fazla 10 ürün çeşidi seçebilirsiniz.');
       input.reportValidity();
       return;
     }
@@ -405,7 +406,7 @@ form.addEventListener('submit', event => {
       phone: '+' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
       district: read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district'),
       note: read('note'), source: sourceInput.value,
-      lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit })),
+      lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit, price: products.get(id).price })),
     }, document.querySelector('#message-preview').textContent);
     return;
   }
@@ -438,6 +439,8 @@ form.addEventListener('submit', event => {
     'İletişim telefonu: +' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
     'İlçe: ' + district,
   ];
+  const estimate = [...cart].every(([id]) => products.get(id).price > 0) ? [...cart].reduce((t, [id, count]) => t + count * products.get(id).price, 0) : 0;
+  if (estimate) message.push('Tahmini tutar: ' + estimate.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺ (bugünün fiyatıyla)');
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
   document.querySelector('#message-preview').textContent = message.join('\n');

@@ -16,8 +16,9 @@ const filters = [...document.querySelectorAll('[data-filter]')];
 const products = new Map(cards.map(card => [card.dataset.product, {
   name: card.querySelector('[data-name]').textContent,
   unit: card.querySelector('[data-unit] span').textContent,
+  price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
 }]));
-const maxTypes = 12;
+const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
 
@@ -136,7 +137,7 @@ for (const card of cards) {
       return;
     }
     if (!count && cart.size >= maxTypes) {
-      input.setCustomValidity('Bir talepte en fazla 12 ürün çeşidi seçebilirsiniz.');
+      input.setCustomValidity('Bir talepte en fazla 10 ürün çeşidi seçebilirsiniz.');
       input.reportValidity();
       return;
     }
@@ -206,7 +207,7 @@ form.addEventListener('submit', event => {
       phone: '+' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
       district: read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district'),
       note: read('note'), source: sourceInput.value,
-      lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit })),
+      lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit, price: products.get(id).price })),
     }, document.querySelector('#message-preview').textContent);
     return;
   }
@@ -239,6 +240,8 @@ form.addEventListener('submit', event => {
     'İletişim telefonu: +' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
     'İlçe: ' + district,
   ];
+  const estimate = [...cart].every(([id]) => products.get(id).price > 0) ? [...cart].reduce((t, [id, count]) => t + count * products.get(id).price, 0) : 0;
+  if (estimate) message.push('Tahmini tutar: ' + estimate.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺ (bugünün fiyatıyla)');
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
   document.querySelector('#message-preview').textContent = message.join('\n');

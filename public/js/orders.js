@@ -12,7 +12,8 @@ let orderSaleFor = null;    // satış formu bu sipariş için açıldıysa sipa
 
 function normOrder(o) {
   const lines = (Array.isArray(o.lines) ? o.lines : []).filter(l => l && typeof l === 'object').map(l => ({
-    prod: String(l.prod || '').trim(), qty: Math.max(0, num(l.qty)), unit: String(l.unit || '')
+    prod: String(l.prod || '').trim(), qty: Math.max(0, num(l.qty)), unit: String(l.unit || ''),
+    ...(num(l.price) > 0 ? { price: round2(num(l.price)) } : {})   // talep anında sitede gösterilen paket fiyatı
   }));
   return {
     id: safeId(o.id, 'O'),
@@ -182,7 +183,8 @@ function orderCard(o) {
     <div class="or-head"><div class="min-w-0"><div class="or-name">${esc(o.customer || o.business)}</div>
       <div class="or-meta">${esc([o.btype, o.district, o.contact].filter(Boolean).join(' · '))}</div></div>
       <span class="or-state ${stateCls}">${ORDER_STATES[o.state]}</span></div>
-    <div class="or-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)} <span>${l.unit ? '(' + esc(l.qty) + ' × ' + esc(l.unit) + ')' : ''}</span></div>`; }).join('')}</div>
+    <div class="or-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)} <span>${l.unit ? '(' + esc(l.qty) + ' × ' + esc(l.unit) + ')' : ''}${l.price ? ' · ' + formatMoney(l.price) : ''}</span></div>`; }).join('')}
+      ${orderQuote(o) ? `<div class="or-quote">Talep anındaki tutar: <b>${formatMoney(orderQuote(o))}</b></div>` : ''}</div>
     ${o.note ? `<div class="or-note"><i class="fa-regular fa-note-sticky"></i> ${esc(o.note)}</div>` : ''}
     ${saleLine}
     <div class="or-foot">${formatDate(o.date)}${o.source ? ' · ' + esc(o.source) : ''} · Kod ${esc(o.id.slice(0, 8))}</div>
@@ -236,15 +238,34 @@ async function orderToSale(id) {
   if (window.firebase && firebase.apps.length && firebase.auth().currentUser) await Promise.race([siteRefreshCache(), new Promise(r => setTimeout(r, 2000))]);
   openModal('sale-modal');
   orderSaleFor = id;
+  const quote = orderQuote(o), cur = [];
   document.getElementById('sale-customer').value = o.customer || o.business;
   document.getElementById('sale-date').value = getTodayString();
   const cont = document.getElementById('sale-items-container');
   cont.innerHTML = '';
   o.lines.forEach(l => {
-    const it = orderLineToItem(l);
-    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: sitePriceFor(l) || lastPrice(it.prod, sales) || '' });
+    const it = orderLineToItem(l), now = sitePriceFor(l) || lastPrice(it.prod, sales) || 0;
+    cur.push(now);
+    // Talep anında fiyat gösterildiyse o fiyat önerilir (müşteriye söylenen); güncel fiyat ayrıca gösterilir
+    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: orderItemPrice(l) || now || '' });
   });
+  const note = document.getElementById('sale-order-price');
+  if (quote) {
+    const nowTotal = round2(o.lines.reduce((t, l, i) => t + orderLineToItem(l).qty * cur[i], 0));
+    const differs = cur.every(Boolean) && nowTotal !== quote;
+    note.innerHTML = `Talep anında <b>${formatMoney(quote)}</b>` + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b> <button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi');
+    note._cur = cur; note.classList.remove('hidden');
+  }
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
+  calcModalTotal('sale-items-container', 'sale-total-preview');
+}
+// Talep anındaki tutar (sitede fiyat gösterildiyse): Σ paket × paket fiyatı
+function orderQuote(o) { return o.lines.length && o.lines.every(l => l.price > 0) ? round2(o.lines.reduce((t, l) => t + l.qty * l.price, 0)) : 0; }
+// Talep fiyatını satış birimine çevir: "1 poşet · 10 adet" → paket fiyatı / 10 (satır adede çevrildiği için)
+function orderItemPrice(l) { if (!(l.price > 0)) return 0; const per = (l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1]; return per ? round2(l.price / num(per.replace(',', '.'))) : l.price; }
+function useCurrentOrderPrices() {
+  const cur = document.getElementById('sale-order-price')._cur || [];
+  document.querySelectorAll('#sale-items-container .item-row .row-price').forEach((el, i) => { if (cur[i]) el.value = cur[i]; });
   calcModalTotal('sale-items-container', 'sale-total-preview');
 }
 // Kaydet'e basılınca yeni satışı siparişe bağla ve siparişi teslim edildi yap
@@ -266,7 +287,7 @@ async function orderToSale(id) {
     return origClose.apply(this, arguments);
   };
   const origOpen = openModal;
-  openModal = function (id) { if (id === 'sale-modal') orderSaleFor = null; return origOpen.apply(this, arguments); };
+  openModal = function (id) { if (id === 'sale-modal') { orderSaleFor = null; document.getElementById('sale-order-price').classList.add('hidden'); } return origOpen.apply(this, arguments); };
   const origApply = applyFilters;
   applyFilters = function () { const r = origApply.apply(this, arguments); renderOrders(); return r; };
 })();

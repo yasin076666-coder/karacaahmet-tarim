@@ -15,7 +15,7 @@ const serve = (dir, port) => new Promise(r => http.createServer((q, res) => {
 }).listen(port, r));
 const api = (url, opt = {}, admin = false) => fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', ...(admin ? { Authorization: 'Bearer owner' } : {}) } });
 const uuid = () => require('crypto').randomUUID();
-const enc = v => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+const enc = v => typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
 const order = (id, over = {}) => ({ id, date: '2026-11-30', business: 'Test Döner', btype: 'Dönerci', contact: 'Ali', phone: '+905321112233', district: 'Kepez', source: '', note: '', lines: [{ prod: 'Kıvırcık Marul', qty: 2, unit: '1 poşet · 10 adet' }], state: 'yeni', saleId: '', customer: '', ...over });
 // Sitenin yaptığı yazmanın aynısı (kimliksiz). Dönen HTTP kodu.
 const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`, { method: 'POST', body: JSON.stringify({ writes: [{
@@ -33,9 +33,10 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); return p;
   };
-  const placeOrder = async p => {
-    await p.locator('[data-product] [data-more]').first().click(); // 2 poşet
-    await p.locator('[data-product] [data-add]').first().click();
+  const placeOrder = async (p, prod = '') => {
+    const card = prod ? `[data-product="${prod}"]` : '[data-product]';
+    await p.locator(`${card} [data-more]`).first().click(); // 2 poşet
+    await p.locator(`${card} [data-add]`).first().click();
     await p.fill('[name=business]', 'Kor Ateş Döner'); await p.selectOption('[name=businessType]', 'Dönerci');
     await p.fill('[name=contact]', 'Mehmet Yılmaz'); await p.fill('[name=phone]', '0532 111 22 33');
     await p.selectOption('[name=district]', 'Kepez'); await p.fill('[name=note]', 'Sabah teslim');
@@ -72,17 +73,18 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     'fazladan üst alan': () => { const x = uuid(); return commit(OWNER, x, order(x), { hack: enc('1') }); },
     'miktar 0': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: 0, unit: '' }] })); },
     'miktar 501': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: 501, unit: '' }] })); },
-    '13 ürün çeşidi': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: Array(13).fill({ prod: 'M', qty: 1, unit: '' }) })); },
-    '12. satır bozuk': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [...Array(11).fill({ prod: 'M', qty: 1, unit: '' }), { prod: 'M', qty: 1, unit: '', x: 1 }] })); },
+    '11 ürün çeşidi': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: Array(11).fill({ prod: 'M', qty: 1, unit: '' }) })); },
+    '10. satır bozuk': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [...Array(9).fill({ prod: 'M', qty: 1, unit: '' }), { prod: 'M', qty: 1, unit: '', x: 1 }] })); },
     'uzun ürün adı (81)': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'a'.repeat(81), qty: 1, unit: '' }] })); },
     'miktar sayı değil': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: '5', unit: '' }] })); },
+    'fiyat yazı': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [{ prod: 'M', qty: 1, unit: '', price: '200' }] })); },
     'boş ürün listesi': () => { const x = uuid(); return commit(OWNER, x, order(x, { lines: [] })); },
     'uzun not (301)': () => { const x = uuid(); return commit(OWNER, x, order(x, { note: 'a'.repeat(301) })); },
     'boş işletme': () => { const x = uuid(); return commit(OWNER, x, order(x, { business: '' })); },
     'kimlik ≠ belge': () => { const x = uuid(); return commit(OWNER, x, order(uuid())); },
   };
   for (const [name, fn] of Object.entries(bad)) check(await fn() === 403, 'engellendi: ' + name);
-  n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(12).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40) }), note: 'a'.repeat(300) })) === 200, 'sınırda geçerli talep (12 çeşit, 500 adet, 300 harf not) kabul');
+  n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(10).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40), price: 1234.5 }), note: 'a'.repeat(300) })) === 200, 'sınırda geçerli talep (10 çeşit, 500 adet, 300 harf not) kabul');
   check((await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: { products: enc([]) } }) })).status === 403, 'ziyaretçi kataloğu DEĞİŞTİREMEZ');
   check((await api(`${DOCS}/site/baska`)).status !== 403, 'katalog herkese açık okunur');
 
@@ -161,6 +163,31 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await dp.evaluate(x => orderToSale(x), id);
   const row = await dp.$eval('#sale-items-container .item-row', r => [r.querySelector('.row-qty').value, r.querySelector('.row-unit').value, r.querySelector('.row-price').value]);
   check(row.join() === '20,adet,15', 'buluttaki günlük fiyat satış formunda: 20 adet × 15 ₺ → ' + row);
+  await dp.evaluate(() => closeModal('sale-modal'));
+
+  console.log('7c) Talep anındaki fiyat siparişte saklanır');
+  p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="kivircik-marul"] [data-price]'));
+  const qid = await placeOrder(p, 'kivircik-marul');
+  check((await p.inputValue('#contact-text')).includes('Tahmini tutar: 300 ₺'), 'müşteri mesajında "Tahmini tutar: 300 ₺"');
+  await p.context().close();
+  const qd = (await (await api(`${DOCS}/users/${OWNER}/orders/${qid}`, {}, true)).json()).fields.data.mapValue.fields;
+  check(qd.lines.arrayValue.values[0].mapValue.fields.price.integerValue === '150', 'siparişe talep anındaki poşet fiyatı (150 ₺) kaydedildi');
+  await dp.evaluate(() => openSiteCatalog()); await dp.waitForSelector('[data-price="kivircik-marul"]');
+  await dp.fill('[data-price="kivircik-marul"]', '165'); await dp.click('text=Günlük fiyatları yayınla'); await dp.waitForSelector('#site-msg.sc-ok');
+  await dp.evaluate(() => closeModal('site-modal'));
+  await dp.waitForFunction(x => orders.some(o => o.id === x), qid, { timeout: 15000 });
+  await dp.evaluate(() => switchTab('tab-orders', true));
+  check((await dp.locator('#orders-list').innerText()).includes('Talep anındaki tutar: ₺300,00'), 'sipariş kartında "Talep anındaki tutar: ₺300,00"');
+  await dp.evaluate(x => orderToSale(x), qid);
+  const note = (await dp.locator('#sale-order-price').textContent()).replace(/\s+/g, ' ');
+  check(/Talep anında ₺300,00/.test(note) && /Güncel fiyatla ₺330,00/.test(note), 'satış formunda: ' + note.replace(/\s+/g, ' '));
+  const rp = () => dp.$eval('#sale-items-container .item-row', r => [r.querySelector('.row-qty').value, r.querySelector('.row-price').value].join());
+  check(await rp() === '20,15', 'önerilen fiyat talep anındaki: 20 adet × 15 ₺');
+  await dp.click('#sale-order-price button');
+  check(await rp() === '20,16.5', '"Güncel fiyatı kullan" → 20 adet × 16,5 ₺');
+  await dp.evaluate(() => closeModal('sale-modal'));
+  await dp.evaluate(() => openModal('sale-modal'));
+  check(await dp.evaluate(() => document.getElementById('sale-order-price').classList.contains('hidden')), 'normal satışta fiyat notu görünmüyor');
   await dp.evaluate(() => closeModal('sale-modal'));
 
   console.log('8) Telefon bildirimi aboneliği');

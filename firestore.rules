@@ -32,15 +32,16 @@ service cloud.firestore {
     // Kural dili her kullanımda ifadeyi yeniden hesaplar ve istek başına 1000 ifade sınırı var: kalem denetimi kısa tutuldu.
     // Eksik alan okunursa kural hata verir ve yazma reddedilir; bu yüzden hasAll gerekmez.
     function validLine(l) {
-      return l.keys().hasOnly(['prod', 'qty', 'unit']) && l.prod.size() <= 80 && l.unit.size() <= 40 && l.qty is int && l.qty >= 1 && l.qty <= 500;
+      return l.keys().hasOnly(['prod', 'qty', 'unit', 'price']) && l.prod.size() <= 80 && l.unit.size() <= 40 && l.qty is int && l.qty >= 1 && l.qty <= 500
+        && l.get('price', 0) is number;  // talep anındaki paket fiyatı
     }
-    // 1–12 kalem (sitede en fazla 12 ürün çeşidi). Döngü olmadığı için kalemler tek tek denetlenir.
+    // 1–10 kalem (sitede en fazla 10 ürün çeşidi). Döngü olmadığı için kalemler tek tek denetlenir.
+    // Kural dili istek başına 1000 ifadeyle sınırlı: kalem başına denetim kısa, kalem sayısı 10.
     function validLines(ls) {
-      return ls.size() >= 1 && ls.size() <= 12 && validLine(ls[0])
+      return ls.size() >= 1 && ls.size() <= 10 && validLine(ls[0])
         && (ls.size() < 2 || validLine(ls[1])) && (ls.size() < 3 || validLine(ls[2])) && (ls.size() < 4 || validLine(ls[3]))
         && (ls.size() < 5 || validLine(ls[4])) && (ls.size() < 6 || validLine(ls[5])) && (ls.size() < 7 || validLine(ls[6]))
-        && (ls.size() < 8 || validLine(ls[7])) && (ls.size() < 9 || validLine(ls[8])) && (ls.size() < 10 || validLine(ls[9]))
-        && (ls.size() < 11 || validLine(ls[10])) && (ls.size() < 12 || validLine(ls[11]));
+        && (ls.size() < 8 || validLine(ls[7])) && (ls.size() < 9 || validLine(ls[8])) && (ls.size() < 10 || validLine(ls[9]));
     }
     function validSiteOrder(r, docId) {
       let d = r.data;
