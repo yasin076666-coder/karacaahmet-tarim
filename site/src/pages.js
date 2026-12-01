@@ -94,49 +94,56 @@ function orderForm() {
     </form>`;
 }
 
-// /siparis: yalnızca ürünler ve sepet; uygulama gibi sade ekran
-function renderOrderItem(product) {
-  return `<article class="order-item" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
-    <div class="oi-img">${product.image ? `<img src="${escapeHtml(product.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
-    <div class="oi-body"><h3><span data-name>${escapeHtml(product.name)}</span>${product.is_new ? ' <span class="tag">Yeni</span>' : ''}</h3>
-      <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}</div>
-    <div class="oi-act"><div class="stepper">
-      <button type="button" data-less aria-label="${escapeHtml(product.name)} azalt">−</button>
-      <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} miktarı">
-      <button type="button" data-more aria-label="${escapeHtml(product.name)} artır">+</button></div>
-      <button class="oi-add" type="button" data-add>${icon('plus')} Ekle</button></div>
+// /siparis (4B, açık premium): öne çıkan ürün hazır poşet seçenekleriyle, diğerleri sade satırlar
+const qtyStepper = name => `<div class="stepper"><button type="button" data-less aria-label="${escapeHtml(name)} azalt">−</button><input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(name)} miktarı"><button type="button" data-more aria-label="${escapeHtml(name)} artır">+</button></div>`;
+const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${escapeHtml(p.category_id)}" data-new="${p.is_new ? 'yes' : 'no'}" data-price="${Number(p.price) > 0 ? Number(p.price) : 0}"`;
+function renderFeatured(p) {
+  const per = Number((String(p.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
+  return `<article class="feat" ${productAttrs(p)}>
+    <div class="feat-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
+    <div class="feat-body">
+      <div class="feat-title"><h2 data-name>${escapeHtml(p.name)}</h2>${Number(p.price) > 0 ? `<strong>${tl(Number(p.price))}</strong>` : ''}</div>
+      <p class="feat-unit" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 && per > 1 ? ` · adet ${tl(Math.round(p.price / per * 100) / 100)}` : ''}</p>
+      <div class="feat-hidden">${priceBlock(p)}</div>
+      <div class="feat-rule"></div>
+      <div class="feat-lbl"><span>Poşet sayısı</span><button type="button" class="link" data-custom>Başka miktar</button></div>
+      <div class="presets">${[1, 2, 3, 5, 10].map(n => `<button type="button" data-preset="${n}" aria-label="${n} poşet">${n}</button>`).join('')}</div>
+      <div class="feat-custom" hidden>${qtyStepper(p.name)}<button class="oi-add" type="button" data-add>Ekle</button></div>
+      <p class="feat-sum" data-sum>Poşet sayısını seçin</p>
+      <a class="cart-shortcut" href="#siparis" data-added hidden></a>
+    </div>
+  </article>`;
+}
+function renderOrderItem(p) {
+  return `<article class="order-item" ${productAttrs(p)}>
+    <div class="oi-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
+    <div class="oi-body"><h3><span data-name>${escapeHtml(p.name)}</span></h3>
+      <p class="oi-meta" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 ? ' · ' + tl(Number(p.price)) : ''}${p.is_new ? ' · <em>Yeni</em>' : ''}</p>
+      <div class="feat-hidden">${priceBlock(p)}</div></div>
+    <div class="oi-act">${qtyStepper(p.name)}<button class="oi-add" type="button" data-add>${icon('plus')} Ekle</button></div>
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
-// "Fiyatlar 1 Aralık tarihli" (katalogdaki fiyat tarihi)
-function priceDateLine(products) {
-  const d = (products.find(p => p.priceDate) || {}).priceDate;
-  if (!d || !products.some(p => Number(p.price) > 0)) return '';
-  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-  return `<p class="oa-date">${d === today ? 'Bugünün fiyatları' : 'Fiyatlar ' + Number(d.slice(8, 10)) + ' ' + months[Number(d.slice(5, 7)) - 1] + ' tarihli'}</p>`;
-}
-function renderOrderPage({ categories, products, chat }) {
+function renderOrderPage({ products, chat, featured }) {
+  const feat = products.find(p => p.id === featured) || products[0];
+  const rest = products.filter(p => p !== feat);
   return page('Sipariş ver | Yeşil Hat Antalya', `
-<header class="site-header order-top"><div class="wrap topbar">${brand}<a class="oa-back" href="/">Ana sayfa</a></div></header>
-<main id="icerik" class="order-app" data-page="siparis">
-  <div class="oa-head"><h1>Sipariş ver</h1>
-    <p>Miktarı seçin, gönderin. Onayı WhatsApp’tan veriyoruz.</p>
-    ${priceDateLine(products)}
-    <div class="oa-cutoff" id="cutoff-note"><strong data-cutoff-now hidden></strong><span>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</span></div></div>
-  ${categories.length > 1 || products.some(p => p.is_new) ? `<div class="filters" aria-label="Ürün kategorileri">
-    <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
-    ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
-    ${products.some(p => p.is_new) ? '<button type="button" data-filter="new" aria-pressed="false">Yeni ürünler</button>' : ''}</div>` : '<div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>'}
-  ${products.length > 6 ? '<label class="catalog-search">Ürün ara<input type="search" id="catalog-search" placeholder="Ürün adı yazın"></label>' : ''}
-  <div class="order-list">${products.map(renderOrderItem).join('')}</div>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <span class="op-when">${icon('box')} <span data-when>Bugün akşam teslim</span></span></div></header>
+<main id="icerik" class="order-app op-wrap" data-page="siparis">
+  <h1>Kaç poşet <em>istersiniz?</em></h1>
+  <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button></p>
+  <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
+  ${feat ? renderFeatured(feat) : ''}
+  ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
   <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
+  <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>
   <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
   <section class="order-section oa-panel" id="siparis">${orderForm()}</section>
 </main>
-<a class="checkout-bar" href="#siparis" data-cart-link><span class="cb-total">Sepet</span><span class="cb-count" id="cart-count" hidden></span><b>Siparişi tamamla</b></a>
+<a class="checkout-bar" href="#siparis" data-cart-link><span class="cb-text"><span class="cb-total">Sepet</span><small data-cb-sub></small></span><span class="cb-count" id="cart-count" hidden></span><b data-cb-go>Devam et</b></a>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer class="oa-foot"><div class="wrap footer-row"><span>Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
+<footer class="oa-foot"><div class="op-wrap"><span>Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
 `, { storefront: true });
 }
 
@@ -148,7 +155,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
   <nav aria-label="Ana menü"><a href="#urunler">Ürünler</a><a href="#teslimat">Teslimat</a><a href="/siparis">Sipariş</a></nav>
   <a class="button header-chat" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a>
 </div></header>
-<main id="icerik">
+<main id="icerik" data-page="home">
   <section class="hero"><div class="wrap hero-grid">
     <div class="hero-content"><p class="eyebrow">${icon('pin')} Antalya · Toptan tedarik</p>
       <h1>Mutfağınıza<br><em>kıvırcık marul.</em></h1>
@@ -167,34 +174,31 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   ${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
 
-  <div class="order-desk wrap">
-  <section class="catalog section" id="tedarik"><div class="wrap">
-    <div class="section-head" id="urunler"><div><p class="eyebrow">Toptan katalog</p><h2>Ürün seçimi</h2></div></div>
-    ${products.length > 4 ? '<label class="catalog-search">Ürün ara<input type="search" id="catalog-search" placeholder="Ürün adı yazın"></label>' : ''}
-    <div class="filters" aria-label="Ürün kategorileri">
-      <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
-      ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
-      ${products.some(p => p.is_new) ? '<button type="button" data-filter="new" aria-pressed="false">Yeni ürünler</button>' : ''}
-    </div>
-    <div class="product-grid">${products.map(renderProduct).join('')}</div>
-    <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Bu kategoride şu anda ürün bulunmuyor.</p>
-    <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
+  <section class="showcase section" id="urunler"><div class="wrap">
+    <div class="section-head"><div><h2>Ürünlerimiz</h2><p class="muted">Bugünün fiyatlarıyla. Siparişi birkaç dokunuşla verin.</p></div></div>
+    <div class="showcase-grid">${products.map(p => `<article class="show-card"><div class="show-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
+      <div class="show-body"><h3>${escapeHtml(p.name)}</h3><p class="muted">${escapeHtml(p.unit)}</p>${priceBlock(p)}<a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></article>`).join('')}</div>
   </div></section>
 
-  <section class="section order-section" id="siparis"><div class="wrap order-grid">
-    ${orderForm()}
+  <section class="steps-band section"><div class="wrap">
+    <div class="section-head"><div><h2>Nasıl sipariş verilir?</h2></div></div>
+    <ol class="how-steps">
+      <li><span>1</span><h3>Poşet sayısını seçin</h3><p>Sipariş ekranında ürünü ve miktarı seçin; tutar anında görünür.</p></li>
+      <li><span>2</span><h3>Bilgilerinizi bir kez yazın</h3><p>İşletme adı, telefon ve ilçe. Sonraki siparişlerde hatırlanır.</p></li>
+      <li><span>3</span><h3>Onayı WhatsApp’tan alın</h3><p>Siparişiniz bize anında düşer; teslimat gününü WhatsApp’tan onaylarız.</p></li>
+    </ol>
+    <a class="button primary wide-mobile" href="/siparis">${icon('basket')} Sipariş ekranını aç</a>
   </div></section>
 
-  </div>
   <section class="kitchens wrap"><div class="section-head"><div><p class="eyebrow">İşletmelere tedarik</p><h2>Servise hazırlık</h2></div></div>
     <div class="kitchen-grid">
       <article><img src="/img/durum.webp" alt="Dürüm hazırlığı için tezgahta kıvırcık marul" width="600" height="1000" loading="lazy"><div><h3>Döner ve kebap mutfakları</h3><p>Dürüm ve tabak servisiniz için günlük poşet ihtiyacınızı bildirin.</p></div></article>
       <article><img src="/img/sandvic.webp" alt="Sandviç hazırlığı sırasında mutfak tezgâhında marul" width="600" height="1000" loading="lazy"><div><h3>Kafeler ve kantinler</h3><p>Sandviç ve salata hazırlığınız için haftalık ihtiyacınızı planlayın.</p></div></article>
     </div><p class="kitchen-note">Restoranlar, yemek şirketleri ve fast food işletmeleri de aynı panelden talep oluşturabilir.</p></section>
   <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
-    <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>İlçenizi sipariş talebinde belirtin. İşletmenize uygun teslimat gününü WhatsApp’ta görüşelim.</p></div>
+    <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir.</p></div>
     <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
-    <div><h3>Haftada 2 gün teslimat</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
+    <div><h3>Sevkiyat günü bildirilir</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
   </div></section>
 
   <section class="section help"><div class="wrap delivery-grid">
@@ -203,11 +207,12 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
       <details><summary>Kıvırcık marul nasıl paketleniyor?</summary><p>Bir poşette 10 adet kıvırcık marul bulunur.</p></details>
       <details><summary>Düzenli sipariş verebilir miyim?</summary><p>Haftalık ihtiyacınızı ve sipariş sıklığınızı not olarak yazabilirsiniz. Tedarik planını birlikte görüşelim.</p></details>
       <details><summary>WhatsApp sohbeti açılmazsa ne yapabilirim?</summary><p><a href="/iletisim">WhatsApp iletişim seçeneklerini açın.</a> Buradan uygulamayı seçebilir veya hazır mesajı kopyalayabilirsiniz.</p></details>
-      <details><summary>Güncel fiyatı nasıl öğrenirim?</summary><p>İhtiyacınız olan miktarı ve işletmenizin ilçesini paylaşın. Fiyat, stok ve teslimat ayrıntılarını WhatsApp’ta görüşelim.</p></details>
+      <details><summary>Güncel fiyatı nasıl öğrenirim?</summary><p>Bugünün fiyatı ürünlerin üzerinde ve <a href="/siparis">sipariş ekranında</a> yazar; her gün güncellenir.</p></details>
     </div>
   </div></section>
+  <section class="cta-band"><div class="wrap cta-row"><div><h2>Mutfağınız için bugün sipariş verin</h2><p>16.00’ya kadar verilen sipariş bugün akşam teslim.</p></div><a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></section>
 </main>
-<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="/siparis" data-cart-link>${icon('basket')} <span>Sipariş</span><span id="cart-count" hidden></span></a></div>
+<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="/siparis">${icon('basket')} <span>Sipariş ver</span></a></div>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
 <footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/iletisim">WhatsApp iletişim</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>
 `, { storefront: true });

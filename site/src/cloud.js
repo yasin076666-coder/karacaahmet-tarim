@@ -37,13 +37,13 @@ async function loadCatalog() {
     return { categories: f.categories ? fsDec(f.categories) : [], products: f.products ? fsDec(f.products) : [], campaigns: f.campaigns ? fsDec(f.campaigns) : [], priceDate: f.priceDate ? fsDec(f.priceDate) : '' };
   } catch (e) { return null; }
 }
-// Şablonun beklediği biçim: etkin ürünler, kategori adı eklenmiş, yeni ürünler önce
+// Şablonun beklediği biçim: etkin ürünler (katalog sırasıyla), kategori adı eklenmiş
 function storefrontData(c) {
   const cats = new Map(c.categories.map(x => [x.id, x.name]));
   const products = c.products.filter(p => p.active !== false && p.active !== 0 && cats.has(p.category_id))
-    .map(p => ({ ...p, category: cats.get(p.category_id), priceDate: c.priceDate }))
-    .sort((a, b) => (b.is_new ? 1 : 0) - (a.is_new ? 1 : 0) || a.name.localeCompare(b.name, 'tr'));
-  return { categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
+    .map(p => ({ ...p, category: cats.get(p.category_id), priceDate: c.priceDate }));
+  const featured = (products.find(p => p.featured) || products[0] || {}).id;   // öne çıkan: işaretli ya da katalogdaki ilk etkin ürün
+  return { featured, categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
     campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
 }
 function showPage(html) {
@@ -96,9 +96,10 @@ function initContact() {
 
 (async function boot() {
   if (document.querySelector('#copy-text')) return initContact();
-  if (!document.querySelector('#order-form')) return;
+  const home = document.querySelector('[data-page="home"]');
+  if (!document.querySelector('#order-form') && !home) return;
   const live = await loadCatalog();
   const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
   if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(render(storefrontData(live)));
-  initOrderForm();
+  if (document.querySelector('#order-form')) initOrderForm();
 })();

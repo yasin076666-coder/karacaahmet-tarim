@@ -31,12 +31,12 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await ctx.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
     if (opts.block) await ctx.route('http://localhost:8080/**', r => r.abort());
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
-    await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); return p;
+    await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); return p;
   };
   const placeOrder = async (p, prod = '') => {
     const card = prod ? `[data-product="${prod}"]` : '[data-product]';
-    await p.locator(`${card} [data-more]`).first().click(); // 2 poşet
-    await p.locator(`${card} [data-add]`).first().click();
+    if (await p.locator(`${card} [data-preset="2"]`).count()) await p.locator(`${card} [data-preset="2"]`).first().click();   // öne çıkan ürün: hazır poşet
+    else { await p.locator(`${card} [data-more]`).first().click(); await p.locator(`${card} [data-add]`).first().click(); }  // 2 poşet
     await p.fill('[name=business]', 'Kor Ateş Döner'); await p.selectOption('[name=businessType]', 'Dönerci');
     await p.fill('[name=contact]', 'Mehmet Yılmaz'); await p.fill('[name=phone]', '0532 111 22 33');
     await p.selectOption('[name=district]', 'Kepez'); await p.fill('[name=note]', 'Sabah teslim');
@@ -96,7 +96,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: Object.fromEntries(Object.entries(cat).map(([k, v]) => [k, enc(v)])) }) }, true);
   p = await site(); await p.waitForFunction(() => document.querySelectorAll('[data-product]').length === 2);
   const names = await p.$$eval('[data-product] [data-name]', e => e.map(x => x.textContent));
-  check(names.join() === 'Maydanoz,Kıvırcık Marul', 'katalogdaki ürünler gösteriliyor: yeni ürün önce, pasif ürün gizli (' + names + ')');
+  check(names.join() === 'Kıvırcık Marul,Maydanoz', 'katalogdaki ürünler gösteriliyor: ilk ürün öne çıkan kartta, pasif ürün gizli (' + names + ')');
   await p.locator('[data-product="maydanoz"] [data-add]').click();
   check((await p.locator('#form-count').innerText()).includes('1 ürün'), 'katalogdan gelen ürün sepete eklenebiliyor');
   await p.context().close();
@@ -151,7 +151,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   const kv = await p.locator('[data-product="kivircik-marul"] [data-price]').textContent();
   check(/Bugünün fiyatı/i.test(kv) && /150 ₺/.test(kv) && kv.includes('(adet 15 ₺)'), 'sitede: Bugünün fiyatı 150 ₺ (adet 15 ₺) → ' + kv.replace(/\s+/g, ' '));
   check((await p.locator('[data-product="roka"] img').getAttribute('src')).startsWith('data:image/'), 'yeni ürün fotoğrafıyla sitede');
-  check((await p.locator('[data-product="roka"] [data-price]').innerText()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
+  check((await p.locator('[data-product="roka"] [data-price]').textContent()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
   await p.context().close();
   await dp.evaluate(() => siteEditProduct('roka')); await dp.click('#site-del'); await dp.waitForSelector('#site-msg.sc-ok');
   p = await site(); await p.waitForTimeout(800);
@@ -201,57 +201,62 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check((subs.documents || []).some(d => d.fields.sub.mapValue.fields.endpoint.stringValue.endsWith('test-telefon')), '"Bildirimleri aç" telefonu buluta kaydetti');
   check(await dp.evaluate(() => document.getElementById('notify-btn').classList.contains('hidden')), 'kayıttan sonra düğme gizlendi');
 
-  console.log('9) Sipariş ekranı: tek dokunuş, canlı tutar, hatırlama');
+  console.log('9) Sipariş ekranı: hazır poşet, canlı tutar, hatırlama, tek dokunuşla gönder');
   const ctx9 = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx9.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
   await ctx9.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
-  p = await ctx9.newPage(); await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
-  await p.waitForFunction(() => document.querySelector('[data-product="kivircik-marul"] [data-price]'));
+  p = await ctx9.newPage(); await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+  await p.waitForFunction(() => document.querySelector('.feat[data-product="kivircik-marul"] [data-price]'));
   const K = '[data-product="kivircik-marul"]';
-  await p.click(`${K} [data-add]`);
-  check(await p.locator(`${K} [data-add]`).isHidden() && (await p.locator(`${K} [data-added]`).innerText()).includes('1 poşet · 165 ₺ sepette'), 'eklenince kartta "1 poşet · 165 ₺ sepette", ekle düğmesi gizli');
-  await p.click(`${K} [data-more]`);
-  check((await p.locator('#form-count').innerText()).includes('2 paket · 330 ₺'), 'karttaki + doğrudan sepeti artırıyor: 2 paket · 330 ₺');
-  check((await p.locator('[data-cart-link] span').first().innerText()) === '330 ₺', 'alt çubukta toplam "330 ₺"');
+  await p.click(`${K} [data-preset="1"]`);
+  check(await p.locator(`${K} [data-preset="1"].on`).count() === 1 && (await p.locator(`${K} [data-sum]`).innerText()).replace(/\s+/g, ' ').includes('1 poşet · 10 adet 165 ₺'), 'hazır "1" poşet: seçili, özet "1 poşet · 10 adet · 165 ₺"');
+  await p.click(`${K} [data-preset="2"]`);
+  check((await p.locator('#form-count').innerText()).includes('2 paket · 330 ₺'), 'hazır "2": sepet 2 paket · 330 ₺');
+  check((await p.locator('.cb-total').innerText()) === '330 ₺' && (await p.locator('[data-cb-sub]').innerText()).includes('2 paket'), 'alt çubukta toplam "330 ₺ · 2 paket"');
   await p.locator('.cart-line .stepper button').last().click();
-  check((await p.locator('.cart-line .line-total').innerText()) === '495 ₺' && (await p.locator('.cart-total strong').innerText()) === '495 ₺', 'sepette + ile 3 poşet: satır ve tahmini tutar 495 ₺');
-  await p.locator('.cart-line .stepper button').first().click(); await p.locator('.cart-line .stepper button').first().click();
-  check((await p.locator('.cart-line .stepper button').first().innerText()) === '×', '1 pakete inince − düğmesi × (kaldır) oluyor');
+  check((await p.locator('.cart-line .line-total').innerText()) === '495 ₺' && (await p.locator('.cart-total strong').innerText()) === '495 ₺' && await p.locator(`${K} [data-preset="3"].on`).count() === 1, 'sepette + ile 3 poşet: 495 ₺, hazır "3" seçili');
+  await p.click(`${K} [data-custom]`); await p.fill(`${K} [data-amount]`, '7'); await p.locator(`${K} [data-amount]`).dispatchEvent('change');
+  check((await p.locator('#form-count').innerText()).includes('7 paket') && await p.locator(`${K} [data-preset].on`).count() === 0, '"Başka miktar" ile 7 poşet (hazır düğme seçili değil)');
+  await p.click(`${K} [data-preset="1"]`);
+  check((await p.locator('.cart-line .stepper button').first().innerText()) === '×', '1 pakete inince sepetteki − düğmesi × (kaldır)');
   await p.locator('.cart-line .stepper button').first().click();
-  check(await p.locator('.cart-line').count() === 0 && await p.locator(`${K} [data-add]`).isVisible(), '× ile sepetten çıktı, kartta yeniden "Sepete ekle"');
+  check(await p.locator('.cart-line').count() === 0 && await p.locator(`${K} [data-preset].on`).count() === 0 && (await p.locator(`${K} [data-sum]`).innerText()) === 'Poşet sayısını seçin', '× ile sepetten çıktı');
   const id9 = await placeOrder(p, 'kivircik-marul');
-  check(!!id9, 'tek adımda gönderildi (özet adımı yok)');
-  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
+  check(!!id9, 'tek adımda gönderildi');
+  await p.goto('http://localhost:8820/siparis?tekrar', { waitUntil: 'networkidle' });
   await p.waitForFunction(() => document.querySelector('.button.repeat'));
   check((await p.locator('.button.repeat').innerText()).includes('2 poşet Kıvırcık Marul'), '"Geçen siparişi tekrarla: 2 poşet Kıvırcık Marul"');
   await p.click('.button.repeat');
   check(await p.locator('#saved-info').isVisible() && (await p.locator('#saved-name').innerText()) === 'Kor Ateş Döner' && await p.locator('#info-fields').isHidden(), 'işletme bilgileri hatırlandı: form yerine "Kor Ateş Döner" özeti');
-  await p.click('#send-order'); await p.waitForSelector('#copy-text');
+  await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(400);
+  check((await p.locator('[data-cb-go]').innerText()) === 'Siparişi gönder', 'bilgiler kayıtlı: alttaki çubukta "Siparişi gönder"');
+  await p.click('[data-cart-link]'); await p.waitForSelector('#copy-text');
   const id9b = await p.getAttribute('[data-saved]', 'data-saved');
   const d9 = (await (await api(`${DOCS}/users/${OWNER}/orders/${id9b}`, {}, true)).json()).fields.data.mapValue.fields;
-  check(d9.business.stringValue === 'Kor Ateş Döner' && d9.phone.stringValue === '+905321112233' && d9.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2', 'tekrar sipariş iki dokunuşla kaydedildi (bilgiler ve miktar doğru)');
-  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); await p.click(`${K} [data-add]`);
+  check(d9.business.stringValue === 'Kor Ateş Döner' && d9.phone.stringValue === '+905321112233' && d9.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2', 'tekrarla → çubuktan gönder: iki dokunuşla kaydedildi');
+  await p.goto('http://localhost:8820/siparis?duzenle', { waitUntil: 'networkidle' }); await p.click(`${K} [data-preset="1"]`);
   await p.click('#edit-info');
   check(await p.locator('#info-fields').isVisible() && (await p.inputValue('[name=business]')) === 'Kor Ateş Döner', '"Düzenle" ile kayıtlı bilgiler açılıp değiştirilebiliyor');
   await ctx9.close();
 
-  console.log('10) Ayrı sipariş ekranı (/siparis)');
+  console.log('10) Ana sayfa vitrini ve /siparis');
   const ctx10 = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx10.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
   await ctx10.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
   p = await ctx10.newPage(); const e10 = []; p.on('pageerror', e => e10.push(e.message));
   await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
-  check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis', 'ana sayfadaki "Sipariş oluştur" /siparis ekranına gidiyor');
-  await p.waitForFunction(() => document.querySelector('[data-product="maydanoz"] [data-add]'));
-  await p.click('[data-product="maydanoz"] [data-add]');
+  await p.waitForFunction(() => document.querySelectorAll('.show-card').length === 2);
+  check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis' && await p.locator('#order-form').count() === 0, 'ana sayfada sipariş formu yok; "Sipariş oluştur" /siparis\'e gidiyor');
+  check((await p.locator('.show-card').first().textContent()).includes('165 ₺') && await p.locator('.show-card a[href="/siparis"]').count() === 2 && await p.locator('.how-steps li').count() === 3, 'vitrinde güncel fiyatlı ürünler, "Sipariş ver" bağlantıları ve 3 adım');
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
-  await p.waitForFunction(() => document.querySelectorAll('.order-item').length === 2 && document.querySelector('.order-item [data-price]'));
-  check(await p.locator('h1').innerText() === 'Sipariş ver' && await p.locator('.hero').count() === 0, 'sade ekran: başlık "Sipariş ver", tanıtım bölümleri yok');
-  check(await p.locator('.cart-line').count() === 1 && (await p.locator('.cart-line strong').innerText()) === 'Maydanoz', 'ana sayfada eklenen ürün sepette duruyor');
-  await p.click('[data-product="kivircik-marul"] [data-add]'); await p.click('[data-product="kivircik-marul"] [data-more]');
-  check((await p.locator('[data-product="kivircik-marul"] [data-added]').innerText()).includes('2 poşet · 330 ₺'), 'listede +: "2 poşet · 330 ₺ sepette"');
-  await p.locator('.cart-line .stepper button').first().click();   // maydanozu çıkar (1 → ×)
-  check((await p.locator('[data-cart-link] span').first().innerText()) === '330 ₺', 'alt sepet çubuğunda 330 ₺');
+  await p.waitForFunction(() => document.querySelectorAll('[data-product]').length === 2 && document.querySelector('.feat [data-price]'));
+  await p.click('[data-product="maydanoz"] [data-add]');
+  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+  await p.waitForFunction(() => document.querySelector('.cart-line'));
+  check(await p.locator('h1').innerText() === 'Kaç poşet istersiniz?' && (await p.locator('.cart-line strong').innerText()) === 'Maydanoz', 'sepet sayfalar arasında korunuyor');
+  await p.click('[data-product="kivircik-marul"] [data-preset="2"]');
+  await p.locator('.cart-line', { hasText: 'Maydanoz' }).locator('.stepper button').first().click();   // maydanozu çıkar (1 → ×)
+  check((await p.locator('.cb-total').innerText()) === '330 ₺', 'alt çubukta 330 ₺');
   await p.fill('[name=business]', 'Sipariş Ekranı Kafe'); await p.selectOption('[name=businessType]', 'Kafe');
   await p.fill('[name=contact]', 'Ayşe'); await p.fill('[name=phone]', '0533 222 33 44'); await p.selectOption('[name=district]', 'Aksu');
   await p.click('#send-order'); await p.waitForSelector('#copy-text');
@@ -263,12 +268,12 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     const c = await b.newContext({ viewport: { width: 390, height: 844 } });
     await c.addInitScript(([t]) => { const R = Date, f = new R(`2026-12-${t}:00`).getTime(); window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [f])); } static now() { return f; } }; window.YH_FIRESTORE = 'http://localhost:8080'; }, [day + 'T' + hhmm]);
     const q = await c.newPage(); await q.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
-    await q.waitForFunction(() => document.querySelector('.order-item [data-price]'));
-    const note = await q.locator('#cutoff-note').innerText();
-    await q.click('[data-product="kivircik-marul"] [data-add]'); await q.selectOption('[name=district]', 'Kepez');
+    await q.waitForFunction(() => document.querySelector('.feat [data-price]'));
+    const note = await q.locator('[data-cutoff-now]').innerText(), rules = await q.locator('#cutoff-note').textContent(), head = await q.locator('[data-when]').innerText();
+    await q.click('[data-product="kivircik-marul"] [data-preset="1"]'); await q.selectOption('[name=district]', 'Kepez');
     const hint = await q.locator('#delivery-hint').innerText(); await q.selectOption('[name=district]', 'Döşemealtı');
     const hint2 = await q.locator('#delivery-hint').innerText();
-    check(note.includes(`Şimdi verirseniz ${want} teslim`) && note.includes('16.00’ya kadar') && hint.includes(want) && hint2.includes('Döşemealtı’ye sevkiyat gününü'), `${day}.12 ${hhmm}: "${want} teslim" notu ve ilçe ipucu; Döşemealtı'da sevkiyat günü`);
+    check(note.includes(`Şimdi verirseniz ${want} teslim`) && head.toLocaleLowerCase('tr').startsWith(want) && rules.includes('16.00’ya kadar') && hint.includes(want) && hint2.includes('Döşemealtı’ye sevkiyat gününü'), `${day}.12 ${hhmm}: "${want} teslim" (başlık, not, ilçe ipucu); Döşemealtı'da sevkiyat günü`);
     await c.close();
   }
   await ctx10.close();

@@ -68,14 +68,25 @@ function updateCounts() {
   const total = [...cart.values()].reduce((sum, count) => sum + count, 0);
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
-  const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
-  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (orderPage ? 'Sepet' : 'Sipariş');
+  const bar = document.querySelector('[data-cart-link] .cb-total');   // alttaki sabit çubuk
+  if (bar) {
+    bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : 'Sepet';
+    document.querySelector('[data-cb-sub]').textContent = cart.size ? total + ' paket · ' + deliveryWhen() : '';
+    document.querySelector('[data-cb-go]').textContent = quickSend() ? 'Siparişi gönder' : 'Devam et';
+  }
   for (const card of cards) {
     const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');
     const shortcut = card.querySelector('[data-added]');
     card.classList.toggle('in-cart', count > 0);
     if (count) card.querySelector('[data-amount]').value = count;   // sepetteyken kart −/+ sepeti değiştirir
+    const presets = [...card.querySelectorAll('[data-preset]')];   // öne çıkan ürün: hazır poşet düğmeleri
+    if (presets.length) {
+      presets.forEach(b => b.classList.toggle('on', Number(b.dataset.preset) === count));
+      if (count && !presets.some(b => Number(b.dataset.preset) === count)) card.querySelector('.feat-custom').hidden = false;
+      const per = Number((product.unit.match(/(\d+)\s*adet/i) || [])[1]);
+      card.querySelector('[data-sum]').innerHTML = count ? '<span>' + count + ' ' + unitName(id) + (per > 1 ? ' · ' + count * per + ' adet' : '') + '</span>' + (product.price > 0 ? '<b>' + tl(count * product.price) + '</b>' : '') : 'Poşet sayısını seçin';
+    }
     button.hidden = count > 0;
     shortcut.hidden = !count;
     shortcut.textContent = orderPage ? 'Sepette ' + count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '')
@@ -140,6 +151,8 @@ for (const card of cards) {
     if (cart.has(id)) return setCount(id, cart.get(id) + delta);   // sepetteyse doğrudan sepeti değiştir
     input.value = Math.min(maxQuantity, Math.max(1, (input.valueAsNumber || 0) + delta));
   }
+  card.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { setCount(card.dataset.product, Number(b.dataset.preset)); liveStatus.textContent = products.get(card.dataset.product).name + ': ' + b.dataset.preset + ' poşet'; }));
+  card.querySelector('[data-custom]')?.addEventListener('click', () => { const c = card.querySelector('.feat-custom'); c.hidden = false; c.querySelector('input').focus(); });
   card.querySelector('[data-less]').addEventListener('click', () => changeAmount(-1));
   card.querySelector('[data-more]').addEventListener('click', () => changeAmount(1));
   input.addEventListener('input', () => input.setCustomValidity(''));
@@ -197,6 +210,8 @@ function deliveryWhen() {
 }
 const cutoffNow = document.querySelector('[data-cutoff-now]');
 if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim.'; cutoffNow.hidden = false; }
+const whenEl = document.querySelector('[data-when]');
+if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperCase('tr') + w.slice(1) + ' teslim'; }
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
@@ -217,6 +232,7 @@ form.addEventListener('input', event => {
 });
 
 // Kayıtlı işletme bilgileri: form yerine kısa özet, "Düzenle" ile açılır
+function quickSend() { const el = document.querySelector('#saved-info'); return !!(el && !el.hidden && cart.size); }
 const savedInfo = document.querySelector('#saved-info'), infoFields = document.querySelector('#info-fields');
 function showSaved(on) {
   savedInfo.hidden = !on; infoFields.hidden = on;
@@ -297,6 +313,11 @@ form.addEventListener('invalid', () => showSaved(false), true);
 
 renderCart();
 syncDistrict();
+// Alttaki çubuk: bilgiler kayıtlıysa doğrudan gönderir, değilse forma götürür
+document.querySelector('[data-cart-link]')?.addEventListener('click', event => {
+  if (quickSend()) { event.preventDefault(); form.requestSubmit(sendButton); }
+});
+document.querySelector('[data-rules]')?.addEventListener('click', () => { const n = document.querySelector('#cutoff-note'); n.hidden = !n.hidden; });
 // /siparis: form ekrandayken alttaki "Siparişi tamamla" çubuğu gizlenir (gönder düğmesinin üstüne binmesin)
 if (orderPage && 'IntersectionObserver' in window) {
   const bar = document.querySelector('.checkout-bar');
