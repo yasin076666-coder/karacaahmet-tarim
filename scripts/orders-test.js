@@ -37,12 +37,25 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   console.log('1b) Onay mesajı ve teslimat günü');
   const msg = (patch, now) => p.evaluate(([id, patch, now]) => orderConfirmText({ ...orders.find(x => x.id === id), ...patch }, new Date(now)), [o.id, patch, now]);
   let m = await msg({ time: '09:12', district: 'Muratpaşa' }, '2026-11-30T10:00');
-  check(m.includes('Siparişiniz alındı') && m.includes('3 poşet Kıvırcık Marul') && m.includes('📍 Teslimat: Muratpaşa') && m.includes('Bugün gün içinde teslim edilecek') && m.includes('Sipariş kodu: 3f2a9c1e'), '16.00 öncesi: "Bugün gün içinde teslim edilecek"');
+  check(m.includes('Siparişiniz alındı') && m.includes('3 poşet Kıvırcık Marul') && m.includes('📍 Teslimat: Muratpaşa') && m.includes('Bugün akşam teslim edilecek') && m.includes('Sipariş kodu: 3f2a9c1e'), '16.00 öncesi (pazartesi): "Bugün akşam teslim edilecek"');
   check(!m.includes('\n\n\n') && !m.includes('Tahmini tutar'), 'fiyatsız siparişte tutar satırı yok, fazladan boş satır yok');
   m = await msg({ time: '17:30', district: 'Kepez' }, '2026-11-30T17:35');
-  check(m.includes('16.00’dan sonra verildiği için yarın teslim edilecek'), '16.00 sonrası: "yarın teslim edilecek"');
+  check(m.includes('16.00’dan sonra verildiği için yarın akşam teslim edilecek'), '16.00 sonrası: "yarın akşam"');
   m = await msg({ time: '17:30', district: 'Kepez' }, '2026-12-01T08:00');
-  check(m.includes('Bugün gün içinde'), 'dün 17.30 siparişin onayı bugün gönderilirse: "Bugün"');
+  check(m.includes('Bugün akşam'), 'dün 17.30 siparişin onayı bugün gönderilirse: "Bugün akşam"');
+  // 2026-12-04 cuma, 12-05 cumartesi, 12-06 pazar
+  m = await msg({ date: '2026-12-04', time: '10:00', district: 'Kepez' }, '2026-12-04T10:05');
+  check(m.includes('Bugün akşam'), 'cuma 10.00: bugün akşam');
+  m = await msg({ date: '2026-12-04', time: '17:00', district: 'Kepez' }, '2026-12-04T17:05');
+  check(m.includes('Cumartesi teslimat olmadığı için pazar akşamı'), 'cuma 17.00: "Cumartesi teslimat olmadığı için pazar akşamı"');
+  m = await msg({ date: '2026-12-05', time: '10:00', district: 'Kepez' }, '2026-12-05T10:05');
+  check(m.includes('Cumartesi teslimat olmadığı için yarın (pazar) akşam'), 'cumartesi 10.00: "yarın (pazar) akşam"');
+  m = await msg({ date: '2026-12-05', time: '18:00', district: 'Kepez' }, '2026-12-05T18:05');
+  check(m.includes('yarın') && m.includes('akşam') && !m.includes('pazartesi'), 'cumartesi 18.00: pazar akşamı');
+  m = await msg({ date: '2026-12-06', time: '10:00', district: 'Kepez' }, '2026-12-06T10:05');
+  check(m.includes('Bugün akşam'), 'pazar 10.00: bugün akşam (pazar teslimat var)');
+  m = await msg({ date: '2026-12-06', time: '17:00', district: 'Kepez' }, '2026-12-06T17:05');
+  check(m.includes('16.00’dan sonra verildiği için yarın akşam'), 'pazar 17.00: yarın (pazartesi) akşam');
   m = await msg({ time: '16:00', district: 'Kepez' }, '2026-11-30T16:05');
   check(m.includes('yarın'), 'tam 16.00: ertesi gün');
   m = await msg({ time: '10:00', district: 'Döşemealtı' }, '2026-11-30T10:05');

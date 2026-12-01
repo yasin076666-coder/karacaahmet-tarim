@@ -244,10 +244,13 @@ function deliveryLine(o, now) {
   if (!o.time) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
   const late = o.time >= DELIVERY_CUTOFF, day = new Date(o.date + 'T12:00');
   if (late) day.setDate(day.getDate() + 1);
+  const sat = day.getDay() === 6; if (sat) day.setDate(day.getDate() + 1);   // cumartesi teslimat yok → pazar akşamı
   const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day);
-  if (when === today) return 'Bugün gün içinde teslim edilecek.';
-  if (when === tomorrow) return 'Saat 16.00’dan sonra verildiği için yarın teslim edilecek.';
-  return when < today ? 'Teslimat zamanını kısa süre içinde bildireceğiz.' : formatDate(when) + ' tarihinde teslim edilecek.';
+  const why = sat ? 'Cumartesi teslimat olmadığı için ' : late ? 'Saat 16.00’dan sonra verildiği için ' : '';
+  if (when === today) return 'Bugün akşam teslim edilecek.';
+  if (when === tomorrow) return why + (sat ? 'yarın (pazar) akşam' : 'yarın akşam') + ' teslim edilecek.';
+  if (when < today) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
+  return why + ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı teslim edilecek.';
 }
 function orderConfirmText(o, now = new Date()) {
   const name = o.contact || o.business;

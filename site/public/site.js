@@ -39,7 +39,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=c0c014c5" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=4c7ab3c5" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -124,7 +124,7 @@ function renderOrderPage({ categories, products, chat }) {
   <div class="oa-head"><h1>Sipariş ver</h1>
     <p>Miktarı seçin, gönderin. Onayı WhatsApp’tan veriyoruz.</p>
     ${priceDateLine(products)}
-    <div class="oa-cutoff" id="cutoff-note"><strong data-cutoff-now hidden></strong><span>Saat 16.00’ya kadar verilen siparişler gün içinde, sonrakiler ertesi gün teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</span></div></div>
+    <div class="oa-cutoff" id="cutoff-note"><strong data-cutoff-now hidden></strong><span>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</span></div></div>
   ${categories.length > 1 || products.some(p => p.is_new) ? `<div class="filters" aria-label="Ürün kategorileri">
     <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
     ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
@@ -240,7 +240,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=c0c014c5" defer></script>`);
+    </article></main><script src="/site.js?v=4c7ab3c5" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -432,9 +432,16 @@ for (const filter of filters) {
 }
 
 // 16.00 kuralı: bu saate kadar verilen sipariş aynı gün teslim (Hesap Defterim'deki onay mesajıyla aynı)
-const beforeCutoff = () => new Date().toTimeString().slice(0, 5) < '16:00';
+// Cumartesi teslimat yok: o güne düşen teslimat pazar akşamına kayar (defterdeki deliveryLine ile aynı kural)
+function deliveryWhen() {
+  const now = new Date(), day = new Date(now);
+  if (now.toTimeString().slice(0, 5) >= '16:00') day.setDate(day.getDate() + 1);
+  if (day.getDay() === 6) day.setDate(day.getDate() + 1);
+  const diff = Math.round((new Date(day.toDateString()) - new Date(now.toDateString())) / 864e5);
+  return diff === 0 ? 'bugün akşam' : diff === 1 ? 'yarın akşam' : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı';
+}
 const cutoffNow = document.querySelector('[data-cutoff-now]');
-if (cutoffNow) { cutoffNow.textContent = beforeCutoff() ? 'Şimdi verirseniz bugün teslim.' : 'Şimdi verirseniz yarın teslim.'; cutoffNow.hidden = false; }
+if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim.'; cutoffNow.hidden = false; }
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
@@ -445,7 +452,7 @@ function syncDistrict() {
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
     : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? districtInput.value + '’ye sevkiyat gününü size ayrıca bildireceğiz.'
-    : (beforeCutoff() ? 'Şimdi verirseniz bugün gün içinde teslim edilir.' : 'Saat 16.00’dan sonra verilen sipariş yarın teslim edilir.');
+    : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir.';
   otherDistrict.required = other;
   otherDistrict.disabled = !other;
 }
