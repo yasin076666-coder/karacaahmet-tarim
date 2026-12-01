@@ -114,7 +114,8 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
       <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
       <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
       <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
-        <div class="form-grid">
+        <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
+        <div class="form-grid" id="info-fields">
           <label>İşletme adı<input name="business" required maxlength="100" autocomplete="organization"></label>
           <label>Yetkili adı<input name="contact" required maxlength="80" autocomplete="name"></label>
           <label>İletişim telefonu<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label>
@@ -124,17 +125,11 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
         </div>
         <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
         <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
-        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir ve WhatsApp mesajına eklenir.</p>
+        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir, WhatsApp mesajına eklenir ve sonraki siparişiniz için yalnızca bu telefonda hatırlanır.</p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
-        <button class="button wide" type="submit" id="review-order">Özeti kontrol et</button>
-        <div id="order-review" class="review" hidden>
-          <h4>WhatsApp mesaj önizlemesi</h4>
-          <pre id="message-preview"></pre>
-          <button class="button wide" type="submit" id="send-order">${icon('chat')} Sipariş talebini kaydet</button>
-          <button class="subtle" type="button" id="edit-order">Bilgileri düzenle</button>
-          <p class="muted fine">Kayıttan sonra WhatsApp’ta paylaşabileceğiniz talep kodunuz hazırlanır.</p>
-        </div>
+        <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
+        <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
       </fieldset>
     </form>
   </div></section>

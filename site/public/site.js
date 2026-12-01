@@ -39,7 +39,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=e104a4a9" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=ee056b1b" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -115,7 +115,8 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
       <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
       <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
       <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
-        <div class="form-grid">
+        <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
+        <div class="form-grid" id="info-fields">
           <label>İşletme adı<input name="business" required maxlength="100" autocomplete="organization"></label>
           <label>Yetkili adı<input name="contact" required maxlength="80" autocomplete="name"></label>
           <label>İletişim telefonu<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label>
@@ -125,17 +126,11 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
         </div>
         <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
         <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
-        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir ve WhatsApp mesajına eklenir.</p>
+        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir, WhatsApp mesajına eklenir ve sonraki siparişiniz için yalnızca bu telefonda hatırlanır.</p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
-        <button class="button wide" type="submit" id="review-order">Özeti kontrol et</button>
-        <div id="order-review" class="review" hidden>
-          <h4>WhatsApp mesaj önizlemesi</h4>
-          <pre id="message-preview"></pre>
-          <button class="button wide" type="submit" id="send-order">${icon('chat')} Sipariş talebini kaydet</button>
-          <button class="subtle" type="button" id="edit-order">Bilgileri düzenle</button>
-          <p class="muted fine">Kayıttan sonra WhatsApp’ta paylaşabileceğiniz talep kodunuz hazırlanır.</p>
-        </div>
+        <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
+        <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
       </fieldset>
     </form>
   </div></section>
@@ -194,7 +189,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=e104a4a9" defer></script>`);
+    </article></main><script src="/site.js?v=ee056b1b" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -202,8 +197,6 @@ function initOrderForm() {
 const form = document.querySelector('#order-form');
 const orderDetails = document.querySelector('#order-details');
 const orderLines = document.querySelector('#order-lines');
-const review = document.querySelector('#order-review');
-const reviewButton = document.querySelector('#review-order');
 const sendButton = document.querySelector('#send-order');
 const liveStatus = document.querySelector('#cart-status');
 const orderKey = document.querySelector('#order-key');
@@ -220,6 +213,15 @@ const products = new Map(cards.map(card => [card.dataset.product, {
 const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
+const INFO_KEY = 'yeşil-hat-isletme', LAST_KEY = 'yeşil-hat-son-sepet';   // yalnız bu telefonda (localStorage)
+const INFO_FIELDS = ['business', 'contact', 'phone', 'businessType', 'district', 'otherDistrict'];
+const load = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
+const unitName = id => (products.get(id).unit.match(/^\s*1\s+([^\s·]+)/) || [, 'paket'])[1];   // "1 poşet · 10 adet" → poşet
+// Bugünün fiyatıyla tahmini tutar (fiyatı olmayan ürün varsa gösterilmez)
+function estimate() {
+  const items = [...cart];
+  return items.length && items.every(([id]) => products.get(id).price > 0) ? items.reduce((t, [id, n]) => t + n * products.get(id).price, 0) : 0;
+}
 
 function make(tag, text, className) {
   const element = document.createElement(tag);
@@ -245,24 +247,32 @@ try {
   // The current page still works when browser storage is unavailable.
 }
 
-function closeReview() {
-  review.hidden = true;
-  reviewButton.hidden = false;
-  orderKey.value = '';
+function closeReview() { orderKey.value = ''; }
+function setCount(id, count) {   // sepet miktarını doğrudan ayarla (0 = çıkar)
+  if (count <= 0) cart.delete(id);
+  else if (cart.has(id) || cart.size < maxTypes) cart.set(id, Math.min(maxQuantity, count));
+  else { liveStatus.textContent = 'Bir talepte en fazla ' + maxTypes + ' ürün çeşidi seçebilirsiniz.'; return; }
+  closeReview(); renderCart();
 }
 
 function updateCounts() {
   cartCount.hidden = cart.size === 0;
   cartCount.textContent = cart.size;
   const total = [...cart.values()].reduce((sum, count) => sum + count, 0);
-  formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' : '';
+  const sum = estimate();
+  formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
+  const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
+  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : 'Sipariş';
   for (const card of cards) {
-    const count = cart.get(card.dataset.product) || 0;
+    const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');
     const shortcut = card.querySelector('[data-added]');
+    card.classList.toggle('in-cart', count > 0);
+    if (count) card.querySelector('[data-amount]').value = count;   // sepetteyken kart −/+ sepeti değiştirir
+    button.hidden = count > 0;
     shortcut.hidden = !count;
-    shortcut.textContent = count + ' paket sepette · Siparişe geç';
-    button.setAttribute('aria-label', products.get(card.dataset.product).name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
+    shortcut.textContent = count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
+    button.setAttribute('aria-label', product.name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
   }
   try {
     sessionStorage.setItem('yeşil-hat-sepet', JSON.stringify([...cart]));
@@ -274,39 +284,36 @@ function renderCart() {
     const product = products.get(id);
     const row = make('div', '', 'cart-line');
     const description = make('div');
-    description.append(make('strong', product.name), make('small', product.unit, 'muted'));
+    description.append(make('strong', product.name), make('small', product.unit + (product.price > 0 ? ' · ' + tl(product.price) : ''), 'muted'));
+    const stepper = make('div', '', 'stepper');
+    const less = make('button', count > 1 ? '−' : '×'); less.type = 'button';
+    less.setAttribute('aria-label', count > 1 ? product.name + ' miktarını azalt' : product.name + ' ürününü kaldır');
     const quantity = make('input');
-    quantity.type = 'number';
-    quantity.inputMode = 'numeric';
-    quantity.name = 'qty:' + id;
-    quantity.min = '1';
-    quantity.max = maxQuantity;
-    quantity.step = '1';
-    quantity.required = true;
-    quantity.value = count;
+    quantity.type = 'number'; quantity.inputMode = 'numeric'; quantity.name = 'qty:' + id;
+    quantity.min = '1'; quantity.max = maxQuantity; quantity.step = '1'; quantity.required = true; quantity.value = count;
     quantity.setAttribute('aria-label', product.name + ' paket miktarı');
-    quantity.addEventListener('input', () => {
-      if (quantity.validity.valid) {
-        cart.set(id, quantity.valueAsNumber);
-        updateCounts();
-      }
-      closeReview();
-    });
-    const remove = make('button', 'Kaldır', 'subtle');
-    remove.type = 'button';
-    remove.setAttribute('aria-label', product.name + ' ürününü kaldır');
-    remove.addEventListener('click', () => {
-      cart.delete(id);
-      closeReview();
-      renderCart();
-      liveStatus.textContent = product.name + ' sepetten kaldırıldı.';
-      orderLines.querySelector('input, a')?.focus();
-    });
-    row.append(description, quantity, remove);
+    const more = make('button', '+'); more.type = 'button'; more.setAttribute('aria-label', product.name + ' miktarını artır');
+    less.addEventListener('click', () => { setCount(id, count - 1); liveStatus.textContent = count > 1 ? product.name + ': ' + (count - 1) + ' paket' : product.name + ' sepetten kaldırıldı.'; });
+    more.addEventListener('click', () => { setCount(id, count + 1); liveStatus.textContent = product.name + ': ' + (count + 1) + ' paket'; });
+    quantity.addEventListener('change', () => { if (quantity.validity.valid) setCount(id, quantity.valueAsNumber); else quantity.reportValidity(); });
+    stepper.append(less, quantity, more);
+    const price = make('span', product.price > 0 ? tl(count * product.price) : '', 'line-total');
+    row.append(description, stepper, price);
     return row;
   });
 
-  if (!rows.length) {
+  if (rows.length) {
+    const sum = estimate();
+    if (sum) { const t = make('div', '', 'cart-total'); t.append(make('span', 'Tahmini tutar'), make('strong', tl(sum)), make('small', 'Bugünün fiyatıyla; kesin tutar teslimatta.', 'muted')); rows.push(t); }
+  } else {
+    const last = (load(LAST_KEY) || []).filter(([id, n]) => products.has(id) && Number.isInteger(n) && n > 0 && n <= maxQuantity).slice(0, maxTypes);
+    if (last.length) {   // geçen siparişi tek dokunuşla tekrarla
+      const again = make('button', '', 'button wide repeat');
+      again.type = 'button';
+      again.append(make('span', 'Geçen siparişi tekrarla'), make('small', last.map(([id, n]) => n + ' ' + unitName(id) + ' ' + products.get(id).name).join(', ')));
+      again.addEventListener('click', () => { for (const [id, n] of last) cart.set(id, n); renderCart(); liveStatus.textContent = 'Geçen sipariş sepete eklendi.'; form.querySelector('#send-order').scrollIntoView({ block: 'center' }); });
+      rows.push(again);
+    }
     const browse = make('a', 'Ürün seçin');
     browse.href = '#urunler';
     rows.push(make('p', 'Sepetiniz boş.', 'muted'), browse);
@@ -321,11 +328,14 @@ for (const card of cards) {
   const input = card.querySelector('[data-amount]');
   function changeAmount(delta) {
     input.setCustomValidity('');
+    const id = card.dataset.product;
+    if (cart.has(id)) return setCount(id, cart.get(id) + delta);   // sepetteyse doğrudan sepeti değiştir
     input.value = Math.min(maxQuantity, Math.max(1, (input.valueAsNumber || 0) + delta));
   }
   card.querySelector('[data-less]').addEventListener('click', () => changeAmount(-1));
   card.querySelector('[data-more]').addEventListener('click', () => changeAmount(1));
   input.addEventListener('input', () => input.setCustomValidity(''));
+  input.addEventListener('change', () => { const id = card.dataset.product; if (cart.has(id) && Number.isInteger(input.valueAsNumber)) setCount(id, input.valueAsNumber); });
   card.querySelector('[data-add]').addEventListener('click', () => {
     const id = card.dataset.product;
     const count = cart.get(id) || 0;
@@ -344,6 +354,7 @@ for (const card of cards) {
     cart.set(id, count + amount);
     closeReview();
     renderCart();
+    input.value = count + amount;
     liveStatus.textContent = products.get(id).name + ' sepete eklendi. Toplam ' + (count + amount) + ' paket.';
   });
 }
@@ -384,23 +395,36 @@ function syncDistrict() {
 districtInput.addEventListener('change', syncDistrict);
 form.addEventListener('input', event => {
   if (event.target === phone) phone.setCustomValidity('');
-  if (!review.hidden) closeReview();
 });
 
-document.querySelector('#edit-order').addEventListener('click', () => {
-  closeReview();
-  form.elements.namedItem('business').focus();
-});
+// Kayıtlı işletme bilgileri: form yerine kısa özet, "Düzenle" ile açılır
+const savedInfo = document.querySelector('#saved-info'), infoFields = document.querySelector('#info-fields');
+function showSaved(on) {
+  savedInfo.hidden = !on; infoFields.hidden = on;
+  if (on) {
+    const v = k => form.elements.namedItem(k).value;
+    document.querySelector('#saved-name').textContent = v('business');
+    document.querySelector('#saved-meta').textContent = [v('contact'), v('phone'), v('district') === 'Diğer ilçe' ? v('otherDistrict') : v('district')].filter(Boolean).join(' · ');
+  }
+}
+{
+  const info = load(INFO_KEY);
+  if (info && typeof info === 'object') {
+    for (const k of INFO_FIELDS) if (typeof info[k] === 'string') form.elements.namedItem(k).value = info[k].slice(0, 100);
+    syncDistrict();
+    showSaved(INFO_FIELDS.slice(0, 5).every(k => form.elements.namedItem(k).value));
+  }
+}
+document.querySelector('#edit-info').addEventListener('click', () => { showSaved(false); form.elements.namedItem('business').focus(); });
 
-form.addEventListener('submit', event => {
-  if (event.submitter === sendButton && !review.hidden && orderKey.value) {
-    // Firebase sürümü: talep doğrudan Hesap Defterim'e yazılır, ardından WhatsApp mesajı gösterilir
-    event.preventDefault();
-    if (form.getAttribute('aria-busy') === 'true') return;
-    form.setAttribute('aria-busy', 'true');
-    sendButton.textContent = 'Talep kaydediliyor…';
+// Tek adım: doğrula → talebi Hesap Defterim'e kaydet → onay sayfasında WhatsApp mesajı
+function sendOrder(message) {
     const values = new FormData(form), read = key => (values.get(key) || '').trim();
     const digits = read('phone').replace(/\D/g, '');
+    try {   // sonraki sipariş için yalnızca bu telefonda hatırla
+      localStorage.setItem(INFO_KEY, JSON.stringify(Object.fromEntries(INFO_FIELDS.map(k => [k, read(k)]))));
+      localStorage.setItem(LAST_KEY, JSON.stringify([...cart]));
+    } catch {}
     window.yhSubmitOrder({
       id: orderKey.value,
       business: read('business'), btype: read('businessType'), contact: read('contact'),
@@ -408,17 +432,18 @@ form.addEventListener('submit', event => {
       district: read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district'),
       note: read('note'), source: sourceInput.value,
       lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit, price: products.get(id).price })),
-    }, document.querySelector('#message-preview').textContent);
-    return;
-  }
+    }, message);
+}
+form.addEventListener('submit', event => {
   event.preventDefault();
-  if (!cart.size) return;
+  if (!cart.size || form.getAttribute('aria-busy') === 'true') return;
   const values = new FormData(form);
   const read = key => values.get(key).trim();
   const phoneValue = read('phone');
   const digits = phoneValue.replace(/\D/g, '');
   const validPhone = /^(?:90|0)?\d{10}$/.test(digits) || (/^\+[\d\s().-]+$/.test(phoneValue) && /^\d{8,15}$/.test(digits));
   if (!validPhone || !/^\+?[\d\s().-]+$/.test(phoneValue)) {
+    showSaved(false);
     phone.setCustomValidity('Geçerli bir iletişim telefonu girin.');
     phone.reportValidity();
     return;
@@ -440,29 +465,28 @@ form.addEventListener('submit', event => {
     'İletişim telefonu: +' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
     'İlçe: ' + district,
   ];
-  const estimate = [...cart].every(([id]) => products.get(id).price > 0) ? [...cart].reduce((t, [id, count]) => t + count * products.get(id).price, 0) : 0;
-  if (estimate) message.push('Tahmini tutar: ' + estimate.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺ (bugünün fiyatıyla)');
+  const sum = estimate();
+  if (sum) message.push('Tahmini tutar: ' + sum.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺ (bugünün fiyatıyla)');
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
-  document.querySelector('#message-preview').textContent = message.join('\n');
-  reviewButton.hidden = true;
-  review.hidden = false;
-  sendButton.focus();
+  form.setAttribute('aria-busy', 'true');
+  sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
+  sendOrder(message.join('\n'));
 });
+// Gizli (kayıtlı bilgi) alan geçersizse formu açıp hatayı göster
+form.addEventListener('invalid', () => showSaved(false), true);
 
 renderCart();
 syncDistrict();
 
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');
-  sendButton.textContent = 'Sipariş talebini kaydet';
+  sendButton.querySelector('span').textContent = 'Siparişi gönder';
   try {
     if (orderKey.value && sessionStorage.getItem('yeşil-hat-son-talep') === orderKey.value) {
       cart.clear();
-      form.reset();
       closeReview();
       renderCart();
-      syncDistrict();
     }
   } catch {}
 });

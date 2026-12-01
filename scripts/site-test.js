@@ -40,8 +40,8 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await p.fill('[name=business]', 'Kor Ateş Döner'); await p.selectOption('[name=businessType]', 'Dönerci');
     await p.fill('[name=contact]', 'Mehmet Yılmaz'); await p.fill('[name=phone]', '0532 111 22 33');
     await p.selectOption('[name=district]', 'Kepez'); await p.fill('[name=note]', 'Sabah teslim');
-    await p.click('#review-order'); const id = await p.inputValue('#order-key');
-    await p.click('#send-order'); await p.waitForSelector('#copy-text'); return id;
+    await p.click('#send-order'); await p.waitForSelector('#copy-text');
+    return p.getAttribute('[data-saved]', 'data-saved');
   };
 
   console.log('1) Sitede sipariş → Firestore');
@@ -200,6 +200,40 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   const subs = await (await api(`${DOCS}/users/${OWNER}/push`, {}, true)).json();
   check((subs.documents || []).some(d => d.fields.sub.mapValue.fields.endpoint.stringValue.endsWith('test-telefon')), '"Bildirimleri aç" telefonu buluta kaydetti');
   check(await dp.evaluate(() => document.getElementById('notify-btn').classList.contains('hidden')), 'kayıttan sonra düğme gizlendi');
+
+  console.log('9) Sipariş ekranı: tek dokunuş, canlı tutar, hatırlama');
+  const ctx9 = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx9.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+  await ctx9.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
+  p = await ctx9.newPage(); await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
+  await p.waitForFunction(() => document.querySelector('[data-product="kivircik-marul"] [data-price]'));
+  const K = '[data-product="kivircik-marul"]';
+  await p.click(`${K} [data-add]`);
+  check(await p.locator(`${K} [data-add]`).isHidden() && (await p.locator(`${K} [data-added]`).innerText()).includes('1 poşet · 165 ₺ sepette'), 'eklenince kartta "1 poşet · 165 ₺ sepette", ekle düğmesi gizli');
+  await p.click(`${K} [data-more]`);
+  check((await p.locator('#form-count').innerText()).includes('2 paket · 330 ₺'), 'karttaki + doğrudan sepeti artırıyor: 2 paket · 330 ₺');
+  check((await p.locator('[data-cart-link] span').first().innerText()) === '330 ₺', 'alt çubukta toplam "330 ₺"');
+  await p.locator('.cart-line .stepper button').last().click();
+  check((await p.locator('.cart-line .line-total').innerText()) === '495 ₺' && (await p.locator('.cart-total strong').innerText()) === '495 ₺', 'sepette + ile 3 poşet: satır ve tahmini tutar 495 ₺');
+  await p.locator('.cart-line .stepper button').first().click(); await p.locator('.cart-line .stepper button').first().click();
+  check((await p.locator('.cart-line .stepper button').first().innerText()) === '×', '1 pakete inince − düğmesi × (kaldır) oluyor');
+  await p.locator('.cart-line .stepper button').first().click();
+  check(await p.locator('.cart-line').count() === 0 && await p.locator(`${K} [data-add]`).isVisible(), '× ile sepetten çıktı, kartta yeniden "Sepete ekle"');
+  const id9 = await placeOrder(p, 'kivircik-marul');
+  check(!!id9, 'tek adımda gönderildi (özet adımı yok)');
+  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
+  await p.waitForFunction(() => document.querySelector('.button.repeat'));
+  check((await p.locator('.button.repeat').innerText()).includes('2 poşet Kıvırcık Marul'), '"Geçen siparişi tekrarla: 2 poşet Kıvırcık Marul"');
+  await p.click('.button.repeat');
+  check(await p.locator('#saved-info').isVisible() && (await p.locator('#saved-name').innerText()) === 'Kor Ateş Döner' && await p.locator('#info-fields').isHidden(), 'işletme bilgileri hatırlandı: form yerine "Kor Ateş Döner" özeti');
+  await p.click('#send-order'); await p.waitForSelector('#copy-text');
+  const id9b = await p.getAttribute('[data-saved]', 'data-saved');
+  const d9 = (await (await api(`${DOCS}/users/${OWNER}/orders/${id9b}`, {}, true)).json()).fields.data.mapValue.fields;
+  check(d9.business.stringValue === 'Kor Ateş Döner' && d9.phone.stringValue === '+905321112233' && d9.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2', 'tekrar sipariş iki dokunuşla kaydedildi (bilgiler ve miktar doğru)');
+  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); await p.click(`${K} [data-add]`);
+  await p.click('#edit-info');
+  check(await p.locator('#info-fields').isVisible() && (await p.inputValue('[name=business]')) === 'Kor Ateş Döner', '"Düzenle" ile kayıtlı bilgiler açılıp değiştirilebiliyor');
+  await ctx9.close();
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
