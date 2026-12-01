@@ -33,6 +33,29 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(o && o.id === '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90' && o.state === 'yeni' && o.phone === '0532 111 22 33' && o.lines.length === 2, 'sipariş talep koduyla kaydedildi');
   check((await p.locator('#order-banner').innerText()).includes('1 yeni sipariş'), 'ana ekranda "1 yeni sipariş" uyarısı');
 
+  check(o.date === '2026-11-30' && o.time === '09:12', 'sipariş tarihi ve saati WhatsApp kopyasından okundu (30.11.2026 09:12)');
+  console.log('1b) Onay mesajı ve teslimat günü');
+  const msg = (patch, now) => p.evaluate(([id, patch, now]) => orderConfirmText({ ...orders.find(x => x.id === id), ...patch }, new Date(now)), [o.id, patch, now]);
+  let m = await msg({ time: '09:12', district: 'Muratpaşa' }, '2026-11-30T10:00');
+  check(m.includes('Siparişiniz alındı') && m.includes('3 poşet Kıvırcık Marul') && m.includes('📍 Teslimat: Muratpaşa') && m.includes('Bugün gün içinde teslim edilecek') && m.includes('Sipariş kodu: 3f2a9c1e'), '16.00 öncesi: "Bugün gün içinde teslim edilecek"');
+  check(!m.includes('\n\n\n') && !m.includes('Tahmini tutar'), 'fiyatsız siparişte tutar satırı yok, fazladan boş satır yok');
+  m = await msg({ time: '17:30', district: 'Kepez' }, '2026-11-30T17:35');
+  check(m.includes('16.00’dan sonra verildiği için yarın teslim edilecek'), '16.00 sonrası: "yarın teslim edilecek"');
+  m = await msg({ time: '17:30', district: 'Kepez' }, '2026-12-01T08:00');
+  check(m.includes('Bugün gün içinde'), 'dün 17.30 siparişin onayı bugün gönderilirse: "Bugün"');
+  m = await msg({ time: '16:00', district: 'Kepez' }, '2026-11-30T16:05');
+  check(m.includes('yarın'), 'tam 16.00: ertesi gün');
+  m = await msg({ time: '10:00', district: 'Döşemealtı' }, '2026-11-30T10:05');
+  check(m.includes('Döşemealtı için sevkiyat gününü size ayrıca bildireceğiz') && !m.includes('Bugün'), 'Döşemealtı: sevkiyat günü ayrıca bildirilecek');
+  m = await msg({ time: '10:00', district: 'korkuteli' }, '2026-11-30T10:05');
+  check(m.includes('Korkuteli için sevkiyat'), 'Korkuteli (küçük harfle yazılsa da)');
+  m = await msg({ time: '', district: 'Kepez' }, '2026-11-30T10:05');
+  check(m.includes('Teslimat zamanını kısa süre içinde bildireceğiz'), 'saati bilinmeyen eski siparişte genel ifade');
+  m = await msg({ time: '09:00', lines: [{ prod: 'Kıvırcık Marul', qty: 3, unit: '1 poşet · 10 adet', price: 200 }] }, '2026-11-30T10:00');
+  check(m.includes('💰 Tahmini tutar: 600 ₺'), 'fiyatlı siparişte "Tahmini tutar: 600 ₺"');
+  m = await msg({ state: 'teslim' }, '2026-11-30T10:00');
+  check(m.includes('Siparişiniz teslim edildi') && m.includes('3 poşet Kıvırcık Marul'), 'teslim mesajı');
+
   console.log('2) Tekrar koruması');
   await paste(MSG);
   check((await p.locator('#order-preview').innerText()).includes('zaten ekli') && await p.locator('#order-save').isDisabled(), 'aynı sipariş ikinci kez eklenemiyor');

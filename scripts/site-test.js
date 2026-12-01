@@ -53,7 +53,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   const doc = await (await api(`${DOCS}/users/${OWNER}/orders/${id}`, {}, true)).json();
   const d = doc.fields && doc.fields.data.mapValue.fields;
   check(d && d.business.stringValue === 'Kor Ateş Döner' && d.phone.stringValue === '+905321112233' && d.state.stringValue === 'yeni'
-    && d.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2' && !!doc.fields.updatedAt.timestampValue, 'sipariş defterin Firestore\'una yazıldı (işletme, telefon, 2 poşet, durum yeni)');
+    && d.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2' && !!doc.fields.updatedAt.timestampValue && /^\d\d:\d\d$/.test(d.time.stringValue), 'sipariş defterin Firestore\'una yazıldı (işletme, telefon, 2 poşet, durum yeni, saat ' + (d.time && d.time.stringValue) + ')');
   check(p.errs.length === 0, 'sayfa hatası yok ' + p.errs.slice(0, 2));
   await p.context().close();
 

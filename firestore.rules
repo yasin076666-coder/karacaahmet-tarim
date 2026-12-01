@@ -47,13 +47,13 @@ service cloud.firestore {
       let d = r.data;
       return r.keys().hasOnly(['ownerUid', 'data', 'updatedAt']) && r.ownerUid == siteOwner() && r.updatedAt == request.time
         && d is map
-        && d.keys().hasOnly(['id', 'date', 'business', 'btype', 'contact', 'phone', 'district', 'source', 'note', 'lines', 'state', 'saleId', 'customer'])
+        && d.keys().hasOnly(['id', 'date', 'time', 'business', 'btype', 'contact', 'phone', 'district', 'source', 'note', 'lines', 'state', 'saleId', 'customer'])
         && d.keys().hasAll(['id', 'date', 'business', 'phone', 'lines', 'state'])
         && d.id == docId && d.state == 'yeni' && d.get('saleId', '') == '' && d.get('customer', '') == ''
         && d.date is string && d.date.size() == 10
         && d.business is string && d.business.size() > 0 && d.business.size() <= 100
         && shortStr(d.get('btype', ''), 40) && shortStr(d.get('contact', ''), 80) && shortStr(d.phone, 30)
-        && shortStr(d.get('district', ''), 65) && shortStr(d.get('source', ''), 20) && shortStr(d.get('note', ''), 300)
+        && shortStr(d.get('district', ''), 65) && shortStr(d.get('source', ''), 20) && shortStr(d.get('time', ''), 5) && shortStr(d.get('note', ''), 300)
         && request.resource.data.data.lines is list && validLines(request.resource.data.data.lines);
     }
     match /users/{userId}/orders/{docId} {

@@ -18,6 +18,7 @@ function normOrder(o) {
   return {
     id: safeId(o.id, 'O'),
     date: validDate(o.date),
+    ...(/^([01]\d|2[0-3]):[0-5]\d$/.test(o.time || '') ? { time: o.time } : {}),   // sipariş saati (teslimat günü için); yoksa alan eklenmez
     business: String(o.business || ''),
     btype: String(o.btype || ''),
     contact: String(o.contact || ''),
@@ -34,6 +35,12 @@ function normOrder(o) {
 orders = normList(safeLoad('tp_orders'), normOrder);
 
 // ---------- Mesajı çözme ----------
+// WhatsApp kopyasındaki "[30.11.2026 09:12]" → sipariş tarihi ve saati; yoksa şimdi
+function whatsAppStamp(raw) {
+  const m = String(raw).match(/\[(\d{1,2})[./](\d{1,2})[./](\d{4})[ ,]+(\d{1,2}):(\d{2})/);
+  if (m) return { date: `${m[3]}-${pad(m[2])}-${pad(m[1])}`, time: `${pad(m[4])}:${m[5]}` };
+  const now = new Date(); return { date: getTodayString(), time: pad(now.getHours()) + ':' + pad(now.getMinutes()) };
+}
 // WhatsApp kopyalarken başa "[30.11.2026 13:20] Ad Soyad:" ekleyebilir, satırlar *kalın* gelebilir.
 function parseOrderText(text) {
   const raw = String(text || '').replace(/\r/g, '');
@@ -54,7 +61,7 @@ function parseOrderText(text) {
   if (bm) { business = bm[1].trim(); btype = bm[2].trim(); }
   const o = {
     id: code ? code.toLowerCase() : '',
-    date: getTodayString(),
+    ...whatsAppStamp(raw),
     business, btype,
     contact: get('Yetkili'),
     phone: get('İletişim telefonu') || get('Telefon'),
@@ -225,11 +232,32 @@ function deleteOrder(id) {
 }
 function orderWhatsApp(id) {
   const o = findOrder(id), tel = o && waPhone(o.phone); if (!tel) return;
-  const name = o.contact || o.business, what = orderSummary(o);
-  const msg = o.state === 'teslim'
-    ? `Merhaba ${name}, ${what} siparişiniz teslim edildi. Teşekkür ederiz. Yeşil Hat Antalya`
-    : `Merhaba ${name}, ${what} siparişinizi aldık, hazırlıyoruz. Teslimat için sizinle iletişime geçeceğiz. Yeşil Hat Antalya`;
-  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank');
+  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(orderConfirmText(o)), '_blank');
+}
+// Müşteriye giden onay / teslim mesajı
+const DELIVERY_CUTOFF = '16:00';                         // bu saate kadar verilen sipariş aynı gün teslim
+const PLANNED_DISTRICTS = ['Döşemealtı', 'Korkuteli'];   // sevkiyat günü ayrıca bildirilir
+const tlText = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+function deliveryLine(o, now) {
+  const d = PLANNED_DISTRICTS.find(x => fk(x) === fk(o.district));
+  if (d) return `${d} için sevkiyat gününü size ayrıca bildireceğiz.`;
+  if (!o.time) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
+  const late = o.time >= DELIVERY_CUTOFF, day = new Date(o.date + 'T12:00');
+  if (late) day.setDate(day.getDate() + 1);
+  const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day);
+  if (when === today) return 'Bugün gün içinde teslim edilecek.';
+  if (when === tomorrow) return 'Saat 16.00’dan sonra verildiği için yarın teslim edilecek.';
+  return when < today ? 'Teslimat zamanını kısa süre içinde bildireceğiz.' : formatDate(when) + ' tarihinde teslim edilecek.';
+}
+function orderConfirmText(o, now = new Date()) {
+  const name = o.contact || o.business;
+  const items = o.lines.map(l => { const u = (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1]; return `${l.qty} ${u ? u + ' ' : '× '}${l.prod}`; }).join(', ');
+  if (o.state === 'teslim') return `✅ *Siparişiniz teslim edildi*\nMerhaba ${name}, ${items} teslim edildi.\nBizi tercih ettiğiniz için teşekkür ederiz. Afiyetle kullanın!\nYeşil Hat Antalya 🌿`;
+  const quote = orderQuote(o);
+  return [`✅ *Siparişiniz alındı*`, `Merhaba ${name}, teşekkür ederiz.`, '',
+    `🥬 ${items}`, quote ? `💰 Tahmini tutar: ${tlText(quote)}` : null, o.district ? `📍 Teslimat: ${o.district}` : null,
+    `🚚 ${deliveryLine(o, now)}`, `🧾 Sipariş kodu: ${o.id.slice(0, 8)}`, '',
+    'Bir değişiklik olursa bu numaradan yazmanız yeterli.', 'Yeşil Hat Antalya 🌿'].filter(x => x !== null).join('\n');
 }
 // Satış formunu siparişten doldur. Fiyat: sitedeki günlük fiyat, yoksa o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
 async function orderToSale(id) {
