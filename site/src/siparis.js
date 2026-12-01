@@ -68,7 +68,7 @@ function updateCounts() {
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
   const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
-  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : 'Sipariş';
+  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (document.querySelector('[data-page="siparis"]') ? 'Sepet' : 'Sipariş');
   for (const card of cards) {
     const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');

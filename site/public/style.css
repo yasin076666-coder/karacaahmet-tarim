@@ -354,3 +354,30 @@ html { scroll-behavior:auto; }
 .saved-info { display: flex; align-items: center; justify-content: space-between; gap: .8rem; background: #f1f5e9; border: 1px solid var(--line); border-radius: .65rem; padding: .75rem .9rem; margin-bottom: .9rem; }
 .saved-info small { display: block; color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 .fine.center { text-align: center; }
+
+/* /siparis: sade sipariş ekranı */
+.order-top .topbar { min-height: 4rem; }
+.order-app { padding-block: 1.2rem 2rem; max-width: 46rem; }
+.oa-head h1 { font-size: clamp(2.4rem, 7vw, 3.4rem); margin: .2rem 0 .3rem; }
+.oa-head .muted { margin-bottom: 1rem; }
+.order-list { display: grid; gap: .7rem; margin-block: .8rem 1.2rem; }
+.order-item { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); grid-template-areas: "i b" "a a" "s s"; gap: .55rem .85rem; align-items: center;
+  background: var(--white); border: 1px solid #d9e1d2; border-radius: 1rem; padding: .8rem; box-shadow: 0 .2rem .6rem #1839200a; }
+.order-item.in-cart { border-color: var(--green); box-shadow: 0 0 0 2px #21482f33; }
+.oi-img { grid-area: i; width: 4.5rem; height: 4.5rem; border-radius: .7rem; overflow: hidden; background: #e3ead5; display: grid; place-items: center; color: var(--green); }
+.oi-img img { width: 100%; height: 100%; object-fit: cover; }
+.oi-img svg { width: 2rem; height: 2rem; }
+.oi-body { grid-area: b; min-width: 0; position: relative; }
+.oi-body h3 { font-size: 1.15rem; margin: 0; }
+.oi-body .tag { position: static; display: inline-block; margin-left: .3rem; font-size: .75rem; padding: .1rem .5rem; }
+.oi-body .unit { margin-top: .15rem; font-weight: 650; color: var(--muted); }
+.oi-body .price { margin-top: .15rem; }
+.oi-body .price strong { font-size: 1.25rem; }
+.oi-act { grid-area: a; display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.order-item .cart-shortcut { grid-area: s; }
+.order-item.in-cart .cart-shortcut { display: block; padding: .5rem .7rem; border-radius: .55rem; background: #eef4e2; text-decoration: none; }
+@media (min-width: 640px) { .order-item { grid-template-columns: 5rem minmax(0, 1fr) auto; grid-template-areas: "i b a" "s s s"; } .oi-img { width: 5rem; height: 5rem; } }
+.oa-panel { padding: 0; }
+.oa-panel .order-card { margin-top: .5rem; }
+body:has(.order-app) { background: var(--paper); }
+.order-app { padding-inline: clamp(1rem, 4vw, 1.5rem); }

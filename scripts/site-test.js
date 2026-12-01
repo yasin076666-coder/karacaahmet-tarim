@@ -235,5 +235,31 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('#info-fields').isVisible() && (await p.inputValue('[name=business]')) === 'Kor Ateş Döner', '"Düzenle" ile kayıtlı bilgiler açılıp değiştirilebiliyor');
   await ctx9.close();
 
+  console.log('10) Ayrı sipariş ekranı (/siparis)');
+  const ctx10 = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx10.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+  await ctx10.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
+  p = await ctx10.newPage(); const e10 = []; p.on('pageerror', e => e10.push(e.message));
+  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
+  check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis', 'ana sayfadaki "Sipariş oluştur" /siparis ekranına gidiyor');
+  await p.waitForFunction(() => document.querySelector('[data-product="maydanoz"] [data-add]'));
+  await p.click('[data-product="maydanoz"] [data-add]');
+  await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+  await p.waitForFunction(() => document.querySelectorAll('.order-item').length === 2 && document.querySelector('.order-item [data-price]'));
+  check(await p.locator('h1').innerText() === 'Sipariş ver' && await p.locator('.hero').count() === 0, 'sade ekran: başlık "Sipariş ver", tanıtım bölümleri yok');
+  check(await p.locator('.cart-line').count() === 1 && (await p.locator('.cart-line strong').innerText()) === 'Maydanoz', 'ana sayfada eklenen ürün sepette duruyor');
+  await p.click('[data-product="kivircik-marul"] [data-add]'); await p.click('[data-product="kivircik-marul"] [data-more]');
+  check((await p.locator('[data-product="kivircik-marul"] [data-added]').innerText()).includes('2 poşet · 330 ₺'), 'listede +: "2 poşet · 330 ₺ sepette"');
+  await p.locator('.cart-line .stepper button').first().click();   // maydanozu çıkar (1 → ×)
+  check((await p.locator('[data-cart-link] span').first().innerText()) === '330 ₺', 'alt sepet çubuğunda 330 ₺');
+  await p.fill('[name=business]', 'Sipariş Ekranı Kafe'); await p.selectOption('[name=businessType]', 'Kafe');
+  await p.fill('[name=contact]', 'Ayşe'); await p.fill('[name=phone]', '0533 222 33 44'); await p.selectOption('[name=district]', 'Aksu');
+  await p.click('#send-order'); await p.waitForSelector('#copy-text');
+  const id10 = await p.getAttribute('[data-saved]', 'data-saved');
+  const d10 = (await (await api(`${DOCS}/users/${OWNER}/orders/${id10}`, {}, true)).json()).fields.data.mapValue.fields;
+  check(d10.business.stringValue === 'Sipariş Ekranı Kafe' && d10.lines.arrayValue.values.length === 1 && d10.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2', '/siparis ekranından sipariş deftere kaydedildi');
+  check(e10.length === 0, 'sayfa hatası yok ' + e10.slice(0, 2));
+  await ctx10.close();
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

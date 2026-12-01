@@ -39,7 +39,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=ee056b1b" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=667870a8" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -69,12 +69,74 @@ function renderProduct(product) {
   </article>`;
 }
 
+// Sipariş formu: ana sayfa ve /siparis ekranında ortak (siparis.js aynı alanları kullanır)
+function orderForm() {
+  return `<form id="order-form" class="order-card" method="post" action="/siparis">
+      <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
+      <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
+      <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
+        <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
+        <div class="form-grid" id="info-fields">
+          <label>İşletme adı<input name="business" required maxlength="100" autocomplete="organization"></label>
+          <label>Yetkili adı<input name="contact" required maxlength="80" autocomplete="name"></label>
+          <label>İletişim telefonu<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label>
+          <label>İşletme türü<select name="businessType" required>${option('', 'Seçin', '')}${options(businessTypes)}</select></label>
+          <label>İlçe<select name="district" required>${option('', 'Seçin', '')}${options([...districts, 'Diğer ilçe'])}</select></label>
+          <label id="other-label" hidden>İlçe adı<input name="otherDistrict" disabled maxlength="65" autocomplete="address-level2"></label>
+        </div>
+        <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
+        <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
+        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir, WhatsApp mesajına eklenir ve sonraki siparişiniz için yalnızca bu telefonda hatırlanır.</p>
+        <input type="hidden" name="key" id="order-key">
+        <input type="hidden" name="source" id="order-source">
+        <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
+        <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
+      </fieldset>
+    </form>`;
+}
+
+// /siparis: yalnızca ürünler ve sepet; uygulama gibi sade ekran
+function renderOrderItem(product) {
+  return `<article class="order-item" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
+    <div class="oi-img">${product.image ? `<img src="${escapeHtml(product.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
+    <div class="oi-body"><h3 data-name>${escapeHtml(product.name)}</h3>${product.is_new ? '<span class="tag">Yeni</span>' : ''}
+      <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}</div>
+    <div class="oi-act"><div class="stepper">
+      <button type="button" data-less aria-label="${escapeHtml(product.name)} azalt">−</button>
+      <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} miktarı">
+      <button type="button" data-more aria-label="${escapeHtml(product.name)} artır">+</button></div>
+      <button class="button" type="button" data-add>${icon('basket')} Ekle</button></div>
+    <a class="cart-shortcut" href="#siparis" data-added hidden></a>
+  </article>`;
+}
+function renderOrderPage({ categories, products, chat }) {
+  return page('Sipariş ver | Yeşil Hat Antalya', `
+<header class="site-header order-top"><div class="wrap topbar">${brand}<a class="button outline" href="/">Ana sayfa</a></div></header>
+<main id="icerik" class="order-app wrap" data-page="siparis">
+  <div class="oa-head"><p class="eyebrow">${icon('basket')} Toptan sipariş</p><h1>Sipariş ver</h1>
+    <p class="muted">Miktarı seçin, bilgilerinizi bir kez yazın, gönderin. Onay WhatsApp’tan gelir.</p></div>
+  ${categories.length > 1 || products.some(p => p.is_new) ? `<div class="filters" aria-label="Ürün kategorileri">
+    <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
+    ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
+    ${products.some(p => p.is_new) ? '<button type="button" data-filter="new" aria-pressed="false">Yeni ürünler</button>' : ''}</div>` : '<div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>'}
+  ${products.length > 6 ? '<label class="catalog-search">Ürün ara<input type="search" id="catalog-search" placeholder="Ürün adı yazın"></label>' : ''}
+  <div class="order-list">${products.map(renderOrderItem).join('')}</div>
+  <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
+  <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
+  <section class="order-section oa-panel" id="siparis">${orderForm()}</section>
+</main>
+<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="#siparis" data-cart-link>${icon('basket')} <span>Sepet</span><span id="cart-count" hidden></span></a></div>
+<div class="visually-hidden" aria-live="polite" id="cart-status"></div>
+<footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/">Ana sayfa</a><a href="/iletisim">WhatsApp iletişim</a></div></div></footer>
+`, { storefront: true });
+}
+
 function renderStorefront({ categories, products, campaigns, canManage, chat }) {
   return page('Yeşil Hat Antalya | İşletmelere Toptan Tedarik', `
 <a class="skip" href="#icerik">İçeriğe geç</a>
 <header id="baslangic" class="site-header"><div class="wrap topbar">
   ${brand}
-  <nav aria-label="Ana menü"><a href="#urunler">Ürünler</a><a href="#teslimat">Teslimat</a><a href="#siparis">Sipariş</a></nav>
+  <nav aria-label="Ana menü"><a href="#urunler">Ürünler</a><a href="#teslimat">Teslimat</a><a href="/siparis">Sipariş</a></nav>
   <a class="button header-chat" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a>
 </div></header>
 <main id="icerik">
@@ -82,7 +144,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
     <div class="hero-content"><p class="eyebrow">${icon('pin')} Antalya · Toptan tedarik</p>
       <h1>Mutfağınıza<br><em>kıvırcık marul.</em></h1>
       <p>Antalya’daki profesyonel mutfaklara 10’lu poşetlerle kıvırcık marul tedarik ediyoruz.</p>
-      <div class="hero-actions"><a class="button primary" href="#urunler">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
+      <div class="hero-actions"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
       <a class="hero-help" href="/iletisim">Sohbet açılmıyor mu?</a>
     </div>
     <figure class="hero-image"><img src="/img/sef.webp" width="872" height="1550" alt="Profesyonel mutfakta şefin elinde taze kıvırcık marul" fetchpriority="high"></figure>
@@ -111,28 +173,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
   </div></section>
 
   <section class="section order-section" id="siparis"><div class="wrap order-grid">
-    <form id="order-form" class="order-card" method="post" action="/siparis">
-      <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
-      <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
-      <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
-        <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
-        <div class="form-grid" id="info-fields">
-          <label>İşletme adı<input name="business" required maxlength="100" autocomplete="organization"></label>
-          <label>Yetkili adı<input name="contact" required maxlength="80" autocomplete="name"></label>
-          <label>İletişim telefonu<input name="phone" type="tel" required maxlength="30" autocomplete="tel"></label>
-          <label>İşletme türü<select name="businessType" required>${option('', 'Seçin', '')}${options(businessTypes)}</select></label>
-          <label>İlçe<select name="district" required>${option('', 'Seçin', '')}${options([...districts, 'Diğer ilçe'])}</select></label>
-          <label id="other-label" hidden>İlçe adı<input name="otherDistrict" disabled maxlength="65" autocomplete="address-level2"></label>
-        </div>
-        <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
-        <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
-        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir, WhatsApp mesajına eklenir ve sonraki siparişiniz için yalnızca bu telefonda hatırlanır.</p>
-        <input type="hidden" name="key" id="order-key">
-        <input type="hidden" name="source" id="order-source">
-        <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
-        <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
-      </fieldset>
-    </form>
+    ${orderForm()}
   </div></section>
 
   </div>
@@ -157,7 +198,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
     </div>
   </div></section>
 </main>
-<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="#siparis" data-cart-link>${icon('basket')} <span>Sipariş</span><span id="cart-count" hidden></span></a></div>
+<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="/siparis" data-cart-link>${icon('basket')} <span>Sipariş</span><span id="cart-count" hidden></span></a></div>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
 <footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/iletisim">WhatsApp iletişim</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>
 `, { storefront: true });
@@ -189,7 +230,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=ee056b1b" defer></script>`);
+    </article></main><script src="/site.js?v=667870a8" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -262,7 +303,7 @@ function updateCounts() {
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
   const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
-  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : 'Sipariş';
+  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (document.querySelector('[data-page="siparis"]') ? 'Sepet' : 'Sipariş');
   for (const card of cards) {
     const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');
@@ -591,7 +632,8 @@ function initContact() {
   if (document.querySelector('#copy-text')) return initContact();
   if (!document.querySelector('#order-form')) return;
   const live = await loadCatalog();
-  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(renderStorefront(storefrontData(live)));
+  const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
+  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(render(storefrontData(live)));
   initOrderForm();
 })();
 

@@ -72,7 +72,7 @@
       "redirects": [
         {
           "source": "/b",
-          "destination": "/?utm_source=brosur",
+          "destination": "/siparis?utm_source=brosur",
           "type": 302
         }
       ]

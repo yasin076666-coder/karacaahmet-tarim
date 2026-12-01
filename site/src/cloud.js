@@ -97,6 +97,7 @@ function initContact() {
   if (document.querySelector('#copy-text')) return initContact();
   if (!document.querySelector('#order-form')) return;
   const live = await loadCatalog();
-  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(renderStorefront(storefrontData(live)));
+  const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
+  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(render(storefrontData(live)));
   initOrderForm();
 })();
