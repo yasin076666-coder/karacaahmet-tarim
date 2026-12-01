@@ -252,10 +252,34 @@ function deliveryLine(o, now) {
   if (when < today) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
   return why + ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı teslim edilecek.';
 }
+// Teslim mesajı (fiş biçimi). Müşterinin açık bakiyesi varsa altına önceki bakiye / bu teslimat / ödenen / toplam yazılır; yoksa bakiye bölümü olmaz.
+const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function customerBalance(name) {   // tüm satışlardaki ödenmemiş tutar (rapordaki alacak hesabıyla aynı)
+  return round2(sales.filter(x => fk(x.customer) === fk(name)).reduce((t, x) => t + Math.max(0, x.total - (x.paid || 0)), 0));
+}
+function deliveredText(o, now = new Date()) {
+  const sale = o.saleId && sales.find(x => x.id === o.saleId);
+  const unitOf = l => (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1];
+  const lines = o.lines.map(l => `🥬 ${l.qty} ${unitOf(l) ? unitOf(l) + ' ' : '× '}${l.prod}` + (sale && o.lines.length === 1 ? ` — ${tlText(sale.total)}` : ''));
+  const out = [`✅ *Teslim edildi* · ${now.getDate()} ${MONTHS_TR[now.getMonth()]}`, ...lines];
+  const total = customerBalance(sale ? sale.customer : (o.customer || o.business));
+  if (total > 0) {
+    out.push('────────────');
+    if (sale) {
+      const rem = round2(Math.max(0, sale.total - (sale.paid || 0))), prev = round2(total - rem);
+      if (prev > 0) out.push(`Önceki bakiye: ${tlText(prev)}`);
+      out.push(`Bu teslimat: ${tlText(sale.total)}`);
+      if (sale.paid > 0) out.push(`Ödenen: ${tlText(sale.paid)}`);
+    }
+    out.push(`*Toplam bakiye: ${tlText(total)}*`);
+  }
+  out.push('', 'Bizi tercih ettiğiniz için teşekkür ederiz. Yeşil Hat Antalya 🌿');
+  return out.join('\n');
+}
 function orderConfirmText(o, now = new Date()) {
   const name = o.contact || o.business;
   const items = o.lines.map(l => { const u = (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1]; return `${l.qty} ${u ? u + ' ' : '× '}${l.prod}`; }).join(', ');
-  if (o.state === 'teslim') return `✅ *Siparişiniz teslim edildi*\nMerhaba ${name}, ${items} teslim edildi.\nBizi tercih ettiğiniz için teşekkür ederiz. Afiyetle kullanın!\nYeşil Hat Antalya 🌿`;
+  if (o.state === 'teslim') return deliveredText(o, now);
   const quote = orderQuote(o);
   return [`✅ *Siparişiniz alındı*`, `Merhaba ${name}, teşekkür ederiz.`, '',
     `🥬 ${items}`, quote ? `💰 Tahmini tutar: ${tlText(quote)}` : null, o.district ? `📍 Teslimat: ${o.district}` : null,

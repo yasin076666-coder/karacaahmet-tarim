@@ -67,7 +67,8 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   m = await msg({ time: '09:00', lines: [{ prod: 'Kıvırcık Marul', qty: 3, unit: '1 poşet · 10 adet', price: 200 }] }, '2026-11-30T10:00');
   check(m.includes('💰 Tahmini tutar: 600 ₺'), 'fiyatlı siparişte "Tahmini tutar: 600 ₺"');
   m = await msg({ state: 'teslim' }, '2026-11-30T10:00');
-  check(m.includes('Siparişiniz teslim edildi') && m.includes('3 poşet Kıvırcık Marul'), 'teslim mesajı');
+  const bal = await p.evaluate(() => customerBalance('Kor ateş'));
+  check(m.includes('Teslim edildi') && m.includes('3 poşet Kıvırcık Marul') && (bal > 0 ? m.includes('Toplam bakiye') && !m.includes('Bu teslimat') : !m.includes('bakiye')), `satışa bağlanmamış teslim: yalnız müşterinin toplam bakiyesi (${bal} ₺)`);
 
   console.log('2) Tekrar koruması');
   await paste(MSG);
@@ -93,6 +94,24 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.locator('#sale-form').evaluate(f => f.requestSubmit());
   const linked = await p.evaluate(id => { const x = orders.find(y => y.id === id); const s = sales.find(z => z.id === x.saleId); return { state: x.state, sale: !!s, total: s && s.total }; }, o.id);
   check(linked.state === 'teslim' && linked.sale, `kaydedilince sipariş "Teslim edildi" ve satışa bağlı (${linked.total} ₺)`);
+
+  console.log('4b) Teslim mesajında bakiye');
+  const dm = () => p.evaluate(id => deliveredText(orders.find(x => x.id === id), new Date('2026-12-02T18:00')), o.id);
+  const sid = await p.evaluate(id => orders.find(x => x.id === id).saleId, o.id);
+  // satış ödenmemiş, müşterinin başka borcu yok
+  await p.evaluate(sid => { const s = sales.find(x => x.id === sid); sales.filter(x => fk(x.customer) === fk(s.customer) && x !== s).forEach(x => { x.paid = x.total; }); s.paid = 0; }, sid);
+  let t = await dm();
+  check(t.startsWith('✅ *Teslim edildi* · 2 Aralık') && /Bu teslimat: [\d.,]+ ₺/.test(t) && /Toplam bakiye/.test(t) && !t.includes('Önceki bakiye') && !t.includes('Ödenen'), 'ödenmedi, başka borç yok: bu teslimat + toplam bakiye');
+  // önceki borç 500 ₺ ve kısmi ödeme 100 ₺
+  await p.evaluate(sid => { const s = sales.find(x => x.id === sid); sales.push(normSale({ id: 'S_eski', date: '2026-11-20', customer: s.customer, items: [], total: 500, paid: 0 })); s.paid = 100; }, sid);
+  t = await dm();
+  const tot = await p.evaluate(sid => { const s = sales.find(x => x.id === sid); return round2(s.total - 100 + 500); }, sid);
+  check(t.includes('Önceki bakiye: 500 ₺') && t.includes('Ödenen: 100 ₺') && t.includes('*Toplam bakiye: ' + tot.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺*'), 'önceki 500 ₺ + kısmi ödeme 100 ₺: dört satır ve doğru toplam (' + tot + ' ₺)');
+  // hepsi ödendi
+  await p.evaluate(sid => { sales.forEach(x => { if (fk(x.customer) === fk(sales.find(y => y.id === sid).customer)) x.paid = x.total; }); }, sid);
+  t = await dm();
+  check(!t.includes('bakiye') && !t.includes('────') && t.includes('teşekkür ederiz'), 'nakit tahsil edildi, borç yok: bakiye bölümü yok');
+  await p.evaluate(() => { sales = sales.filter(x => x.id !== 'S_eski'); });
 
   console.log('5) Kalıcılık, yedek, silme');
   await p.reload({ waitUntil: 'networkidle' });
