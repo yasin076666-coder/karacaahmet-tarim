@@ -475,3 +475,21 @@ body:has(.order-app) { background: var(--op-bg); color: var(--op-ink); overflow-
 .feat-img img, .show-img img { position: absolute; inset: 0; }
 .presets button:hover { border-color: var(--op-green); }
 .presets button.on, .presets button.on:hover { background: var(--op-green); color: #fff; }
+
+/* Servise hazırlık: 4 kart; Tarladan mutfağa */
+.kitchens .section-head .muted { margin: .3rem 0 0; }
+.kitchen-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kitchen-grid article { min-height: clamp(16rem, 26vw, 24rem); }
+.kitchen-grid article img { object-position: 50% 62%; }
+.kitchen-grid h3 { font-size: clamp(1.25rem, 2vw, 1.6rem); }
+@media (max-width: 900px) { .kitchens .kitchen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kitchen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .kitchen-grid article { min-height: 15rem; padding: .9rem; } .kitchen-grid p { font-size: .85rem; } }
+.origin { background: var(--paper); padding-top: 0; }
+.origin .section-head .muted { margin: .3rem 0 0; }
+.origin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.origin-grid figure { margin: 0; position: relative; overflow: hidden; border-radius: 1rem; aspect-ratio: .8; background: #1c3625; isolation: isolate; }
+.origin-grid img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; z-index: -2; }
+.origin-grid figure::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, #07190ff0, transparent 55%); }
+.origin-grid figcaption { position: absolute; left: 1rem; right: 1rem; bottom: 1rem; color: #fff; font-size: .95rem; }
+.origin-grid figcaption b { display: block; font: 600 1.4rem/1.2 var(--serif); margin-bottom: .2rem; }
+@media (max-width: 700px) { .origin-grid { grid-template-columns: minmax(0, 1fr); } .origin-grid figure { aspect-ratio: 1.6; } }

@@ -37,9 +37,9 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=adc6243d">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=69e0be7a">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=adc6243d" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=69e0be7a" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -191,11 +191,23 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
     <a class="button primary wide-mobile" href="/siparis">${icon('basket')} Sipariş ekranını aç</a>
   </div></section>
 
-  <section class="kitchens wrap"><div class="section-head"><div><p class="eyebrow">İşletmelere tedarik</p><h2>Servise hazırlık</h2></div></div>
+  <section class="kitchens wrap"><div class="section-head"><div><h2>Servise hazırlık</h2><p class="muted">Antalya’daki profesyonel mutfakların her gün kullandığı yeşillik.</p></div></div>
     <div class="kitchen-grid">
-      <article><img src="/img/durum.webp" alt="Dürüm hazırlığı için tezgahta kıvırcık marul" width="600" height="1000" loading="lazy"><div><h3>Döner ve kebap mutfakları</h3><p>Dürüm ve tabak servisiniz için günlük poşet ihtiyacınızı bildirin.</p></div></article>
-      <article><img src="/img/sandvic.webp" alt="Sandviç hazırlığı sırasında mutfak tezgâhında marul" width="600" height="1000" loading="lazy"><div><h3>Kafeler ve kantinler</h3><p>Sandviç ve salata hazırlığınız için haftalık ihtiyacınızı planlayın.</p></div></article>
-    </div><p class="kitchen-note">Restoranlar, yemek şirketleri ve fast food işletmeleri de aynı panelden talep oluşturabilir.</p></section>
+      <article><img src="/img/arsiv/kivircik-doner.webp" alt="Döner tezgâhında taze kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Döner ve kebap</h3><p>Dürüm ve tabak servisi için günlük poşet ihtiyacınız.</p></div></article>
+      <article><img src="/img/arsiv/duz-marul-sarma.webp" alt="Marul yaprağında tavuk servisi" width="941" height="1672" loading="lazy"><div><h3>Restoranlar</h3><p>Salata, sarma ve garnitür için taze yeşillik.</p></div></article>
+      <article><img src="/img/arsiv/kivircik-kafe.webp" alt="Kafe sandviç tezgâhında kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Kafe ve kantin</h3><p>Sandviç ve salata hazırlığına haftalık plan.</p></div></article>
+      <article><img src="/img/arsiv/duz-marul-burger.webp" alt="Burgerde düz marul" width="941" height="1672" loading="lazy"><div><h3>Fast food</h3><p>Burger ve wrap için çıtır, temiz yapraklar.</p></div></article>
+    </div></section>
+
+  <section class="origin section"><div class="wrap">
+    <div class="section-head"><div><h2>Tarladan mutfağa</h2><p class="muted">Tarladan poşete, poşetten mutfağınıza.</p></div></div>
+    <div class="origin-grid">
+      <figure><img src="/img/arsiv/duz-marul-tarla.webp" alt="Gün doğumunda marul tarlası, arkada Toroslar" width="941" height="1672" loading="lazy"><figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
+      <figure><img src="/img/arsiv/kivircik-poset.webp" alt="Poşetlenmiş kıvırcık marul" width="941" height="1672" loading="lazy"><figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
+      <figure><img src="/img/arsiv/kivircik-mal-kabul.webp" alt="Mutfakta mal kabul, yeşil kasa" width="941" height="1672" loading="lazy"><figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
+    </div>
+  </div></section>
+
   <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
     <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir.</p></div>
     <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
@@ -245,7 +257,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=adc6243d" defer></script>`);
+    </article></main><script src="/site.js?v=69e0be7a" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)

@@ -20,3 +20,24 @@ Sitede ve sosyal medyada kullanılabilecek görseller. Dikey 9:16. Dosyalar: sit
 | duz-marul-sef-salata.webp | 941×1672 | Şef salata hazırlıyor |
 | duz-marul-zeytinyagi.webp | 941×1672 | Zeytinyağlı marul salatası, deniz manzarası |
 | duz-marul-kahvalti.webp | 941×1672 | Türk kahvaltısında marul |
+
+## Kıvırcık marul
+
+| Dosya | Boyut | İçerik |
+|---|---|---|
+| kivircik-akdeniz.webp | 941×1672 | Akdeniz gün ışığı, palmiyeler ve Toroslar |
+| kivircik-sef.webp | 941×1672 | Şefin elinde kıvırcık, minare manzarası |
+| kivircik-doner.webp | 941×1672 | Döner tezgâhında kıvırcık |
+| kivircik-burger.webp | 941×1672 | Burger mutfağı, bakır lamba |
+| kivircik-ahsap.webp | 941×1672 | Ahşap hazırlık tahtası |
+| kivircik-mal-kabul.webp | 941×1672 | Mal kabul, yeşil kasa ve şef |
+| kivircik-kafe.webp | 941×1672 | Kafe sandviç tezgâhı, Kaleiçi |
+| kivircik-servis.webp | 941×1672 | Servis tezgâhı, gastronom küvetler |
+| kivircik-acik-mutfak.webp | 941×1672 | Modern açık mutfak |
+| kivircik-sabah.webp | 941×1672 | Sabah hazırlığı, şef ve palmiye |
+| kivircik-restoran.webp | 941×1672 | Restoran hazırlığı, Hıdırlık Kulesi |
+| kivircik-poset.webp | 940×1672 | Poşette kıvırcık (ürün ambalajı) |
+| kivircik-kebapci.webp | 941×1672 | Kebapçı mutfağı, mangal |
+| kivircik-kantin.webp | 941×1672 | Kantin hazırlığı, aydınlık mutfak |
+| kivircik-ustten.webp | 941×1672 | Üstten ürün çekimi, koyu zemin |
+| kivircik-salata.webp | 941×1672 | Salata hazırlığı, minare manzarası |
