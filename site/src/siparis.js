@@ -186,6 +186,10 @@ for (const filter of filters) {
   });
 }
 
+// 16.00 kuralı: bu saate kadar verilen sipariş aynı gün teslim (Hesap Defterim'deki onay mesajıyla aynı)
+const beforeCutoff = () => new Date().toTimeString().slice(0, 5) < '16:00';
+const cutoffNow = document.querySelector('[data-cutoff-now]');
+if (cutoffNow) { cutoffNow.textContent = beforeCutoff() ? 'Şimdi verirseniz bugün teslim.' : 'Şimdi verirseniz yarın teslim.'; cutoffNow.hidden = false; }
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
@@ -195,8 +199,8 @@ function syncDistrict() {
   const hint = document.querySelector('#delivery-hint');
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
-    : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? 'Bu ilçeye haftada iki gün teslimat yapıyoruz.'
-    : 'Bu ilçe teslimat bölgemizde. Teslimat gününü WhatsApp’ta görüşelim.';
+    : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? districtInput.value + '’ye sevkiyat gününü size ayrıca bildireceğiz.'
+    : (beforeCutoff() ? 'Şimdi verirseniz bugün gün içinde teslim edilir.' : 'Saat 16.00’dan sonra verilen sipariş yarın teslim edilir.');
   otherDistrict.required = other;
   otherDistrict.disabled = !other;
 }

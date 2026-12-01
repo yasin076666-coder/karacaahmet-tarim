@@ -420,3 +420,5 @@ body:has(.order-app) { background: var(--paper); overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) { .checkout-bar { animation: none; } .order-item, .oi-add { transition: none; } }
 .oa-foot { padding-bottom: 6rem; }
 .oa-foot a { color: var(--lime); }
+.oa-cutoff { display: grid; gap: .15rem; margin-top: .8rem; padding: .75rem .9rem; border: 1px solid var(--oa-line); border-radius: .8rem; background: var(--white); font-size: .92rem; color: var(--muted); }
+.oa-cutoff strong { color: var(--green); font-size: 1rem; }

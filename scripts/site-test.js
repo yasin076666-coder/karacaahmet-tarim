@@ -259,6 +259,18 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   const d10 = (await (await api(`${DOCS}/users/${OWNER}/orders/${id10}`, {}, true)).json()).fields.data.mapValue.fields;
   check(d10.business.stringValue === 'Sipariş Ekranı Kafe' && d10.lines.arrayValue.values.length === 1 && d10.lines.arrayValue.values[0].mapValue.fields.qty.integerValue === '2', '/siparis ekranından sipariş deftere kaydedildi');
   check(e10.length === 0, 'sayfa hatası yok ' + e10.slice(0, 2));
+  for (const [hhmm, want] of [['10:30', 'bugün'], ['16:30', 'yarın']]) {   // 16.00 notu saate göre
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(([t]) => { const R = Date, f = new R(`2026-12-01T${t}:00`).getTime(); window.Date = class extends R { constructor(...a) { super(...(a.length ? a : [f])); } static now() { return f; } }; window.YH_FIRESTORE = 'http://localhost:8080'; }, [hhmm]);
+    const q = await c.newPage(); await q.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    await q.waitForFunction(() => document.querySelector('.order-item [data-price]'));
+    const note = await q.locator('#cutoff-note').innerText();
+    await q.click('[data-product="kivircik-marul"] [data-add]'); await q.selectOption('[name=district]', 'Kepez');
+    const hint = await q.locator('#delivery-hint').innerText(); await q.selectOption('[name=district]', 'Döşemealtı');
+    const hint2 = await q.locator('#delivery-hint').innerText();
+    check(note.includes(`Şimdi verirseniz ${want} teslim`) && note.includes('16.00’ya kadar') && hint.includes(want) && hint2.includes('Döşemealtı’ye sevkiyat gününü'), `saat ${hhmm}: "${want} teslim" notu ve ilçe ipucu; Döşemealtı'da sevkiyat günü`);
+    await c.close();
+  }
   await ctx10.close();
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);

@@ -122,7 +122,8 @@ function renderOrderPage({ categories, products, chat }) {
 <main id="icerik" class="order-app" data-page="siparis">
   <div class="oa-head"><h1>Sipariş ver</h1>
     <p>Miktarı seçin, gönderin. Onayı WhatsApp’tan veriyoruz.</p>
-    ${priceDateLine(products)}</div>
+    ${priceDateLine(products)}
+    <div class="oa-cutoff" id="cutoff-note"><strong data-cutoff-now hidden></strong><span>Saat 16.00’ya kadar verilen siparişler gün içinde, sonrakiler ertesi gün teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</span></div></div>
   ${categories.length > 1 || products.some(p => p.is_new) ? `<div class="filters" aria-label="Ürün kategorileri">
     <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
     ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
