@@ -39,7 +39,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=667870a8" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=0f0fc7d1" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -99,22 +99,31 @@ function orderForm() {
 function renderOrderItem(product) {
   return `<article class="order-item" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
     <div class="oi-img">${product.image ? `<img src="${escapeHtml(product.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
-    <div class="oi-body"><h3 data-name>${escapeHtml(product.name)}</h3>${product.is_new ? '<span class="tag">Yeni</span>' : ''}
+    <div class="oi-body"><h3><span data-name>${escapeHtml(product.name)}</span>${product.is_new ? ' <span class="tag">Yeni</span>' : ''}</h3>
       <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}</div>
     <div class="oi-act"><div class="stepper">
       <button type="button" data-less aria-label="${escapeHtml(product.name)} azalt">−</button>
       <input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(product.name)} miktarı">
       <button type="button" data-more aria-label="${escapeHtml(product.name)} artır">+</button></div>
-      <button class="button" type="button" data-add>${icon('basket')} Ekle</button></div>
+      <button class="oi-add" type="button" data-add>${icon('plus')} Ekle</button></div>
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
+// "Fiyatlar 1 Aralık tarihli" (katalogdaki fiyat tarihi)
+function priceDateLine(products) {
+  const d = (products.find(p => p.priceDate) || {}).priceDate;
+  if (!d || !products.some(p => Number(p.price) > 0)) return '';
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  return `<p class="oa-date">${d === today ? 'Bugünün fiyatları' : 'Fiyatlar ' + Number(d.slice(8, 10)) + ' ' + months[Number(d.slice(5, 7)) - 1] + ' tarihli'}</p>`;
+}
 function renderOrderPage({ categories, products, chat }) {
   return page('Sipariş ver | Yeşil Hat Antalya', `
-<header class="site-header order-top"><div class="wrap topbar">${brand}<a class="button outline" href="/">Ana sayfa</a></div></header>
-<main id="icerik" class="order-app wrap" data-page="siparis">
-  <div class="oa-head"><p class="eyebrow">${icon('basket')} Toptan sipariş</p><h1>Sipariş ver</h1>
-    <p class="muted">Miktarı seçin, bilgilerinizi bir kez yazın, gönderin. Onay WhatsApp’tan gelir.</p></div>
+<header class="site-header order-top"><div class="wrap topbar">${brand}<a class="oa-back" href="/">Ana sayfa</a></div></header>
+<main id="icerik" class="order-app" data-page="siparis">
+  <div class="oa-head"><h1>Sipariş ver</h1>
+    <p>Miktarı seçin, gönderin. Onayı WhatsApp’tan veriyoruz.</p>
+    ${priceDateLine(products)}</div>
   ${categories.length > 1 || products.some(p => p.is_new) ? `<div class="filters" aria-label="Ürün kategorileri">
     <button type="button" data-filter="all" aria-pressed="true">Tümü</button>
     ${categories.map(c => `<button type="button" data-filter="${escapeHtml(c.id)}" aria-pressed="false">${escapeHtml(c.name)}</button>`).join('')}
@@ -125,9 +134,9 @@ function renderOrderPage({ categories, products, chat }) {
   <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
   <section class="order-section oa-panel" id="siparis">${orderForm()}</section>
 </main>
-<div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="#siparis" data-cart-link>${icon('basket')} <span>Sepet</span><span id="cart-count" hidden></span></a></div>
+<a class="checkout-bar" href="#siparis" data-cart-link><span class="cb-total">Sepet</span><span class="cb-count" id="cart-count" hidden></span><b>Siparişi tamamla</b></a>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/">Ana sayfa</a><a href="/iletisim">WhatsApp iletişim</a></div></div></footer>
+<footer class="oa-foot"><div class="wrap footer-row"><span>Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
 `, { storefront: true });
 }
 
@@ -230,7 +239,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=667870a8" defer></script>`);
+    </article></main><script src="/site.js?v=0f0fc7d1" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -254,6 +263,7 @@ const products = new Map(cards.map(card => [card.dataset.product, {
 const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
+const orderPage = !!document.querySelector('[data-page="siparis"]');   // /siparis ekranı
 const INFO_KEY = 'yeşil-hat-isletme', LAST_KEY = 'yeşil-hat-son-sepet';   // yalnız bu telefonda (localStorage)
 const INFO_FIELDS = ['business', 'contact', 'phone', 'businessType', 'district', 'otherDistrict'];
 const load = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
@@ -303,7 +313,7 @@ function updateCounts() {
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
   const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
-  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (document.querySelector('[data-page="siparis"]') ? 'Sepet' : 'Sipariş');
+  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (orderPage ? 'Sepet' : 'Sipariş');
   for (const card of cards) {
     const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');
@@ -312,7 +322,8 @@ function updateCounts() {
     if (count) card.querySelector('[data-amount]').value = count;   // sepetteyken kart −/+ sepeti değiştirir
     button.hidden = count > 0;
     shortcut.hidden = !count;
-    shortcut.textContent = count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
+    shortcut.textContent = orderPage ? 'Sepette ' + count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '')
+      : count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
     button.setAttribute('aria-label', product.name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
   }
   try {
@@ -519,6 +530,11 @@ form.addEventListener('invalid', () => showSaved(false), true);
 
 renderCart();
 syncDistrict();
+// /siparis: form ekrandayken alttaki "Siparişi tamamla" çubuğu gizlenir (gönder düğmesinin üstüne binmesin)
+if (orderPage && 'IntersectionObserver' in window) {
+  const bar = document.querySelector('.checkout-bar');
+  new IntersectionObserver(([e]) => bar.classList.toggle('at-form', e.isIntersecting), { rootMargin: '0px 0px -30% 0px' }).observe(form.querySelector('#order-details'));
+}
 
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');

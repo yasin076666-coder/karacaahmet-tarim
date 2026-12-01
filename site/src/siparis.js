@@ -19,6 +19,7 @@ const products = new Map(cards.map(card => [card.dataset.product, {
 const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
+const orderPage = !!document.querySelector('[data-page="siparis"]');   // /siparis ekranı
 const INFO_KEY = 'yeşil-hat-isletme', LAST_KEY = 'yeşil-hat-son-sepet';   // yalnız bu telefonda (localStorage)
 const INFO_FIELDS = ['business', 'contact', 'phone', 'businessType', 'district', 'otherDistrict'];
 const load = key => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; } };
@@ -68,7 +69,7 @@ function updateCounts() {
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
   const bar = document.querySelector('[data-cart-link] span');   // telefondaki alt çubuk
-  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (document.querySelector('[data-page="siparis"]') ? 'Sepet' : 'Sipariş');
+  if (bar) bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : (orderPage ? 'Sepet' : 'Sipariş');
   for (const card of cards) {
     const id = card.dataset.product, count = cart.get(id) || 0, product = products.get(id);
     const button = card.querySelector('[data-add]');
@@ -77,7 +78,8 @@ function updateCounts() {
     if (count) card.querySelector('[data-amount]').value = count;   // sepetteyken kart −/+ sepeti değiştirir
     button.hidden = count > 0;
     shortcut.hidden = !count;
-    shortcut.textContent = count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
+    shortcut.textContent = orderPage ? 'Sepette ' + count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '')
+      : count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
     button.setAttribute('aria-label', product.name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
   }
   try {
@@ -284,6 +286,11 @@ form.addEventListener('invalid', () => showSaved(false), true);
 
 renderCart();
 syncDistrict();
+// /siparis: form ekrandayken alttaki "Siparişi tamamla" çubuğu gizlenir (gönder düğmesinin üstüne binmesin)
+if (orderPage && 'IntersectionObserver' in window) {
+  const bar = document.querySelector('.checkout-bar');
+  new IntersectionObserver(([e]) => bar.classList.toggle('at-form', e.isIntersecting), { rootMargin: '0px 0px -30% 0px' }).observe(form.querySelector('#order-details'));
+}
 
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');
