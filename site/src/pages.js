@@ -36,7 +36,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=8">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=__V__">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=__V__" defer></script>' : ''}
 </head><body>${content}</body></html>`;
