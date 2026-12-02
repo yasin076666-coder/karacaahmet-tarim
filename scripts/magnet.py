@@ -50,5 +50,5 @@ for rr, row in enumerate(qr):
     for k, v in enumerate(row):
         if v: c.rect(cx - QS / 2 + k * m, qy + QS - (rr + 1) * m, m + .02, m + .02, stroke=0, fill=1)
 fill(LIME); c.setFont('OS8', 6); tw = c.stringWidth('SİPARİŞ İÇİN OKUTUN', 'OS8', 6)
-emo('point', cx - tw / 2 - 3.6 * mm, 7.4 * mm, 3 * mm); c.drawString(cx - tw / 2, 8.2 * mm, 'SİPARİŞ İÇİN OKUTUN')
+emo('phonecell', cx - tw / 2 - 3.6 * mm, 7.4 * mm, 3 * mm); c.drawString(cx - tw / 2, 8.2 * mm, 'SİPARİŞ İÇİN OKUTUN')
 c.save()
