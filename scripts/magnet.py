@@ -31,11 +31,12 @@ fill(INK); c.setFont('NS7', 14.5); c.drawString(L, H - 30.5 * mm, 'Marul mu bitt
 fill(GREEN); c.setFont('NSI', 11.5); c.drawString(L, H - 36 * mm, 'Okutun, sipariş verin.')
 # maddeler
 fill(INK); c.setFont('OS6', 7.6)
-rows = ['Kıvırcık ve düz marul · 10’lu poşet', 'Bugünün fiyatı sitede', '16.00’ya kadar sipariş: aynı gün akşam']
+rows = ['10’lu poşetlerle teslim', 'Bugünün fiyatı sitede', '16.00’ya kadar sipariş:\naynı gün akşam teslim']
 for i, t in enumerate(rows):
     y = H - 43.5 * mm - i * 4.6 * mm
     fill(GREEN); c.circle(L + 1.1 * mm, y + 1.0 * mm, .75 * mm, stroke=0, fill=1)
-    fill(INK); c.drawString(L + 3.4 * mm, y, t)
+    fill(INK)
+    for j, part in enumerate(t.split('\n')): c.drawString(L + 3.4 * mm, y - j * 3.4 * mm, part)
 # telefon
 c.setStrokeColorCMYK(*GOLD); c.setLineWidth(.5); c.line(L, 11.5 * mm, PX - 5 * mm, 11.5 * mm)
 fill(MUTED); c.setFont('OS', 6.4); c.drawString(L, 7.4 * mm, 'WhatsApp / Telefon')
