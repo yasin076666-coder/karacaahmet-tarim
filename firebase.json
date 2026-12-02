@@ -74,6 +74,11 @@
           "source": "/b",
           "destination": "/siparis?utm_source=brosur",
           "type": 302
+        },
+        {
+          "source": "/m",
+          "destination": "/siparis?utm_source=magnet",
+          "type": 302
         }
       ]
     }
