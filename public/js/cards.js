@@ -127,7 +127,13 @@ function renderExtras(fExp, fSal, fPur) {
     partyNames[kind] = arr.map(x => x.name);
     return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
   };
-  document.getElementById('all-customers').innerHTML = agg(sales, 'customer', 'customer');
+  // Müşteriler: Pazarcılar (işaretliler, satışı olmayanlar dahil) ve diğer müşteriler ayrı listelenir
+  const mk = getMarkets(), extra = Object.keys(mk).filter(k => !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: mk[k], total: 0, paid: 0, date: '' }));
+  const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
+  const rows = partyNames.customer.map((n, i) => [isMarket(n), custHtml[i] + '</button>']);
+  const pz = rows.filter(r => r[0]).map(r => r[1]).join(''), dg = rows.filter(r => !r[0]).map(r => r[1]).join('');
+  document.getElementById('all-markets').innerHTML = pz || '<span class="text-slate-400">Henüz pazarcı yok. Bir müşterinin ekstresinde “Pazarcı” işaretleyin ya da “+ Pazarcı ekle”ye basın.</span>';
+  document.getElementById('all-customers').innerHTML = dg || '<span class="text-slate-400">Kayıt yok</span>';
   document.getElementById('all-suppliers').innerHTML = agg(purchases, 'supplier', 'supplier');
 
   const cats = {};
@@ -164,7 +170,8 @@ function openStatement(kind, ref) {
   stmtFilter = 'all';
   document.getElementById('stmt-biz').value = getBiz();
   document.getElementById('stmt-contact').style.display = kind === 'customer' ? 'flex' : 'none';
-  if (kind === 'customer') document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || '';
+  document.getElementById('stmt-market-wrap').style.display = kind === 'customer' ? 'flex' : 'none';
+  if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; document.getElementById('stmt-market').checked = isMarket(partyNames.customer[ref]); }
   document.getElementById('stmt-start').value = '';
   document.getElementById('stmt-end').value = '';
   renderStatement();
@@ -389,6 +396,54 @@ function remindWhatsApp() {
   const msg = `Merhaba ${name}, ${getBiz() || 'Hesap Defterim'} olarak hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
   window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
 }
+// ---------- Pazarcılar ----------
+function getMarkets() { try { return JSON.parse(localStorage.getItem('tp_markets') || '{}') || {}; } catch (e) { return {}; } }
+function isMarket(name) { return !!(name && getMarkets()[fk(name)]); }
+function saveMarkets(m) { try { localStorage.setItem('tp_markets', JSON.stringify(m)); } catch (e) {} }
+function setMarket(name, on) {
+  const m = getMarkets(); if (on) m[fk(name)] = name.trim(); else delete m[fk(name)];
+  saveMarkets(m); applyFilters();
+}
+function toggleStmtMarket(on) { const name = stmtCtx && partyNames.customer[stmtCtx.ref]; if (name) setMarket(name, on); }
+function addMarket() {
+  const name = (prompt('Pazarcının adı:') || '').trim(); if (!name) return;
+  const tel = (prompt('Cep telefonu (WhatsApp, isteğe bağlı):') || '').trim();
+  if (tel) { const p = getPhones(); p[fk(name)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }   // setMarket → saveMarkets buluta da gönderir
+  setMarket(name, true);
+}
+// Satış fişi mesajı: kalemler, bu satış, ödenen, önceki ve toplam bakiye (bakiye yoksa bakiye satırları yok)
+function marketSaleText(s) {
+  const lines = s.items.map(i => `• ${i.prod} ${i.qty} ${i.unit}` + (i.gift ? ' (hediye)' : ` × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`));
+  const total = round2(sales.filter(x => fk(x.customer) === fk(s.customer)).reduce((a, x) => a + Math.max(0, x.total - (x.paid || 0)), 0));
+  const rem = round2(Math.max(0, s.total - (s.paid || 0))), prev = round2(total - rem);
+  const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
+  if (s.paid > 0) out.push(`Ödenen: ${formatMoney(s.paid)}`);
+  if (total > 0) { if (prev > 0) out.push(`Önceki bakiye: ${formatMoney(prev)}`); out.push(`*Toplam bakiye: ${formatMoney(total)}*`); }
+  out.push('', `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
+  return out.join('\n');
+}
+function sendMarketWhatsApp(id) {
+  const s = sales.find(x => x.id === id); if (!s) return;
+  let tel = getPhones()[fk(s.customer)];
+  if (!waPhone(tel)) {
+    tel = (prompt(`${s.customer} için cep telefonu (WhatsApp):`) || '').trim();
+    if (!waPhone(tel)) return tel && alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
+    const p = getPhones(); p[fk(s.customer)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {}
+    saveMarkets(getMarkets());   // telefonu buluta da gönder (ayarlar birlikte eşitlenir)
+  }
+  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(marketSaleText(s)), '_blank');
+}
+// Satış kaydedilince altta çıkan öneri: dokununca WhatsApp hazır mesajla açılır
+function offerMarketWhatsApp(id) {
+  const s = sales.find(x => x.id === id); if (!s) return;
+  let t = document.getElementById('market-wa');
+  if (!t) { t = document.createElement('div'); t.id = 'market-wa'; t.className = 'mk-offer'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.innerHTML = `<span><b>${esc(s.customer)}</b><small>Pazarcıya satış fişini gönderin</small></span>
+    <button type="button" class="mk-send" onclick="sendMarketWhatsApp('${s.id}');this.parentNode.classList.remove('show')"><i class="fa-brands fa-whatsapp"></i> Gönder</button>
+    <button type="button" class="mk-x" aria-label="Kapat" onclick="this.parentNode.classList.remove('show')">×</button>`;
+  t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 20000);
+}
+
 function getBiz() { try { return localStorage.getItem('tp_biz') || ''; } catch (e) { return ''; } }
 function saveBiz() {
   try { localStorage.setItem('tp_biz', document.getElementById('stmt-biz').value.trim()); } catch (e) {}

@@ -84,3 +84,13 @@
 .or-price-note{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;background:#FBF5E8;border:1px solid #EBCD8C;color:#4F3610;border-radius:12px;padding:8px 10px;font-size:12.5px}
 .or-price-note.hidden{display:none}
 .or-price-note .or-btn{height:28px;padding:0 9px;margin-left:auto}
+
+/* Pazarcıya satış fişi önerisi */
+.mk-offer{position:fixed;z-index:100000;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#213529;color:#fff;border-radius:18px;padding:10px 10px 10px 14px;box-shadow:0 14px 34px #21352955;transform:translateY(160%);opacity:0;transition:transform .3s ease,opacity .3s}
+.mk-offer.show{transform:none;opacity:1}
+.mk-offer span{flex:1;min-width:0;display:grid}
+.mk-offer b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-offer small{font-size:12.5px;color:#D8E0D2}
+.mk-send{height:44px;padding:0 14px;border-radius:12px;background:#C3E29E;color:#213529;font-weight:700;display:inline-flex;align-items:center;gap:6px}
+.mk-x{width:44px;height:44px;border-radius:12px;background:#ffffff1a;color:#fff;font-size:22px}
+@media (prefers-reduced-motion:reduce){.mk-offer{transition:none}}

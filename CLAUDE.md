@@ -7,6 +7,7 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
   - Modüller `public/js/*.js` (util, data, forms, render, backup, cards, cash, tables, stock, assistant, orders, sitecatalog), bulut `public/firebase-sync.js`.
   - Kayıtlar Firestore'da tek tek: `users/{defter}/{tür}/{id} = { ownerUid, data, updatedAt }`, üçlü birleştirme (yerel/sunucu/taban `tp_synced`).
   - Ortak defter: ana hesap uid `9nEdBlMgTzZsxMF628YBvcPSX072`; Ayarlar > Kullanıcılar'dan eklenenler `users/{ana}/members/{e-posta}` ile aynı defteri kullanır.
+  - Pazarcılar: Cari sekmesinde ayrı bölüm; işaret `meta/settings.markets` (`tp_markets`); pazarcıya yeni satışta WhatsApp fiş önerisi (`cards.js`).
   - Asistan kural tabanlı (yapay zekâsız), ses girişi; kesinti ve hediye ürün; sipariş → satışa çevir.
 - **Yeşil Hat Antalya sitesi** (`site/`): https://yesilhat-antalya.web.app (aynı Firebase projesinde 2. Hosting sitesi).
   - Kaynak `site/src/` (pages.js, siparis.js, cloud.js) → `node site/build.mjs` → `site/public/`.
@@ -27,7 +28,7 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
 
 ## Testler (emülatörle olanlar `firebase emulators:start --only auth,firestore`)
 `node scripts/unit-test.js`, `ui-test|stock-test|assistant-test|orders-test|gift-discount-test public <tohum.json>`, `voice-test.js`,
-`sync-test.js <tohum.json> <uid>`, `site-test.js`, `members-test.js <tohum.json>`, `push-test.js [emu <log>]`. Ayrıntı README.md.
+`markets-test.js public <tohum.json>`, `sync-test.js <tohum.json> <uid>`, `site-test.js`, `members-test.js <tohum.json>`, `push-test.js [emu <log>]`. Ayrıntı README.md.
 Bu ortamda functions emülatörü `HTTPS_PROXY` kaldırılarak başlatılmalı.
 
 `lojix/` ayrı bir projedir (Lojix filo uygulaması), bu depoda durur ama Hesap Defterim'e ait değildir.

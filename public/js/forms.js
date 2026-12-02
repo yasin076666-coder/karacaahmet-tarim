@@ -210,11 +210,13 @@ function saveSale(e) {
     if (idx >= 0) { const old = sales[idx]; sales[idx] = { id: old.id, ...data, payments: old.payments }; setPaidTo(sales[idx], paid, getTodayString()); }
   } else {
     const r = { id: newId('S'), ...data, payments: [] }; setPaidTo(r, paid, data.date, 'Peşinat'); sales.unshift(r);
+    var fresh = r;
   }
 
   saveAll();
   closeModal('sale-modal');
   applyFilters();
+  if (fresh && isMarket(fresh.customer)) offerMarketWhatsApp(fresh.id);   // pazarcıya satış fişini WhatsApp'tan gönderme önerisi
 }
 
 function savePurchase(e) {

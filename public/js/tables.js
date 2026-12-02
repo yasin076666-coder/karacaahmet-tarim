@@ -203,7 +203,7 @@ function exportMovesCsv() {
 
 // Firebase köprüsü: mevcut hesaplama ve kayıt işlevleri değiştirilmeden veri erişimi açılır.
 window.__ktGetData = function () {
-  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, biz: getBiz(), phones: getPhones() };
+  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, biz: getBiz(), phones: getPhones(), markets: getMarkets() };
 };
 window.__ktApplyData = function (d) {
   if (!d || typeof d !== 'object') throw new Error('Bulut verisi geçersiz.');
@@ -228,6 +228,7 @@ window.__ktApplyData = function (d) {
     localStorage.setItem('tp_orders', JSON.stringify(orders));
     if (typeof d.biz === 'string') localStorage.setItem('tp_biz', d.biz);
     if (d.phones && typeof d.phones === 'object') localStorage.setItem('tp_phones', JSON.stringify(d.phones));
+    if (d.markets && typeof d.markets === 'object') localStorage.setItem('tp_markets', JSON.stringify(d.markets));
   } catch (e) { throw new Error('Bulut verisi alındı fakat bu cihaza kaydedilemedi: ' + e.message); }
   const bizInput = document.getElementById('stmt-biz'); if (bizInput && typeof d.biz === 'string') bizInput.value = d.biz;
   applyFilters(); renderCash(); renderStatement(); updateBackupBanner(); renderOrders();
