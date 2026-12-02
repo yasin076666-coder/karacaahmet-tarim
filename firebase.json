@@ -79,6 +79,11 @@
           "source": "/m",
           "destination": "/siparis?utm_source=magnet",
           "type": 302
+        },
+        {
+          "source": "/k",
+          "destination": "/siparis?utm_source=kartvizit",
+          "type": 302
         }
       ]
     }

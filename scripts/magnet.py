@@ -23,7 +23,6 @@ r = 14 * mm; px, py = 20 * mm, H - 20 * mm
 p = c.beginPath(); p.circle(px, py, r); c.saveState(); c.clipPath(p, stroke=0, fill=0)
 c.drawImage(ImageReader(f'{M}/fC.jpg'), px - r, py - r, 2 * r, 2 * r); c.restoreState()
 c.setStrokeColorCMYK(*GOLD); c.setLineWidth(1.2); c.circle(px, py, r, stroke=1, fill=0)
-emo('lettuce', px + r * .62, py - r * .95, 7 * mm)   # fotoğrafın köşesinde küçük rozet
 # marka ve başlık
 X = 38 * mm
 c.drawImage(f'{M}/logo.png', X, H - 16.5 * mm, 10 * mm, 10 * mm, mask='auto')

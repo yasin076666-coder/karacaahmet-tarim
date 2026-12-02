@@ -43,6 +43,7 @@ if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInpu
 else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
 else if (source === 'brosur') sourceInput.value = 'Broşür';
 else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet  // basılı broşürdeki QR: /b → /?utm_source=brosur
+else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
