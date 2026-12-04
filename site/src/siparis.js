@@ -275,6 +275,7 @@ function sendOrder(message) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (!cart.size || form.getAttribute('aria-busy') === 'true') return;
+  if (form.elements.namedItem('website').value) return;   // bot tuzağı: insanlar bu gizli alanı görmez, otomatik doldurucular doldurur
   const values = new FormData(form);
   const read = key => values.get(key).trim();
   const phoneValue = read('phone');

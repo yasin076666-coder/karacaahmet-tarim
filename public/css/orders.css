@@ -124,3 +124,24 @@
 .sc-camp-auto{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .sc-camp-auto input{border:1px solid #D8E0D2;background:#F8FAF6;border-radius:10px;padding:8px;font-size:14px;min-height:44px;min-width:0}
 .today-load.hidden,.due-box.hidden{display:none}
+
+/* Müşteri türü etiketleri, özel fiyat, risk, çöp kutusu, bugün kartı */
+.ct{display:inline-block;vertical-align:2px;margin-left:6px;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:9px}
+.ct-pazarci{background:#DFF0CB;color:#31561D}
+.ct-yemek{background:#D5EAE6;color:#265953}
+.sp{display:inline-flex;align-items:center;gap:4px;background:#F1F8E9;border:1px solid #C3E29E;color:#31561D;border-radius:9px;padding:2px 4px 2px 8px;font-weight:600}
+.sp button{width:24px;height:24px;border-radius:7px;color:#A84432;font-size:16px}
+.sale-risk{background:#FBF0EE;border:1px solid #DE9485;color:#8A3627;border-radius:12px;padding:8px 10px;font-size:12.5px;font-weight:600}
+.sale-risk.hidden,.td-card.hidden{display:none}
+.or-risk{margin-top:6px;font-size:12px;font-weight:600;color:#8A3627;background:#FBF0EE;border-radius:10px;padding:5px 9px}
+.tr-row{display:flex;align-items:center;gap:8px;border:1px solid #D8E0D2;border-radius:12px;padding:7px 8px}
+.tr-row div{flex:1;min-width:0;display:grid}
+.tr-row b{font-size:13px;color:#213529;overflow-wrap:anywhere}
+.tr-row small{color:#66745F}
+.td-card{margin-top:8px;background:#fff;border:1px solid #D8E0D2;border-radius:16px;padding:10px 12px;display:grid;gap:6px}
+.td-card h3{font-size:13px;font-weight:700;color:#213529;margin:0}
+.td-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:44px;border-radius:12px;padding:6px 10px;background:#F5F7F2;font-size:13.5px;color:#2B4335}
+.td-item i{width:18px;text-align:center}
+.td-item b{margin-left:auto;font-size:15px}
+.td-warn{background:#FBF5E8;color:#4F3610}
+.td-risk{background:#FBF0EE;color:#8A3627}

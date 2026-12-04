@@ -7,7 +7,10 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
   - Modüller `public/js/*.js` (util, data, forms, render, backup, cards, cash, tables, stock, assistant, orders, sitecatalog), bulut `public/firebase-sync.js`.
   - Kayıtlar Firestore'da tek tek: `users/{defter}/{tür}/{id} = { ownerUid, data, updatedAt }`, üçlü birleştirme (yerel/sunucu/taban `tp_synced`).
   - Ortak defter: ana hesap uid `9nEdBlMgTzZsxMF628YBvcPSX072`; Ayarlar > Kullanıcılar'dan eklenenler `users/{ana}/members/{e-posta}` ile aynı defteri kullanır.
-  - Pazarcılar: Cari sekmesinde ayrı bölüm; işaret `meta/settings.markets` (`tp_markets`); pazarcıya yeni satışta WhatsApp fiş önerisi (`cards.js`).
+  - Müşteri türleri (Pazarcı, Yemek şirketi), borç limiti, özel fiyatlar: `meta/settings.cust` (`tp_cust`; `markets` eski sürümler için türetilir). Cari'de ayrı bölümler, satış kartında etiket, türlü müşteriye yeni satışta WhatsApp fiş önerisi (`cards.js`). Satış fiyat önerisi `custPrice`, borç uyarısı `custRisk` (30 gün / limit).
+  - Çöp kutusu: silinen satış/alış/gider/kasa/fire/sipariş/ödeme `trash` türünde 15 gün (eşitlenir), Cari > Çöp kutusu > Geri al.
+  - Ana ekranda "Bugün yapılacaklar" (`renderTodayCard`): teslimat, sipariş zamanı, riskli borç, alış fiyatı/marj uyarısı (`marginAlerts`).
+  - Firestore günlük otomatik yedek (14 gün saklanır) açık.
   - Sipariş sekmesi: "Bugün" filtresi (teslim günü `deliveryDay`, ilçeye göre, yükleme özeti), "Sipariş zamanı gelenler" (`dueCustomers`), toplu sipariş indirimi (kampanyada `minQty`+`discount`, satışa çevirirken `bulkCampaign`). Tablolar > Ürün bazlı kâr fire ve hediye düşülerek.
   - Asistan kural tabanlı (yapay zekâsız), ses girişi; kesinti ve hediye ürün; sipariş → satışa çevir.
 - **Yeşil Hat Antalya sitesi** (`site/`): https://yesilhatantalya.com.tr (özel alan adı; eski https://yesilhat-antalya.web.app açıldığında yeni adres yanıt veriyorsa aynı sayfaya yönlendirir, `cloud.js` yhMove) (aynı Firebase projesinde 2. Hosting sitesi).

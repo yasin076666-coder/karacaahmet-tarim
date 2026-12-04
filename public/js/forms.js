@@ -216,7 +216,7 @@ function saveSale(e) {
   saveAll();
   closeModal('sale-modal');
   applyFilters();
-  if (fresh && isMarket(fresh.customer)) offerMarketWhatsApp(fresh.id);   // pazarcıya satış fişini WhatsApp'tan gönderme önerisi
+  if (fresh && custType(fresh.customer)) offerMarketWhatsApp(fresh.id);   // pazarcı / yemek şirketine satış fişini WhatsApp'tan gönderme önerisi
 }
 
 function savePurchase(e) {
@@ -274,6 +274,8 @@ function saveExpense(e) {
 // ================= SİLME =================
 function deleteRecord(type, id) {
   if (!confirm('Bu kaydı silmek istediğinize emin misiniz?')) return;
+  const kind = { sale: 'sales', purchase: 'purchases', expense: 'expenses' }[type], list = { sales, purchases, expenses }[kind], rec = list.find(x => x.id === id);
+  if (rec) toTrash(kind, rec, `${{ sale: 'Satış', purchase: 'Alış', expense: 'Gider' }[type]} · ${rec.customer || rec.supplier || rec.desc || rec.category || ''} · ${formatMoney(rec.total || rec.amount || 0)}`);
   if (type === 'sale') sales = sales.filter(s => s.id !== id);
   if (type === 'purchase') purchases = purchases.filter(p => p.id !== id);
   if (type === 'expense') expenses = expenses.filter(e => e.id !== id);

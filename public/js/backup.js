@@ -18,7 +18,7 @@ function updateBackupBanner() {
 }
 
 function exportData() {
-  const backup = { version: 2, exportedAt: new Date().toISOString(), sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, biz: getBiz(), phones: getPhones(), markets: getMarkets() };
+  const backup = { version: 2, exportedAt: new Date().toISOString(), sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust() };
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const dl = document.createElement('a');
@@ -54,6 +54,7 @@ function importData(event) {
           if (typeof imported.biz === 'string') localStorage.setItem('tp_biz', imported.biz);
           if (imported.phones && typeof imported.phones === 'object') localStorage.setItem('tp_phones', JSON.stringify(imported.phones));
           if (imported.markets && typeof imported.markets === 'object') localStorage.setItem('tp_markets', JSON.stringify(imported.markets));
+          if (imported.cust && typeof imported.cust === 'object') localStorage.setItem('tp_cust', JSON.stringify(imported.cust));
         } catch (e) {}
         saveAll();
         applyFilters();

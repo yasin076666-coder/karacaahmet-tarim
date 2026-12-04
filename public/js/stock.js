@@ -68,6 +68,7 @@ function saveWaste() {
 }
 function deleteWaste(id) {
   if (!confirm('Bu fire kaydını silmek istediğinize emin misiniz?')) return;
+  const w = wastes.find(x => x.id === id); if (w) toTrash('wastes', w, `Fire · ${w.prod} ${w.qty} ${w.unit}`);
   wastes = wastes.filter(w => w.id !== id);
   saveAll(); applyFilters();
 }

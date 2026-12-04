@@ -40,6 +40,7 @@ function saveCash() {
 }
 function delCash(id) {
   if (!confirm('Bu kasa hareketi silinsin mi?')) return;
+  const m = cashMoves.find(x => x.id === id); if (m) toTrash('cashMoves', m, `Kasa · ${m.note || 'hareket'} · ${formatMoney(m.amount)}`);
   cashMoves = cashMoves.filter(m => m.id !== id); saveAll(); applyFilters();
 }
 // Çevrimdışı kullanım için Service Worker (sw.js aynı klasörde olmalı)

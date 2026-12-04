@@ -530,3 +530,4 @@ body:has(.order-app) { background: var(--op-bg); color: var(--op-ink); overflow-
 .legal h1 { font: 400 clamp(1.8rem, 7vw, 2.4rem)/1.15 var(--serif); margin: 0 0 1rem; }
 .legal h2 { font: 700 1.05rem/1.3 system-ui, sans-serif; letter-spacing: 0; margin: 1.3rem 0 .3rem; }
 .legal p { margin: 0 0 .6rem; max-width: 70ch; }
+.hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

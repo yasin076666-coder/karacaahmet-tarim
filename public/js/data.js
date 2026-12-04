@@ -129,6 +129,16 @@ let cardPays = normList(safeLoad('tp_cardpay'), normCardPay);
 let cashMoves = normList(safeLoad('tp_cash'), normMove);
 let wastes = normList(safeLoad('tp_wastes'), normWaste); // fire ve sayım düzeltmeleri
 let orders = []; // Yeşil Hat sipariş talepleri (js/orders.js doldurur)
+// Çöp kutusu: silinen kayıtların kopyası 15 gün tutulur, geri alınabilir (iki telefona eşitlenir)
+const TRASH_DAYS = 15;
+function normTrash(x) {
+  return { id: safeId(x.id, 'T'), at: validDate(x.at), kind: String(x.kind || ''), label: String(x.label || ''), rec: x.rec && typeof x.rec === 'object' ? x.rec : {}, parent: String(x.parent || '') };
+}
+let trash = normList(safeLoad('tp_trash'), normTrash).filter(t => daysSince(t.at) <= TRASH_DAYS);
+// Silinen kaydın kopyasını çöp kutusuna koy (kayıt silinmeden hemen önce çağrılır; saveAll ile kaydedilir)
+function toTrash(kind, rec, label, parent = '') {
+  trash.unshift(normTrash({ id: newId('T'), at: getTodayString(), kind, label, rec: JSON.parse(JSON.stringify(rec)), parent }));
+}
 
 // ================= DURUM =================
 let sales = normList(safeLoad('tp_sales'), normSale);
@@ -161,6 +171,7 @@ function saveAll() {
     localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
     localStorage.setItem('tp_wastes', JSON.stringify(wastes));
     localStorage.setItem('tp_orders', JSON.stringify(orders));
+    localStorage.setItem('tp_trash', JSON.stringify(trash));
   } catch (e) {
     alert('Veriler cihaza kaydedilemedi (depolama dolu veya kapalı olabilir). Lütfen hemen yedek alın.');
   }

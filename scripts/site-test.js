@@ -340,5 +340,16 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(e12.length === 0, 'sayfa hatası yok ' + e12.slice(0, 2));
   await c12.close();
 
+  console.log('13) Bot tuzağı');
+  { const c = await b.newContext({ viewport: { width: 390, height: 844 } }); await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const q = await c.newPage(); await q.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await q.waitForFunction(() => document.querySelector('.feat [data-price]'));
+    await q.click('[data-product="kivircik-marul"] [data-preset="1"]');
+    await q.fill('[name=business]', 'Bot'); await q.selectOption('[name=businessType]', 'Kafe'); await q.fill('[name=contact]', 'B'); await q.fill('[name=phone]', '0533 000 00 00'); await q.selectOption('[name=district]', 'Aksu');
+    await q.evaluate(() => { document.querySelector('[name=website]').value = 'http://spam.example'; });
+    await q.click('#send-order'); await q.waitForTimeout(1500);
+    check(await q.locator('#copy-text').count() === 0 && await q.locator('#order-form').count() === 1, 'gizli alan doldurulunca sipariş gönderilmiyor');
+    check(await q.locator('[name=website]').isVisible() === false || (await q.locator('.hp').boundingBox()).x < 0, 'gizli alan ekranda görünmüyor');
+    await c.close(); }
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

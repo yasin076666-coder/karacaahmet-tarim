@@ -18,8 +18,8 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check((await p.locator('#all-markets').innerText()).includes('Henüz pazarcı yok'), 'başta pazarcı yok');
   const idx = await p.evaluate(n => partyNames.customer.findIndex(x => fk(x) === fk(n)), NAME);
   await p.evaluate(i => openStatement('customer', i), idx);
-  check(await p.locator('#stmt-market').isVisible() && !(await p.locator('#stmt-market').isChecked()), 'ekstrede "Pazarcı" kutusu var, işaretsiz');
-  await p.locator('#stmt-market').check();
+  check(await p.locator('#stmt-type').isVisible() && (await p.inputValue('#stmt-type')) === '', 'ekstrede "Müşteri türü" seçimi var, normal müşteri');
+  await p.selectOption('#stmt-type', 'pazarci');
   await p.evaluate(() => closeModal('stmt-modal'));
   check((await p.locator('#all-markets').innerText()).includes(NAME) && !(await p.locator('#all-customers').innerText()).includes(NAME), `"${NAME}" Pazarcılar bölümüne geçti, müşterilerden çıktı`);
   check(await p.evaluate(n => !!window.__ktGetData().markets[fk(n)], NAME), 'pazarcı işareti eşitleme verisinde (iki telefona gider)');
@@ -73,6 +73,36 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check((await p.locator('#all-markets').innerText()).includes('Ahmet Pazar'), 'yeniden açınca pazarcılar duruyor');
   await p.evaluate(() => setMarket('Ahmet Pazar', false));
   check(!(await p.locator('#all-markets').innerText()).includes('Ahmet Pazar') && (await p.locator('#all-customers').innerText()).includes('Ahmet Pazar'), 'işaret kaldırılınca müşterilere döndü');
+  console.log('6) Yemek şirketleri, özel fiyat, borç limiti, çöp kutusu');
+  await p.evaluate(() => { setCustType('Ahmet Pazar', 'pazarci'); setCustType('Lezzet Catering', 'yemek'); });
+  check((await p.locator('#all-caterers').innerText()).includes('Lezzet Catering') && !(await p.locator('#all-markets').innerText()).includes('Lezzet Catering'), 'yemek şirketi ayrı bölümde, pazarcılardan ayrı');
+  await addSale('Lezzet Catering', 20, 15, 0);
+  check(await p.locator('#market-wa.show').isVisible() && (await p.locator('#market-wa').innerText()).includes('Yemek şirketi'), 'yemek şirketine satışta da fiş önerisi');
+  await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); switchTab('tab-sales', true); currentFilterMode = 'all'; applyFilters(); });
+  check((await p.locator('#sales-list').innerText()).includes('Yemek şirketi') && (await p.locator('#sales-list').innerText()).includes('Pazarcı'), 'satış kartlarında tür etiketi');
+  // özel fiyat
+  await p.evaluate(() => switchTab('tab-reports', true));
+  const li = await p.evaluate(() => partyNames.customer.findIndex(x => x === 'Lezzet Catering'));
+  await p.evaluate(i => openStatement('customer', i), li);
+  await p.fill('#stmt-pprod', 'Kıvırcık'); await p.fill('#stmt-pval', '12'); await p.click('#stmt-cust-wrap button:has-text("Ekle")');
+  check((await p.locator('#stmt-prices').innerText()).includes('₺12,00'), 'ekstreden özel fiyat eklendi');
+  await p.fill('#stmt-limit', '200'); await p.locator('#stmt-limit').dispatchEvent('change');
+  await p.evaluate(() => closeModal('stmt-modal'));
+  check(await p.evaluate(() => custPrice('Lezzet Catering', 'Kıvırcık') === 12 && custPrice('Ahmet Pazar', 'Kıvırcık') === 15), 'özel fiyat yalnızca o müşteriye (diğerine son fiyatı 15)');
+  check(await p.evaluate(() => !!window.__ktGetData().cust[fk('Lezzet Catering')].prices), 'tür, limit ve özel fiyat eşitleme verisinde');
+  // borç limiti uyarısı (Lezzet: 300 ₺ borç, limit 200)
+  await p.evaluate(() => openModal('sale-modal')); await p.fill('#sale-customer', 'Lezzet Catering'); await p.locator('#sale-customer').dispatchEvent('input');
+  check((await p.locator('#sale-risk').innerText()).includes('limit ₺200,00 aşıldı'), 'satış formunda "limit aşıldı" uyarısı');
+  await p.fill('#sale-customer', 'Yeni Biri'); await p.locator('#sale-customer').dispatchEvent('input');
+  check(await p.locator('#sale-risk').isHidden(), 'borcu olmayan müşteride uyarı yok');
+  await p.evaluate(() => closeModal('sale-modal'));
+  // çöp kutusu
+  const sid = await p.evaluate(() => sales.find(x => x.customer === 'Lezzet Catering').id);
+  await p.evaluate(id => deleteRecord('sale', id), sid);
+  check(await p.evaluate(id => !sales.some(x => x.id === id) && trash.some(t => t.rec.id === id), sid), 'silinen satış çöp kutusunda');
+  check((await p.locator('#trash-list').innerText()).includes('Satış · Lezzet Catering'), 'Cari > Çöp kutusu listesinde');
+  await p.locator('.tr-row', { hasText: 'Lezzet Catering' }).locator('text=Geri al').click();
+  check(await p.evaluate(id => sales.some(x => x.id === id) && !trash.some(t => t.rec.id === id), sid), '"Geri al" ile satış geri geldi');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

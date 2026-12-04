@@ -54,7 +54,7 @@
       if (u && x.unit && [...u.options].some(o => o.value === x.unit)) u.value = x.unit;
       // Fiyat boşsa bu ürünün son fiyatını yaz: satış formunda son satış, alış formunda son alış fiyatı
       const pr = row && row.querySelector('.row-price');
-      const p = pr && !pr.value && lastPrice(x.name, row.closest('#sale-items-container') ? sales : purchases);
+      const p = pr && !pr.value && (row.closest('#sale-items-container') ? custPrice(document.getElementById('sale-customer').value.trim(), x.name) : lastPrice(x.name, purchases));   // satışta müşteriye özel / son fiyat
       if (p) { pr.value = p; pr.dispatchEvent(new Event('input', { bubbles: true })); }
       hide();
       inp.dispatchEvent(new Event('input', { bubbles: true })); // birim otomatik seçilsin (fire penceresi dahil)
@@ -208,7 +208,7 @@ function exportMovesCsv() {
 
 // Firebase köprüsü: mevcut hesaplama ve kayıt işlevleri değiştirilmeden veri erişimi açılır.
 window.__ktGetData = function () {
-  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, biz: getBiz(), phones: getPhones(), markets: getMarkets() };
+  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust() };
 };
 window.__ktApplyData = function (d) {
   if (!d || typeof d !== 'object') throw new Error('Bulut verisi geçersiz.');
@@ -221,6 +221,7 @@ window.__ktApplyData = function (d) {
   wastes = normList(d.wastes, normWaste);
   const known = new Set(orders.map(o => o.id));
   orders = normList(d.orders, normOrder);
+  trash = normList(d.trash || [], normTrash);
   const arrived = orders.filter(o => o.state === 'yeni' && !known.has(o.id));
   try {
     localStorage.setItem('tp_sales', JSON.stringify(sales));
@@ -231,8 +232,11 @@ window.__ktApplyData = function (d) {
     localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
     localStorage.setItem('tp_wastes', JSON.stringify(wastes));
     localStorage.setItem('tp_orders', JSON.stringify(orders));
+    localStorage.setItem('tp_trash', JSON.stringify(trash));
     if (typeof d.biz === 'string') localStorage.setItem('tp_biz', d.biz);
     if (d.phones && typeof d.phones === 'object') localStorage.setItem('tp_phones', JSON.stringify(d.phones));
+    if (d.cust && typeof d.cust === 'object') localStorage.setItem('tp_cust', JSON.stringify(d.cust));
+    else if (d.markets && typeof d.markets === 'object') localStorage.setItem('tp_cust', JSON.stringify(Object.fromEntries(Object.entries(d.markets).map(([k, n]) => [k, { name: n, type: 'pazarci' }]))));   // eski sürüm
     if (d.markets && typeof d.markets === 'object') localStorage.setItem('tp_markets', JSON.stringify(d.markets));
   } catch (e) { throw new Error('Bulut verisi alındı fakat bu cihaza kaydedilemedi: ' + e.message); }
   const bizInput = document.getElementById('stmt-biz'); if (bizInput && typeof d.biz === 'string') bizInput.value = d.biz;

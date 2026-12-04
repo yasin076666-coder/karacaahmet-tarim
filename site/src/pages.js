@@ -81,6 +81,7 @@ function orderForm() {
   return `<form id="order-form" class="order-card" method="post" action="/siparis">
       <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
       <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
+      <label class="hp" aria-hidden="true">Web sitesi<input name="website" tabindex="-1" autocomplete="off"></label>
       <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
         <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
         <div class="form-grid" id="info-fields">

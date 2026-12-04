@@ -4,7 +4,7 @@
    böylece çevrimdışı eklenen kayıt yüklenir, öbür telefonda silinen kayıt burada da silinir. */
 (function () {
   const $ = id => document.getElementById(id);
-  const KINDS = ['sales', 'purchases', 'expenses', 'cards', 'cardPays', 'cashMoves', 'wastes', 'orders'];
+  const KINDS = ['sales', 'purchases', 'expenses', 'cards', 'cardPays', 'cashMoves', 'wastes', 'orders', 'trash'];
   const COLLS = KINDS.concat('meta');            // meta/settings = { biz, phones }
   const BULK_DELETE_CONFIRM = 10;                // bundan çok silme tek seferde onaysız gitmez
   const status = $('fb-status'), actions = $('fb-cloud-actions'), authFields = $('fb-auth-fields');
@@ -28,15 +28,15 @@
     if (!window.__ktGetData) throw new Error('Uygulama veri köprüsü bulunamadı.');
     const d = window.__ktGetData(), m = {};
     KINDS.forEach(k => (d[k] || []).forEach(r => { m[k + '/' + r.id] = canon(r); }));
-    m['meta/settings'] = canon({ biz: d.biz || '', phones: d.phones || {}, markets: d.markets || {} });
+    m['meta/settings'] = canon({ biz: d.biz || '', phones: d.phones || {}, markets: d.markets || {}, cust: d.cust || {} });
     return m;
   }
   // Anahtar->JSON haritasından uygulamanın beklediği veri nesnesi.
   function toAppData(m) {
-    const d = { sales: [], purchases: [], expenses: [], cards: [], cardPays: [], cashMoves: [], wastes: [], orders: [], biz: '', phones: {}, markets: {} };
+    const d = { sales: [], purchases: [], expenses: [], cards: [], cardPays: [], cashMoves: [], wastes: [], orders: [], trash: [], biz: '', phones: {}, markets: {}, cust: {} };
     Object.keys(m).forEach(key => {
       const [k] = key.split('/'), v = JSON.parse(m[key]);
-      if (k === 'meta') { d.biz = typeof v.biz === 'string' ? v.biz : ''; d.phones = v.phones && typeof v.phones === 'object' ? v.phones : {}; d.markets = v.markets && typeof v.markets === 'object' ? v.markets : {}; }
+      if (k === 'meta') { d.biz = typeof v.biz === 'string' ? v.biz : ''; d.phones = v.phones && typeof v.phones === 'object' ? v.phones : {}; d.markets = v.markets && typeof v.markets === 'object' ? v.markets : {}; d.cust = v.cust && typeof v.cust === 'object' ? v.cust : null; }
       else if (d[k]) d[k].push(v);
     });
     KINDS.forEach(k => d[k].sort((a, b) => (b.date || '').localeCompare(a.date || '')));
@@ -75,7 +75,7 @@
   }
   // meta: hiç eşitlenmemiş tarafta boş alanlar dolu olanı ezmez, telefonlar birleşir
   function mergeRec(key, L, S, B) {
-    if (key === 'meta/settings' && !B) return { biz: S.biz || L.biz || '', phones: Object.assign({}, L.phones, S.phones), markets: Object.assign({}, L.markets, S.markets) };
+    if (key === 'meta/settings' && !B) return { biz: S.biz || L.biz || '', phones: Object.assign({}, L.phones, S.phones), markets: Object.assign({}, L.markets, S.markets), cust: Object.assign({}, L.cust, S.cust) };
     const m = merge3(L, S, B), r2 = x => Math.round(x * 100) / 100;
     if (Array.isArray(m.payments) && Array.isArray(L.payments) && Array.isArray(S.payments)) {
       // İki telefon da "ödenen tutarı şuna getir" düzeltmesi eklediyse biri yeter (yoksa ödeme iki kez sayılır)
@@ -132,7 +132,7 @@
     return false;
   }
   function confirmDeletes(ops) {
-    const n = ops.filter(o => o.json === null).length;
+    const n = ops.filter(o => o.json === null && !o.key.startsWith('trash/')).length;   // süresi dolan çöp kutusu kayıtları sayılmaz
     return n <= BULK_DELETE_CONFIRM || window.confirm(`Buluttan ${n} kayıt silinecek. Bu, arşivleme veya yedekten geri yükleme yaptıysanız normaldir. Devam edilsin mi? (Hayır derseniz kayıtlar bulutta kalır.)`);
   }
 
@@ -368,7 +368,7 @@
       auth.getRedirectResult().catch(e => say('Google yönlendirmesi tamamlanamadı: ' + (e.message || e), 'error'));
       auth.onAuthStateChanged(authChanged);
       // Kaydetme ve işletme bilgisi değişince buluta da gönder.
-      ['saveAll', 'saveBiz', 'savePhone', 'saveMarkets'].forEach(name => {
+      ['saveAll', 'saveBiz', 'savePhone', 'saveMarkets', 'saveCust'].forEach(name => {
         const orig = window[name];
         if (typeof orig === 'function') window[name] = function () { const r = orig.apply(this, arguments); setTimeout(pushLocal, 0); return r; };
       });

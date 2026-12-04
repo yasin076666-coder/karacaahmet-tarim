@@ -193,6 +193,7 @@ function orderCard(o) {
     <div class="or-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)} <span>${l.unit ? '(' + esc(l.qty) + ' × ' + esc(l.unit) + ')' : ''}${l.price ? ' · ' + formatMoney(l.price) : ''}</span></div>`; }).join('')}
       ${orderQuote(o) ? `<div class="or-quote">Talep anındaki tutar: <b>${formatMoney(orderQuote(o))}</b></div>` : ''}</div>
     ${o.note ? `<div class="or-note"><i class="fa-regular fa-note-sticky"></i> ${esc(o.note)}</div>` : ''}
+    ${(o.state === 'yeni' || o.state === 'hazir') && custRisk(o.customer || o.business) ? `<div class="or-risk">${esc(riskText(custRisk(o.customer || o.business)))}</div>` : ''}
     ${saleLine}
     <div class="or-foot">${formatDate(o.date)}${o.source ? ' · ' + esc(o.source) : ''} · Kod ${esc(o.id.slice(0, 8))}</div>
     <div class="or-actions">${actions.join('')}</div>
@@ -217,6 +218,7 @@ function renderOrders() {
 }
 function orderChrome(open) {
   renderDueCustomers();
+  renderTodayCard(open);
   document.querySelectorAll('[data-of]').forEach(b => b.classList.toggle('on', b.dataset.of === orderFilter));
   const badge = document.getElementById('order-badge');
   badge.textContent = open.length; badge.classList.toggle('hidden', !open.length);
@@ -244,6 +246,50 @@ function renderToday(list, open) {
   empty.textContent = 'Bugün teslim edilecek sipariş yok.';
   empty.classList.toggle('hidden', due.length + planned.length > 0);
   orderChrome(open);
+}
+
+// ---------- Satış formunda borç riski uyarısı ----------
+function showSaleRisk() {
+  const el = document.getElementById('sale-risk'); if (!el) return;
+  const r = custRisk(document.getElementById('sale-customer').value.trim());
+  el.textContent = r ? riskText(r) : ''; el.classList.toggle('hidden', !r);
+}
+document.addEventListener('input', e => { if (e.target && e.target.id === 'sale-customer') showSaleRisk(); });
+
+// ---------- Alış fiyatı ve kâr marjı uyarısı ----------
+// Her ürün (aynı birim) için: son alış fiyatı önceki 60 günün ortalamasından %10+ yüksekse ya da son satış fiyatına göre marj %10'un altına düştüyse
+function marginAlerts() {
+  const by = {};
+  purchases.forEach(p => p.items.forEach(i => { if (i.price > 0) (by[fk(i.prod) + '|' + i.unit] = by[fk(i.prod) + '|' + i.unit] || { name: i.prod.trim(), unit: i.unit, rows: [] }).rows.push({ d: p.date, p: i.price }); }));
+  const out = [];
+  Object.values(by).forEach(g => {
+    g.rows.sort((a, b) => a.d.localeCompare(b.d)); const last = g.rows[g.rows.length - 1];
+    if (daysSince(last.d) > 14) return;   // yalnızca güncel alımlar
+    const from = toDateStr(new Date(Date.parse(last.d + 'T12:00') - 60 * 864e5)), prev = g.rows.filter(r => r.d < last.d && r.d >= from);
+    const avg = prev.length ? prev.reduce((t, r) => t + r.p, 0) / prev.length : 0;
+    let sell = null; sales.forEach(s => s.items.forEach(i => { if (fk(i.prod) === fk(g.name) && i.unit === g.unit && i.price > 0 && !i.gift && (!sell || s.date >= sell.d)) sell = { d: s.date, p: i.price }; }));
+    const rise = avg > 0 && last.p >= avg * 1.1, margin = sell ? (sell.p - last.p) / sell.p : null;
+    if (rise || (margin !== null && margin < 0.1)) out.push({ name: g.name, unit: g.unit, buy: last.p, avg, sell: sell && sell.p, rise, pct: avg ? Math.round((last.p / avg - 1) * 100) : 0, margin: margin === null ? null : Math.round(margin * 100) });
+  });
+  return out;
+}
+const marginText = a => `${a.name}: ` + (a.rise ? `alış fiyatı %${a.pct} arttı (${formatMoney(a.avg)} → ${formatMoney(a.buy)})` : `alış ${formatMoney(a.buy)}`) + (a.margin !== null ? ` · satış ${formatMoney(a.sell)}, marj %${a.margin}` : '');
+
+// ---------- Bugün yapılacaklar (ana ekran) ----------
+function renderTodayCard(open) {
+  const el = document.getElementById('today-card'); if (!el) return;
+  const today = getTodayString();
+  const deliver = open.filter(o => { const d = deliveryDay(o); return !d || toDateStr(d.day) <= today; }).length;
+  const due = dueCustomers().length;
+  const risky = [...new Set(sales.map(s => fk(s.customer)))].map(k => sales.find(s => fk(s.customer) === k).customer).filter(n => custRisk(n)).length;
+  const alerts = marginAlerts();
+  const item = (cls, icon, text, n, go) => `<button type="button" class="td-item ${cls}" onclick="${go}"><i class="fa-solid ${icon}"></i><span>${text}</span>${n !== '' ? `<b>${n}</b>` : ''}</button>`;
+  const rows = [deliver ? item('', 'fa-truck', 'Bugün teslim edilecek sipariş', deliver, "switchTab('tab-orders',true);setOrderFilter('today')") : '',
+    due ? item('td-warn', 'fa-clock', 'Sipariş zamanı gelen müşteri', due, "switchTab('tab-orders',true)") : '',
+    risky ? item('td-risk', 'fa-triangle-exclamation', `Borcu ${RISK_DAYS} günü ya da limiti geçen müşteri`, risky, "switchTab('tab-reports',true)") : '',
+    ...alerts.map(a => item('td-warn', 'fa-chart-line', esc(marginText(a)), '', "switchTab('tab-tables',true)"))].filter(Boolean);
+  el.innerHTML = rows.length ? '<h3>Bugün yapılacaklar</h3>' + rows.join('') : '';
+  el.classList.toggle('hidden', !rows.length);
 }
 
 // ---------- Sipariş zamanı gelen düzenli müşteriler ----------
@@ -308,6 +354,7 @@ function publishOrderStatus(o) {
 function deleteOrder(id) {
   const o = findOrder(id); if (!o) return;
   if (!confirm(`${o.customer || o.business} siparişi silinsin mi?${o.saleId ? ' (Bağlı satış silinmez.)' : ''}`)) return;
+  toTrash('orders', o, `Sipariş · ${o.customer || o.business}`);
   orders = orders.filter(x => x.id !== id); saveAll(); renderOrders();
 }
 function orderWhatsApp(id) {
@@ -387,7 +434,8 @@ async function orderToSale(id) {
   const camp = bulkCampaign(o), perOf = l => num(((l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1] || '1').replace(',', '.')) || 1;
   const off = (l, p) => camp && p ? round2(Math.max(0, p - camp.discount / perOf(l))) : p;   // poşet başı indirim → adet başına
   o.lines.forEach(l => {
-    const it = orderLineToItem(l), now = off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);
+    const it = orderLineToItem(l), sp = (custInfo(o.customer || o.business).prices || {})[fk(it.prod)];
+    const now = sp > 0 ? sp : off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);   // müşteriye özel fiyat önce
     cur.push(now);
     // Talep anında fiyat gösterildiyse o fiyat önerilir (müşteriye söylenen); güncel fiyat ayrıca gösterilir
     addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: off(l, orderItemPrice(l)) || now || '' });
@@ -402,6 +450,7 @@ async function orderToSale(id) {
     note.innerHTML += `Talep anında <b>${formatMoney(quote)}</b>` + (camp ? ` · indirimli <b>${formatMoney(base)}</b>` : '') + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b> <button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi');
     note._cur = cur; note.classList.remove('hidden');
   }
+  showSaleRisk();
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
 }
@@ -439,7 +488,7 @@ function useCurrentOrderPrices() {
     return origClose.apply(this, arguments);
   };
   const origOpen = openModal;
-  openModal = function (id) { if (id === 'sale-modal') { orderSaleFor = null; document.getElementById('sale-order-price').classList.add('hidden'); } return origOpen.apply(this, arguments); };
+  openModal = function (id) { if (id === 'sale-modal') { orderSaleFor = null; document.getElementById('sale-order-price').classList.add('hidden'); document.getElementById('sale-risk').classList.add('hidden'); } return origOpen.apply(this, arguments); };
   const origApply = applyFilters;
   applyFilters = function () { const r = origApply.apply(this, arguments); renderOrders(); return r; };
 })();

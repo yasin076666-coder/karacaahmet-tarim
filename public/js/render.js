@@ -170,7 +170,7 @@ function render(fSales, fPurchases, fExpenses) {
           <div class="flex justify-between items-start gap-2">
             <div class="min-w-0">
               <span class="text-[10px] text-slate-400 block">${formatDate(s.date)}</span>
-              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(s.customer)}</h4>
+              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(s.customer)}${custChip(s.customer)}</h4>
               <p class="text-xs text-slate-500 mt-0.5 break-words">${itemsDesc}</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">

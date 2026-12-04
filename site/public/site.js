@@ -44,10 +44,10 @@ function page(title, content, { admin = false, storefront = false, path = '' } =
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=18bc64b0">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=1e30845a">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${path === '/' ? localBusiness : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=18bc64b0" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=1e30845a" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -82,6 +82,7 @@ function orderForm() {
   return `<form id="order-form" class="order-card" method="post" action="/siparis">
       <div class="panel-title"><p class="eyebrow">Sipariş paneli</p>${icon('basket')}</div><h2>Siparişiniz</h2><p class="cart-count" id="form-count"></p>
       <div id="order-lines"><p class="muted">Sepetiniz boş.</p><a href="#urunler">Ürün seçin</a></div>
+      <label class="hp" aria-hidden="true">Web sitesi<input name="website" tabindex="-1" autocomplete="off"></label>
       <fieldset id="order-details" hidden disabled><legend>İşletme bilgileri</legend>
         <div class="saved-info" id="saved-info" hidden><div><strong id="saved-name"></strong><small id="saved-meta"></small></div><button class="subtle" type="button" id="edit-info">Düzenle</button></div>
         <div class="form-grid" id="info-fields">
@@ -320,7 +321,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=18bc64b0" defer></script>`);
+    </article></main><script src="/site.js?v=1e30845a" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -600,6 +601,7 @@ function sendOrder(message) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (!cart.size || form.getAttribute('aria-busy') === 'true') return;
+  if (form.elements.namedItem('website').value) return;   // bot tuzağı: insanlar bu gizli alanı görmez, otomatik doldurucular doldurur
   const values = new FormData(form);
   const read = key => values.get(key).trim();
   const phoneValue = read('phone');

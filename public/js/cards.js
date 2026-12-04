@@ -128,12 +128,15 @@ function renderExtras(fExp, fSal, fPur) {
     return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
   };
   // Müşteriler: Pazarcılar (işaretliler, satışı olmayanlar dahil) ve diğer müşteriler ayrı listelenir
-  const mk = getMarkets(), extra = Object.keys(mk).filter(k => !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: mk[k], total: 0, paid: 0, date: '' }));
+  // Müşteriler türe göre: Pazarcılar, Yemek şirketleri, Diğer (türü işaretli ama satışı olmayanlar da listelenir)
+  const ct = getCust(), extra = Object.keys(ct).filter(k => ct[k].type && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
   const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
-  const rows = partyNames.customer.map((n, i) => [isMarket(n), custHtml[i] + '</button>']);
-  const pz = rows.filter(r => r[0]).map(r => r[1]).join(''), dg = rows.filter(r => !r[0]).map(r => r[1]).join('');
-  document.getElementById('all-markets').innerHTML = pz || '<span class="text-slate-400">Henüz pazarcı yok. Bir müşterinin ekstresinde “Pazarcı” işaretleyin ya da “+ Pazarcı ekle”ye basın.</span>';
-  document.getElementById('all-customers').innerHTML = dg || '<span class="text-slate-400">Kayıt yok</span>';
+  const rows = partyNames.customer.map((n, i) => [custType(n), custHtml[i] + '</button>']);
+  const part = t => rows.filter(r => r[0] === t).map(r => r[1]).join('');
+  document.getElementById('all-markets').innerHTML = part('pazarci') || '<span class="text-slate-400">Henüz pazarcı yok. Müşterinin ekstresinden türünü “Pazarcı” seçin ya da “+ Pazarcı ekle”ye basın.</span>';
+  document.getElementById('all-caterers').innerHTML = part('yemek') || '<span class="text-slate-400">Henüz yemek şirketi yok. Ekstreden türünü “Yemek şirketi” seçin ya da “+ Yemek şirketi ekle”ye basın.</span>';
+  document.getElementById('all-customers').innerHTML = part('') || '<span class="text-slate-400">Kayıt yok</span>';
+  renderTrash();
   document.getElementById('all-suppliers').innerHTML = agg(purchases, 'supplier', 'supplier');
 
   const cats = {};
@@ -170,8 +173,8 @@ function openStatement(kind, ref) {
   stmtFilter = 'all';
   document.getElementById('stmt-biz').value = getBiz();
   document.getElementById('stmt-contact').style.display = kind === 'customer' ? 'flex' : 'none';
-  document.getElementById('stmt-market-wrap').style.display = kind === 'customer' ? 'flex' : 'none';
-  if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; document.getElementById('stmt-market').checked = isMarket(partyNames.customer[ref]); }
+  document.getElementById('stmt-cust-wrap').style.display = kind === 'customer' ? 'grid' : 'none';
+  if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; renderStmtCust(); }
   document.getElementById('stmt-start').value = '';
   document.getElementById('stmt-end').value = '';
   renderStatement();
@@ -396,21 +399,73 @@ function remindWhatsApp() {
   const msg = `Merhaba ${name}, ${getBiz() || 'Hesap Defterim'} olarak hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
   window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
 }
-// ---------- Pazarcılar ----------
-function getMarkets() { try { return JSON.parse(localStorage.getItem('tp_markets') || '{}') || {}; } catch (e) { return {}; } }
-function isMarket(name) { return !!(name && getMarkets()[fk(name)]); }
-function saveMarkets(m) { try { localStorage.setItem('tp_markets', JSON.stringify(m)); } catch (e) {} }
-function setMarket(name, on) {
-  const m = getMarkets(); if (on) m[fk(name)] = name.trim(); else delete m[fk(name)];
-  saveMarkets(m); applyFilters();
+// ---------- Müşteri türleri (pazarcı, yemek şirketi), borç limiti, özel fiyatlar ----------
+// tp_cust = { 'ad küçük harf': { name, type: 'pazarci'|'yemek'|'', limit, prices: { 'ürün küçük harf': fiyat } } }; ayarlarla iki telefona eşitlenir.
+const CUST_TYPES = { pazarci: 'Pazarcı', yemek: 'Yemek şirketi' };
+function getCust() {
+  try { const c = JSON.parse(localStorage.getItem('tp_cust') || 'null'); if (c && typeof c === 'object') return c; } catch (e) {}
+  const c = {};   // ilk açılış: eski pazarcı işaretlerini taşı
+  try { Object.entries(JSON.parse(localStorage.getItem('tp_markets') || '{}')).forEach(([k, n]) => { c[k] = { name: n, type: 'pazarci' }; }); } catch (e) {}
+  return c;
 }
-function toggleStmtMarket(on) { const name = stmtCtx && partyNames.customer[stmtCtx.ref]; if (name) setMarket(name, on); }
-function addMarket() {
-  const name = (prompt('Pazarcının adı:') || '').trim(); if (!name) return;
+const marketsOf = c => Object.fromEntries(Object.entries(c).filter(([, v]) => v.type === 'pazarci').map(([k, v]) => [k, v.name]));
+function saveCust(c) { try { localStorage.setItem('tp_cust', JSON.stringify(c)); localStorage.setItem('tp_markets', JSON.stringify(marketsOf(c))); } catch (e) {} }
+function getMarkets() { return marketsOf(getCust()); }
+function saveMarkets() { saveCust(getCust()); }   // telefon vb. değişince ayarları buluta gönderme tetikleyicisi
+const custInfo = name => (name && getCust()[fk(name)]) || {};
+const custType = name => custInfo(name).type || '';
+function isMarket(name) { return custType(name) === 'pazarci'; }
+function setCustInfo(name, patch) {
+  const c = getCust(), k = fk(name), v = Object.assign({}, c[k], { name: name.trim() }, patch);
+  if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices;
+  if (Object.keys(v).length > 1) c[k] = v; else delete c[k];
+  saveCust(c);
+}
+function setCustType(name, type) { setCustInfo(name, { type }); applyFilters(); }
+function setMarket(name, on) { setCustType(name, on ? 'pazarci' : ''); }
+const custChip = name => { const t = custType(name); return t ? ` <span class="ct ct-${t}">${CUST_TYPES[t]}</span>` : ''; };
+function addMarket(type = 'pazarci') {
+  const name = (prompt(`${CUST_TYPES[type]} adı:`) || '').trim(); if (!name) return;
   const tel = (prompt('Cep telefonu (WhatsApp, isteğe bağlı):') || '').trim();
-  if (tel) { const p = getPhones(); p[fk(name)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }   // setMarket → saveMarkets buluta da gönderir
-  setMarket(name, true);
+  if (tel) { const p = getPhones(); p[fk(name)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }
+  setCustType(name, type);
 }
+// Ekstre penceresi: tür, borç limiti, özel fiyatlar
+const stmtName = () => stmtCtx && partyNames.customer[stmtCtx.ref];
+function stmtSetType(t) { const n = stmtName(); if (n) setCustType(n, t); }
+function stmtSetLimit(v) { const n = stmtName(); if (n) { setCustInfo(n, { limit: round2(num(v)) }); applyFilters(); } }
+function renderStmtCust() {
+  const n = stmtName(); if (!n) return; const i = custInfo(n);
+  document.getElementById('stmt-type').value = i.type || '';
+  document.getElementById('stmt-limit').value = i.limit > 0 ? i.limit : '';
+  const pr = i.prices || {};
+  document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
+}
+function stmtAddPrice() {
+  const n = stmtName(), p = document.getElementById('stmt-pprod'), v = document.getElementById('stmt-pval');
+  if (!n || !p.value.trim() || !(num(v.value) > 0)) return alert('Ürün adını ve fiyatı yazın.');
+  setCustInfo(n, { prices: Object.assign({}, custInfo(n).prices, { [fk(p.value)]: round2(num(v.value)) }) });
+  p.value = ''; v.value = ''; renderStmtCust();
+}
+function stmtDelPrice(k) { const n = stmtName(); if (!n) return; const pr = Object.assign({}, custInfo(n).prices); delete pr[k]; setCustInfo(n, { prices: pr }); renderStmtCust(); }
+// Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → genel son satış fiyatı
+function custPrice(cust, prod) {
+  const sp = (custInfo(cust).prices || {})[fk(prod)]; if (sp > 0) return sp;
+  if (cust) { const own = lastPrice(prod, sales.filter(x => fk(x.customer) === fk(cust))); if (own) return own; }
+  return lastPrice(prod, sales);
+}
+// Borç riski: toplam açık borç, en eski ödenmemiş satışın yaşı, limit aşımı
+function custRisk(name) {
+  if (!name) return null;
+  const open = sales.filter(x => fk(x.customer) === fk(name) && x.total - (x.paid || 0) > 0.005);
+  if (!open.length) return null;
+  const bal = round2(open.reduce((t, x) => t + x.total - (x.paid || 0), 0)), days = Math.max(...open.map(x => daysSince(x.date))), lim = custInfo(name).limit || 0;
+  const over = lim > 0 && bal > lim, late = days > RISK_DAYS;
+  return over || late ? { bal, days, lim, over, late } : null;
+}
+const RISK_DAYS = 30;
+const riskText = r => `⚠ Açık borç ${formatMoney(r.bal)}` + (r.late ? ` · en eskisi ${r.days} gün` : '') + (r.over ? ` · limit ${formatMoney(r.lim)} aşıldı` : '');
+
 // Satış fişi mesajı: kalemler, bu satış, ödenen, önceki ve toplam bakiye (bakiye yoksa bakiye satırları yok)
 function marketSaleText(s) {
   const lines = s.items.map(i => `• ${i.prod} ${i.qty} ${i.unit}` + (i.gift ? ' (hediye)' : ` × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`));
@@ -438,10 +493,36 @@ function offerMarketWhatsApp(id) {
   const s = sales.find(x => x.id === id); if (!s) return;
   let t = document.getElementById('market-wa');
   if (!t) { t = document.createElement('div'); t.id = 'market-wa'; t.className = 'mk-offer'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.innerHTML = `<span><b>${esc(s.customer)}</b><small>Pazarcıya satış fişini gönderin</small></span>
+  t.innerHTML = `<span><b>${esc(s.customer)}</b><small>${CUST_TYPES[custType(s.customer)] || 'Müşteri'}: satış fişini gönderin</small></span>
     <button type="button" class="mk-send" onclick="sendMarketWhatsApp('${s.id}');this.parentNode.classList.remove('show')"><i class="fa-brands fa-whatsapp"></i> Gönder</button>
     <button type="button" class="mk-x" aria-label="Kapat" onclick="this.parentNode.classList.remove('show')">×</button>`;
   t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 20000);
+}
+
+// ---------- Çöp kutusu ----------
+const TRASH_LISTS = () => ({ sales, purchases, expenses, cashMoves, wastes, orders });
+function renderTrash() {
+  const el = document.getElementById('trash-list'); if (!el) return;
+  el.innerHTML = trash.map(t => `<div class="tr-row"><div><b>${esc(t.label)}</b><small>${formatDate(t.at)} silindi · ${Math.max(0, TRASH_DAYS - daysSince(t.at))} gün sonra kalıcı silinir</small></div>
+    <button type="button" class="or-btn" onclick="restoreTrash('${esc(t.id)}')">Geri al</button></div>`).join('') || '<p class="text-slate-400">Çöp kutusu boş.</p>';
+}
+function restoreTrash(id) {
+  const t = trash.find(x => x.id === id); if (!t) return;
+  if (t.kind === 'payment') {
+    const [k, pid] = t.parent.split('/'), rec = (k === 'sales' ? sales : purchases).find(x => x.id === pid);
+    if (!rec) return alert('Bu ödemenin ait olduğu kayıt artık yok; önce o kaydı geri alın.');
+    if (!rec.payments.some(p => p.id === t.rec.id)) { rec.payments.push(t.rec); rec.paid = sumPay(rec.payments); }
+  } else {
+    const L = TRASH_LISTS(), list = L[t.kind]; if (!list) return;
+    const norm = { sales: normSale, purchases: normPurchase, expenses: normExpense, wastes: normWaste, orders: normOrder }[t.kind];
+    if (!list.some(x => x.id === t.rec.id)) {
+      const rec = norm ? norm(t.rec) : t.rec;
+      if (t.kind === 'sales') sales.unshift(rec); else if (t.kind === 'purchases') purchases.unshift(rec); else if (t.kind === 'expenses') expenses.unshift(rec);
+      else if (t.kind === 'cashMoves') cashMoves.unshift(rec); else if (t.kind === 'wastes') wastes.unshift(rec); else if (t.kind === 'orders') orders.unshift(rec);
+    }
+  }
+  trash = trash.filter(x => x.id !== id);
+  saveAll(); applyFilters();
 }
 
 function getBiz() { try { return localStorage.getItem('tp_biz') || ''; } catch (e) { return ''; } }
@@ -512,7 +593,8 @@ function delStmtPay(i) {
   if (r.del[0] === 'cp') cardPays = cardPays.filter(p => p.id !== r.del[1]);
   else {
     const rec = (r.del[0] === 'customer' ? sales : purchases).find(x => x.id === r.del[1]);
-    if (rec) { rec.payments = rec.payments.filter(p => p.id !== r.del[2]); rec.paid = sumPay(rec.payments); }
+    if (rec) { const pay = rec.payments.find(p => p.id === r.del[2]); if (pay) toTrash('payment', pay, `${r.del[0] === 'customer' ? 'Tahsilat' : 'Ödeme'} · ${rec.customer || rec.supplier} · ${formatMoney(pay.amount)}`, (r.del[0] === 'customer' ? 'sales/' : 'purchases/') + rec.id);
+      rec.payments = rec.payments.filter(p => p.id !== r.del[2]); rec.paid = sumPay(rec.payments); }
   }
   saveAll(); applyFilters(); renderStatement();
 }

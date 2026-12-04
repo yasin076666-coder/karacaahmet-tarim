@@ -82,6 +82,17 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   const row = await p.$$eval('#tbl-products tbody tr', rs => rs.map(r => [...r.children].map(td => td.textContent.trim())).find(c => c[0].startsWith('Testmarul')));
   // kâr = 80 × (15 − 10) − fire 10 × 10 − hediye 50 = 400 − 100 − 50 = 250; birim 250/80 = 3,125; % = 250/1200 ≈ 21
   check(row && row[4].includes('10') && row[4].includes('100,00') && row[5].includes('3,13') && row[6].includes('250,00') && row[6].includes('%21'), 'kâr 250 ₺ = 400 − fire 100 − hediye 50; birim 3,13 ₺; %21 → ' + (row || []).join(' | '));
+  console.log('5) Alış fiyatı uyarısı ve Bugün yapılacaklar');
+  await p.evaluate(() => {
+    const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return toDateStr(x); };
+    purchases.push(normPurchase({ id: 'P2', date: d(20), supplier: 'Hal', items: [{ prod: 'Göbek', qty: 50, unit: 'adet', price: 10, total: 500 }], total: 500, paid: 500 }),
+      normPurchase({ id: 'P3', date: d(1), supplier: 'Hal', items: [{ prod: 'Göbek', qty: 50, unit: 'adet', price: 12, total: 600 }], total: 600, paid: 600 }));
+    sales.push(normSale({ id: 'S2', date: d(2), customer: 'Y', items: [{ prod: 'Göbek', qty: 10, unit: 'adet', price: 13, total: 130 }], total: 130, paid: 130 }));
+    saveAll(); applyFilters();
+  });
+  const al = await p.evaluate(() => marginAlerts().map(marginText));
+  check(al.some(t => t.includes('Göbek') && t.includes('%20 arttı') && t.includes('marj %8')), 'alış %20 arttı, marj %8 uyarısı → ' + al.find(t => t.includes('Göbek')));
+  check((await p.locator('#today-card').innerText()).includes('Bugün yapılacaklar') && (await p.locator('#today-card').innerText()).includes('Göbek'), 'ana ekranda "Bugün yapılacaklar" kartında uyarı');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

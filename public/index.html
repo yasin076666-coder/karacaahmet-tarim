@@ -68,6 +68,7 @@
 
     <!-- Uyarılar -->
     <button type="button" id="order-banner" onclick="switchTab('tab-orders', true)" class="or-banner hidden"></button>
+    <div id="today-card" class="td-card hidden"></div>
     <div id="card-banner" class="hidden bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl px-3.5 py-3 text-sm"></div>
     <div id="backup-banner" class="hidden bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-3.5 py-3 text-sm flex items-center justify-between gap-2">
       <span id="backup-banner-text"></span>
@@ -249,9 +250,14 @@
         <p class="text-[10px] text-slate-400 mb-2">Ekstre için bir isme dokunun.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div class="sm:col-span-2"><div class="flex justify-between items-center mb-1"><span class="font-bold text-emerald-700"><i class="fa-solid fa-store"></i> Pazarcılar</span><button type="button" onclick="addMarket()" class="px-2.5 py-1 rounded-lg font-semibold bg-emerald-50 text-emerald-800">+ Pazarcı ekle</button></div><div id="all-markets"></div></div>
-          <div><div class="font-bold text-indigo-700 mb-1">Müşteriler (Alacak)</div><div id="all-customers"></div></div>
+          <div class="sm:col-span-2"><div class="flex justify-between items-center mb-1"><span class="font-bold text-teal-700"><i class="fa-solid fa-utensils"></i> Yemek şirketleri</span><button type="button" onclick="addMarket('yemek')" class="px-2.5 py-1 rounded-lg font-semibold bg-teal-50 text-teal-800">+ Yemek şirketi ekle</button></div><div id="all-caterers"></div></div>
+          <div><div class="font-bold text-indigo-700 mb-1">Diğer müşteriler (Alacak)</div><div id="all-customers"></div></div>
           <div><div class="font-bold text-orange-700 mb-1">Tedarikçiler (Borç)</div><div id="all-suppliers"></div></div>
         </div>
+      </div>
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+        <h3 class="text-xs font-bold text-slate-700">🗑️ Çöp kutusu <span class="font-normal text-slate-400">(silinen kayıtlar 15 gün durur)</span></h3>
+        <div id="trash-list" class="space-y-1.5 text-xs"></div>
       </div>
       <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
         <h3 class="text-xs font-bold text-slate-700">🗄️ Arşivle (Eski Kayıtları Kapat)</h3>
@@ -291,6 +297,7 @@
             <i class="fa-solid fa-plus text-emerald-600"></i> Ürün Ekle
           </button>
         </div>
+        <div id="sale-risk" class="sale-risk hidden" role="alert"></div>
         <div id="sale-order-price" class="or-price-note hidden" role="status"></div>
         <div id="sale-items-container" class="space-y-2"></div>
         <div class="p-3 bg-emerald-50/70 border border-emerald-100 rounded-xl space-y-2">
@@ -538,7 +545,16 @@
         <input type="tel" id="stmt-phone" placeholder="Cep telefonu (WhatsApp)" onchange="savePhone()" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
         <button type="button" onclick="remindWhatsApp()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap"><i class="fa-brands fa-whatsapp"></i> Hatırlat</button>
       </div>
-      <label id="stmt-market-wrap" class="no-print flex items-center gap-2 mb-2 text-xs text-slate-700"><input type="checkbox" id="stmt-market" onchange="toggleStmtMarket(this.checked)" class="accent-emerald-600 w-4 h-4"> Pazarcı (satış kaydedince WhatsApp'tan fiş gönderme önerilir)</label>
+      <div id="stmt-cust-wrap" class="no-print gap-2 mb-2 text-xs" style="display:none">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="sc-f">Müşteri türü<select id="stmt-type" onchange="stmtSetType(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><option value="">Normal müşteri</option><option value="pazarci">Pazarcı</option><option value="yemek">Yemek şirketi</option></select></label>
+          <label class="sc-f">Borç limiti (₺)<input id="stmt-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" onchange="stmtSetLimit(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"></label>
+        </div>
+        <div><div class="font-semibold text-slate-600 mb-1">Özel fiyatlar <span class="font-normal text-slate-400">(satışta bu fiyat önerilir)</span></div>
+          <div id="stmt-prices" class="flex flex-wrap gap-1.5 mb-1.5"></div>
+          <div class="flex gap-1.5"><input id="stmt-pprod" placeholder="Ürün (örn. Kıvırcık)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><input id="stmt-pval" type="number" min="0" step="any" inputmode="decimal" placeholder="Fiyat ₺" class="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddPrice()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
+        </div>
+      </div>
       <div id="stmt-body"></div>
       <div class="no-print flex gap-2 pt-3 text-xs">
         <button type="button" onclick="sharePdf()" class="flex-[2] py-2 text-white bg-indigo-600 rounded-xl font-bold">📄 PDF Paylaş</button>
