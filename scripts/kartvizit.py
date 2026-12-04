@@ -11,7 +11,7 @@ for n, f in [('OS', 'OpenSans_400Regular'), ('OS6', 'OpenSans_600SemiBold'), ('O
     pdfmetrics.registerFont(TTFont(n, glob.glob(f'{FD}/*/{f}.ttf')[0]))
 B = 3 * mm; W, H = 85 * mm, 55 * mm
 DEEP = (0.85, 0.40, 0.85, 0.80); GOLD = (0.08, 0.25, 0.70, 0.12); LIME = (0.14, 0.0, 0.48, 0.0); WHITE = (0, 0, 0, 0); SOFT = (0.10, 0.04, 0.14, 0.05)
-URL = 'https://yesilhat-antalya.web.app/k'
+URL = 'https://yesilhatantalya.com.tr/k'
 c = canvas.Canvas(OUT, pagesize=(W + 2 * B, H + 2 * B), initialFontName='OS'); c.setTitle('Yeşil Hat Antalya kartvizit 85x55 mm')
 fill = lambda col: c.setFillColorCMYK(*col)
 emo = lambda k, x, y, s=3 * mm: c.drawImage(ImageReader(f'{M}/emoji/{k}.png'), x, y, s, s, mask='auto', preserveAspectRatio=True, anchor='c')
@@ -36,7 +36,7 @@ L = 7.5 * mm
 emo('phone', L, 14.6 * mm, 3.4 * mm); fill(WHITE); c.setFont('OS8', 10); c.drawString(L + 5 * mm, 15.3 * mm, '0553 575 85 60')
 fill(GOLD); c.setFont('OS', 5.6); c.drawString(L + 35.5 * mm, 15.7 * mm, 'WhatsApp / Telefon')
 fill(SOFT); c.setFont('OS6', 6.2)
-emo('web', L, 8.6 * mm); c.drawString(L + 4.4 * mm, 9.4 * mm, 'yesilhat-antalya.web.app')
+emo('web', L, 8.6 * mm); c.drawString(L + 4.4 * mm, 9.4 * mm, 'yesilhatantalya.com.tr')
 emo('camera', L + 37 * mm, 8.6 * mm); c.drawString(L + 41.4 * mm, 9.4 * mm, '@yesilhatantalya')
 c.showPage()
 

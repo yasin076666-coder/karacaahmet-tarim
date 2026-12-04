@@ -11,7 +11,7 @@ for n, f in [('OS', 'OpenSans_400Regular'), ('OS6', 'OpenSans_600SemiBold'), ('O
     pdfmetrics.registerFont(TTFont(n, glob.glob(f'{FD}/*/{f}.ttf')[0]))
 B = 3 * mm; W, H = 100 * mm, 70 * mm
 DEEP = (0.85, 0.40, 0.85, 0.80); GOLD = (0.08, 0.25, 0.70, 0.12); LIME = (0.14, 0.0, 0.48, 0.0); WHITE = (0, 0, 0, 0); SOFT = (0.10, 0.04, 0.14, 0.05)
-URL = 'https://yesilhat-antalya.web.app/m'
+URL = 'https://yesilhatantalya.com.tr/m'
 c = canvas.Canvas(OUT, pagesize=(W + 2 * B, H + 2 * B), initialFontName='OS'); c.setTitle('Yeşil Hat Antalya magnet 10x7 cm'); c.translate(B, B)
 fill = lambda col: c.setFillColorCMYK(*col)
 emo = lambda k, x, y, s=3.4 * mm: c.drawImage(ImageReader(f'{M}/emoji/{k}.png'), x, y, s, s, mask='auto', preserveAspectRatio=True, anchor='c')
@@ -39,7 +39,7 @@ for i, (k, t) in enumerate([('bag', '10’lu poşetlerle teslim'), ('money', 'Bu
 c.setStrokeColorCMYK(*GOLD); c.setLineWidth(.4); c.line(L, 17.2 * mm, 62 * mm, 17.2 * mm)
 emo('phone', L, 11.6 * mm); fill(WHITE); c.setFont('OS8', 9.4); c.drawString(L + 5 * mm, 12.3 * mm, '0553 575 85 60')
 fill(GOLD); c.setFont('OS', 5.6); c.drawString(L + 33.5 * mm, 12.6 * mm, 'WhatsApp / Telefon')
-emo('web', L, 6.2 * mm, 3 * mm); fill(SOFT); c.setFont('OS6', 5.9); c.drawString(L + 4.4 * mm, 7 * mm, 'yesilhat-antalya.web.app')
+emo('web', L, 6.2 * mm, 3 * mm); fill(SOFT); c.setFont('OS6', 5.9); c.drawString(L + 4.4 * mm, 7 * mm, 'yesilhatantalya.com.tr')
 emo('camera', L + 31 * mm, 6.2 * mm, 3 * mm); c.drawString(L + 35.4 * mm, 7 * mm, '@yesilhatantalya')
 # karekod
 qr = list(segno.make(URL, error='h', boost_error=False).matrix); n = len(qr)
