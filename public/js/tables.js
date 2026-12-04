@@ -88,19 +88,24 @@ function buildMonthly() {
   });
   return tbl(['Ay', 'Satış', 'Alış', 'Gider', 'Net Kâr', 'Tahsilat'], rows, ['Toplam', formatMoney(T.s), formatMoney(T.p), formatMoney(T.g), colr(T.s - T.p - T.g), formatMoney(T.t)]);
 }
+// Ürün bazlı kâr: satılan × (ort. satış − ort. alış) − fire maliyeti − hediye maliyeti (seçili dönem)
 function buildProducts() {
-  const pr = {}, P = (n, u) => pr[fk(n) + '|' + u] || (pr[fk(n) + '|' + u] = { name: n.trim(), unit: u, sq: 0, st: 0, bq: 0, bt: 0 });
+  const pr = {}, P = (n, u) => pr[fk(n) + '|' + u] || (pr[fk(n) + '|' + u] = { name: n.trim(), unit: u, sq: 0, st: 0, bq: 0, bt: 0, wq: 0, gc: 0 });
   const it = i => i.total || round2(i.qty * i.price);
-  sales.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { if (i.gift) return; const o = P(i.prod, i.unit); o.sq += i.qty; o.st += it(i); }));
+  sales.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { const o = P(i.prod, i.unit); if (i.gift) o.gc += i.cost || 0; else { o.sq += i.qty; o.st += it(i); } }));
   purchases.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { const o = P(i.prod, i.unit); o.bq += i.qty; o.bt += it(i); }));
-  const list = Object.values(pr).sort((a, b) => b.st - a.st);
-  let ts = 0, tk = 0;
+  wastes.filter(w => dateFilterPass(w.date)).forEach(w => { P(w.prod, w.unit).wq += w.qty; });
+  const list = Object.values(pr).filter(o => o.sq || o.bq || o.wq).sort((a, b) => b.st - a.st);
+  let ts = 0, tk = 0, tw = 0;
   const rows = list.map(o => {
-    const kar = o.sq && o.bq ? round2(o.sq * (o.st / o.sq - o.bt / o.bq)) : null;
-    ts += o.st; if (kar !== null) tk += kar;
-    return [esc(o.name) + ` <span class="text-slate-400">(${esc(o.unit)})</span>`, o.sq ? round2(o.sq) : '-', o.sq ? formatMoney(o.st / o.sq) : '-', o.sq ? formatMoney(o.st) : '-', o.bq ? round2(o.bq) : '-', o.bq ? formatMoney(o.bt / o.bq) : '-', kar === null ? '-' : colr(kar)];
+    const buy = o.bq ? o.bt / o.bq : 0, sell = o.sq ? o.st / o.sq : 0, fire = round2(o.wq * buy);
+    const kar = o.sq && o.bq ? round2(o.sq * (sell - buy) - fire - o.gc) : null;
+    ts += o.st; tw += fire; if (kar !== null) tk += kar;
+    const unitK = kar !== null && o.sq ? kar / o.sq : null, pct = kar !== null && o.st ? Math.round(kar / o.st * 100) : null;
+    return [esc(o.name) + ` <span class="text-slate-400">(${esc(o.unit)})</span>`, o.sq ? round2(o.sq) : '-', o.sq ? formatMoney(sell) : '-', o.bq ? formatMoney(buy) : '-',
+      o.wq ? `${round2(o.wq)} <span class="text-slate-400">${fire ? formatMoney(fire) : ''}</span>` : '-', unitK === null ? '-' : colr(round2(unitK)), kar === null ? '-' : colr(kar) + (pct === null ? '' : ` <span class="text-slate-400">%${pct}</span>`)];
   });
-  return tbl(['Ürün', 'Satılan', 'Ort. Satış', 'Satış Tutarı', 'Alınan', 'Ort. Alış', 'Tah. Kâr'], rows, ['Toplam', '', '', formatMoney(ts), '', '', colr(tk)]);
+  return tbl(['Ürün', 'Satılan', 'Ort. Satış', 'Ort. Alış', 'Fire', 'Birim Kâr', 'Kâr'], rows, ['Toplam', '', formatMoney(ts), '', tw ? formatMoney(tw) : '', '', colr(round2(tk))]);
 }
 function buildParties(list, key, kind) {
   const m = {};

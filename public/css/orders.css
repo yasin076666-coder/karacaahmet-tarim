@@ -104,3 +104,23 @@
 .sc-camp-new{display:grid;gap:6px}
 .sc-camp-new input{border:1px solid #D8E0D2;background:#F8FAF6;border-radius:10px;padding:8px;font-size:14px;min-height:44px}
 .sc-camp-new .or-btn{justify-content:center;height:44px}
+
+/* Bugünün teslimatları, sipariş zamanı gelenler, otomatik kampanya */
+.or-filter{grid-template-columns:repeat(5,minmax(0,1fr))}
+.today-load{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#213529;color:#fff;border-radius:14px;padding:10px 12px;font-size:13px}
+.today-load b{color:#C3E29E;margin-right:4px}
+.today-load span{background:#ffffff1a;border-radius:9px;padding:3px 8px;font-weight:600}
+.or-dist{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:700;color:#213529;margin:10px 2px 4px}
+.or-dist span{font-size:12px;font-weight:500;color:#66745F}
+.or-sec{font-size:13px;font-weight:700;color:#7F5614;margin:14px 2px 0}
+.due-box details{background:#FBF5E8;border:1px solid #EBCD8C;border-radius:16px;padding:10px 12px}
+.due-box summary{cursor:pointer;font-size:14px;font-weight:700;color:#4F3610;min-height:28px;display:flex;align-items:center;gap:6px}
+.due-box summary b{margin-left:auto;background:#BD8420;color:#fff;border-radius:9px;padding:0 8px;font-size:12px}
+.due-row{display:flex;align-items:center;gap:6px;border-top:1px solid #EBCD8C;padding-top:8px;margin-top:8px}
+.due-row div{flex:1;min-width:0;display:grid}
+.due-row b{font-size:14px;color:#213529}
+.due-row small{font-size:12px;color:#66745F}
+.sc-auto{color:#3B6A21 !important;font-weight:600}
+.sc-camp-auto{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sc-camp-auto input{border:1px solid #D8E0D2;background:#F8FAF6;border-radius:10px;padding:8px;font-size:14px;min-height:44px;min-width:0}
+.today-load.hidden,.due-box.hidden{display:none}

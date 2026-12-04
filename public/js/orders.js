@@ -203,6 +203,8 @@ function renderOrders() {
   const list = document.getElementById('orders-list');
   if (!list) return;
   const open = orders.filter(o => o.state === 'yeni' || o.state === 'hazir');
+  if (orderFilter === 'today') return renderToday(list, open);
+  document.getElementById('today-load').classList.add('hidden');
   const pass = o => orderFilter === 'all' || (orderFilter === 'open' ? (o.state === 'yeni' || o.state === 'hazir') : orderFilter === 'done' ? o.state === 'teslim' : o.state === 'iptal');
   const q = fk(document.getElementById('filter-search')?.value || '');
   const shown = orders.filter(pass).filter(o => !q || fk([o.customer, o.business, o.district, o.contact, ...o.lines.map(l => l.prod)].join(' ')).includes(q))
@@ -211,12 +213,84 @@ function renderOrders() {
   const empty = document.getElementById('orders-empty');
   empty.textContent = orders.length ? 'Bu listede sipariş yok.' : 'Henüz sipariş yok. Siteden gelen WhatsApp mesajını yukarıdaki düğmeyle ekleyin.';
   empty.classList.toggle('hidden', shown.length > 0);
+  orderChrome(open);
+}
+function orderChrome(open) {
+  renderDueCustomers();
   document.querySelectorAll('[data-of]').forEach(b => b.classList.toggle('on', b.dataset.of === orderFilter));
   const badge = document.getElementById('order-badge');
   badge.textContent = open.length; badge.classList.toggle('hidden', !open.length);
   const fresh = orders.filter(o => o.state === 'yeni').length, banner = document.getElementById('order-banner');
   banner.innerHTML = `<i class="fa-solid fa-bell"></i> ${fresh} yeni sipariş bekliyor <span>Gör ›</span>`;
   banner.classList.toggle('hidden', !fresh);
+}
+
+// ---------- Bugünün teslimatları: bugün (ya da gecikmiş) teslim edilecek açık siparişler, ilçeye göre; yükleme özeti ----------
+function renderToday(list, open) {
+  const today = getTodayString();
+  const due = open.filter(o => { const d = deliveryDay(o); return d && toDateStr(d.day) <= today; });
+  const planned = open.filter(o => !deliveryDay(o));
+  const load = {};   // ürün → paket sayısı (yüklenecek)
+  [...due, ...planned].forEach(o => o.lines.forEach(l => { const u = (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [, l.unit || 'adet'])[1], k = l.prod + '|' + u; load[k] = (load[k] || 0) + l.qty; }));
+  const box = document.getElementById('today-load');
+  box.innerHTML = Object.keys(load).length ? '<b>Yüklenecek</b>' + Object.entries(load).map(([k, n]) => { const [p, u] = k.split('|'); return `<span>${round2(n)} ${esc(u)} ${esc(p)}</span>`; }).join('') : '';
+  box.classList.toggle('hidden', !Object.keys(load).length);
+  const group = (arr, title) => {
+    const by = {}; arr.forEach(o => { (by[o.district || 'İlçe belirtilmemiş'] = by[o.district || 'İlçe belirtilmemiş'] || []).push(o); });
+    return Object.keys(by).sort((a, b) => a.localeCompare(b, 'tr')).map(d => `<h4 class="or-dist">${esc(d)} <span>${by[d].length} sipariş</span></h4>` + by[d].map(orderCard).join('')).join('');
+  };
+  list.innerHTML = (due.length ? group(due) : '') + (planned.length ? '<h3 class="or-sec">Sevkiyat günü belirlenecek</h3>' + group(planned) : '');
+  const empty = document.getElementById('orders-empty');
+  empty.textContent = 'Bugün teslim edilecek sipariş yok.';
+  empty.classList.toggle('hidden', due.length + planned.length > 0);
+  orderChrome(open);
+}
+
+// ---------- Sipariş zamanı gelen düzenli müşteriler ----------
+// En az 3 farklı günde alım yapan müşterinin alım aralığının ortancası; son alımdan bu yana bunun 1,5 katı (en az +2 gün) geçtiyse listelenir.
+function dueCustomers(today = getTodayString()) {
+  const by = {};
+  sales.forEach(s => { if (s.customer) (by[fk(s.customer)] = by[fk(s.customer)] || { name: s.customer.trim(), days: new Set() }).days.add(s.date); });
+  const openNames = new Set(orders.filter(o => o.state === 'yeni' || o.state === 'hazir').map(o => fk(o.customer || o.business)));
+  let snooze = {}; try { snooze = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}
+  const dayN = d => Date.parse(d + 'T12:00') / 864e5;
+  return Object.entries(by).map(([k, c]) => {
+    const ds = [...c.days].sort(); if (ds.length < 3) return null;
+    const gaps = ds.slice(1).map((d, i) => dayN(d) - dayN(ds[i])).sort((a, b) => a - b), every = Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)]));
+    const last = ds[ds.length - 1], since = Math.round(dayN(today) - dayN(last));
+    if (since < Math.max(every * 1.5, every + 2) || openNames.has(k) || (snooze[k] && snooze[k] >= today)) return null;
+    return { key: k, name: c.name, every, since, last };
+  }).filter(Boolean).sort((a, b) => b.since / b.every - a.since / a.every);
+}
+function renderDueCustomers() {
+  const box = document.getElementById('due-customers'); if (!box) return;
+  const list = dueCustomers();
+  box.classList.toggle('hidden', !list.length);
+  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce</small></div>
+    <button type="button" class="or-btn or-btn-wa" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp"></i> Sor</button>
+    <button type="button" class="or-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
+}
+function snoozeDue(key) {
+  let s = {}; try { s = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}
+  const d = new Date(); d.setDate(d.getDate() + 3); s[key] = toDateStr(d);
+  try { localStorage.setItem('tp_snooze', JSON.stringify(s)); } catch (e) {}
+  renderDueCustomers();
+}
+function needText(name) {
+  let cat = []; try { cat = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
+  const prices = cat.filter(p => p.price > 0).map(p => `${p.name} ${tlText(p.price)}`).join(', ');
+  return `Merhaba ${name}, marul ihtiyacınız var mı? 🌿` + (prices ? `\nBugünün fiyatı: ${prices} (poşet).` : '') + `\nSipariş için bu mesaja yazmanız ya da yesilhatantalya.com.tr/siparis adresini kullanmanız yeterli.\n${getBiz() || 'Yeşil Hat Antalya'}`;
+}
+function askNeedWhatsApp(key) {
+  const c = dueCustomers().find(x => x.key === key) || { name: key };
+  let tel = getPhones()[key];
+  if (!waPhone(tel)) {
+    tel = (prompt(`${c.name} için cep telefonu (WhatsApp):`) || '').trim();
+    if (!waPhone(tel)) return tel && alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
+    const p = getPhones(); p[key] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} saveMarkets(getMarkets());
+  }
+  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(needText(c.name)), '_blank');
+  snoozeDue(key);
 }
 
 // ---------- İşlemler ----------
@@ -244,13 +318,19 @@ function orderWhatsApp(id) {
 const DELIVERY_CUTOFF = '16:00';                         // bu saate kadar verilen sipariş aynı gün teslim
 const PLANNED_DISTRICTS = ['Döşemealtı', 'Korkuteli'];   // sevkiyat günü ayrıca bildirilir
 const tlText = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+// Siparişin teslim günü (16.00 ve cumartesi kuralı). Sevkiyat günlü ilçede ya da saati bilinmeyende null.
+function deliveryDay(o) {
+  if (PLANNED_DISTRICTS.some(x => fk(x) === fk(o.district)) || !o.time) return null;
+  const late = o.time >= DELIVERY_CUTOFF, day = new Date(o.date + 'T12:00');
+  if (late) day.setDate(day.getDate() + 1);
+  const sat = day.getDay() === 6; if (sat) day.setDate(day.getDate() + 1);   // cumartesi teslimat yok → pazar akşamı
+  return { day, late, sat };
+}
 function deliveryLine(o, now) {
   const d = PLANNED_DISTRICTS.find(x => fk(x) === fk(o.district));
   if (d) return `${d} için sevkiyat gününü size ayrıca bildireceğiz.`;
   if (!o.time) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
-  const late = o.time >= DELIVERY_CUTOFF, day = new Date(o.date + 'T12:00');
-  if (late) day.setDate(day.getDate() + 1);
-  const sat = day.getDay() === 6; if (sat) day.setDate(day.getDate() + 1);   // cumartesi teslimat yok → pazar akşamı
+  const { day, late, sat } = deliveryDay(o);
   const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day);
   const why = sat ? 'Cumartesi teslimat olmadığı için ' : late ? 'Saat 16.00’dan sonra verildiği için ' : '';
   if (when === today) return 'Bugün akşam teslim edilecek.';
@@ -304,21 +384,32 @@ async function orderToSale(id) {
   document.getElementById('sale-date').value = getTodayString();
   const cont = document.getElementById('sale-items-container');
   cont.innerHTML = '';
+  const camp = bulkCampaign(o), perOf = l => num(((l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1] || '1').replace(',', '.')) || 1;
+  const off = (l, p) => camp && p ? round2(Math.max(0, p - camp.discount / perOf(l))) : p;   // poşet başı indirim → adet başına
   o.lines.forEach(l => {
-    const it = orderLineToItem(l), now = sitePriceFor(l) || lastPrice(it.prod, sales) || 0;
+    const it = orderLineToItem(l), now = off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);
     cur.push(now);
     // Talep anında fiyat gösterildiyse o fiyat önerilir (müşteriye söylenen); güncel fiyat ayrıca gösterilir
-    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: orderItemPrice(l) || now || '' });
+    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: off(l, orderItemPrice(l)) || now || '' });
   });
   const note = document.getElementById('sale-order-price');
+  note.innerHTML = '';
+  if (camp) { note.innerHTML = `🎁 Kampanya uygulandı: <b>${esc(camp.title)}</b> (${camp.minQty}+ poşet, poşet başı ${tlText(camp.discount)} indirim)<br>`; note._cur = cur; note.classList.remove('hidden'); }
   if (quote) {
     const nowTotal = round2(o.lines.reduce((t, l, i) => t + orderLineToItem(l).qty * cur[i], 0));
-    const differs = cur.every(Boolean) && nowTotal !== quote;
-    note.innerHTML = `Talep anında <b>${formatMoney(quote)}</b>` + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b> <button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi');
+    const base = camp ? round2(o.lines.reduce((t, l) => t + orderLineToItem(l).qty * off(l, orderItemPrice(l)), 0)) : quote;   // indirim varsa talep tutarı da indirimli karşılaştırılır
+    const differs = cur.every(Boolean) && nowTotal !== base;
+    note.innerHTML += `Talep anında <b>${formatMoney(quote)}</b>` + (camp ? ` · indirimli <b>${formatMoney(base)}</b>` : '') + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b> <button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi');
     note._cur = cur; note.classList.remove('hidden');
   }
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
+}
+// Toplu sipariş kampanyası: siparişteki toplam paket sayısına uyan en yüksek indirimli etkin kampanya
+function bulkCampaign(o) {
+  let list = []; try { list = JSON.parse(localStorage.getItem('tp_sitecamps') || '[]'); } catch (e) {}
+  const total = o.lines.reduce((t, l) => t + num(l.qty), 0);
+  return list.filter(c => c.active !== false && c.minQty > 0 && c.discount > 0 && total >= c.minQty).sort((a, b) => b.discount - a.discount)[0] || null;
 }
 // Talep anındaki tutar (sitede fiyat gösterildiyse): Σ paket × paket fiyatı
 function orderQuote(o) { return o.lines.length && o.lines.every(l => l.price > 0) ? round2(o.lines.reduce((t, l) => t + l.qty * l.price, 0)) : 0; }

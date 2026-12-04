@@ -78,17 +78,19 @@ function sitePublishPrices() { siteSyncPrices(); return sitePublish('Günlük fi
 // ---------- Kampanyalar (sitede yazı olarak gösterilir; fiyatı kendiliğinden değiştirmez) ----------
 function renderSiteCampaigns() {
   const list = siteCat.campaigns || [];
-  document.getElementById('site-camps').innerHTML = list.map((c, i) => `<div class="sc-camp-row${c.active === false ? ' sc-off' : ''}"><div><b>${esc(c.title)}</b>${c.description ? `<small>${esc(c.description)}</small>` : ''}</div>
+  document.getElementById('site-camps').innerHTML = list.map((c, i) => `<div class="sc-camp-row${c.active === false ? ' sc-off' : ''}"><div><b>${esc(c.title)}</b>${c.description ? `<small>${esc(c.description)}</small>` : ''}${c.minQty > 0 && c.discount > 0 ? `<small class="sc-auto">Otomatik: ${c.minQty}+ poşette poşet başı ${siteTl(c.discount)} indirim</small>` : ''}</div>
     <button type="button" class="or-btn" onclick="siteToggleCampaign(${i})">${c.active === false ? 'Göster' : 'Gizle'}</button>
     <button type="button" class="or-btn or-btn-del" aria-label="${esc(c.title)} kampanyasını sil" onclick="siteDeleteCampaign(${i})"><i class="fa-regular fa-trash-can"></i></button></div>`).join('')
     || '<p class="sc-empty">Kampanya yok.</p>';
 }
 async function siteAddCampaign() {
-  const t = document.getElementById('camp-title'), d = document.getElementById('camp-desc');
+  const t = document.getElementById('camp-title'), d = document.getElementById('camp-desc'), mq = document.getElementById('camp-min'), dc = document.getElementById('camp-disc');
   if (!t.value.trim()) return siteMsg('Kampanya başlığını yazın.', 'err');
   siteSyncPrices();
-  siteCat.campaigns = [...(siteCat.campaigns || []), { title: t.value.trim().slice(0, 60), description: d.value.trim().slice(0, 160), active: true }];
-  if (await sitePublish('Kampanya sitede yayınlandı ✓')) { t.value = ''; d.value = ''; }
+  const minQty = Math.max(0, Math.floor(num(mq.value))), discount = round2(Math.max(0, num(dc.value)));
+  if ((minQty > 0) !== (discount > 0)) return siteMsg('Otomatik indirim için hem en az poşet sayısını hem poşet başı indirimi yazın (ya da ikisini de boş bırakın).', 'err');
+  siteCat.campaigns = [...(siteCat.campaigns || []), { title: t.value.trim().slice(0, 60), description: d.value.trim().slice(0, 160), active: true, ...(minQty ? { minQty, discount } : {}) }];
+  if (await sitePublish('Kampanya sitede yayınlandı ✓')) { t.value = ''; d.value = ''; mq.value = ''; dc.value = ''; }
 }
 function siteToggleCampaign(i) { siteSyncPrices(); const c = siteCat.campaigns[i]; c.active = c.active === false; sitePublish(c.active ? 'Kampanya sitede gösteriliyor ✓' : 'Kampanya gizlendi ✓'); }
 function siteDeleteCampaign(i) {
@@ -157,7 +159,10 @@ async function siteDeleteProduct() {
 // ---------- Site fiyatı satış formunda ----------
 // Son okunan katalog cihazda saklanır; sipariş satışa çevrilince fiyat buradan gelir (internet yoksa da).
 function siteCacheSave(cat) {
-  try { localStorage.setItem('tp_sitecat', JSON.stringify((cat.products || []).map(p => ({ name: p.name, unit: p.unit, price: p.price })))); } catch (e) {}
+  try {
+    localStorage.setItem('tp_sitecat', JSON.stringify((cat.products || []).map(p => ({ name: p.name, unit: p.unit, price: p.price }))));
+    localStorage.setItem('tp_sitecamps', JSON.stringify(cat.campaigns || []));   // toplu sipariş indirimi için
+  } catch (e) {}
 }
 async function siteRefreshCache() {
   try { const snap = await siteDb().get(); if (snap.exists) siteCacheSave(snap.data()); } catch (e) {}
