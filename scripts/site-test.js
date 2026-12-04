@@ -278,5 +278,25 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   }
   await ctx10.close();
 
+  console.log('11) Eski adresten yeni alan adına yönlendirme');
+  for (const up of [true, false]) {
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.route(/^https:\/\/(yesilhat-antalya\.web\.app|yesilhatantalya\.com\.tr)\//, async r => {
+      const url = new URL(r.request().url());
+      if (url.hostname === 'yesilhatantalya.com.tr' && !up) return r.abort();   // alan adı henüz açık değil
+      if (url.hostname === 'firestore.googleapis.com') return r.abort();
+      let u = url.pathname; if (u === '/') u = '/index.html'; else if (!path.extname(u)) u += '.html';
+      try { r.fulfill({ status: 200, contentType: { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp' }[path.extname(u)] || 'text/html', body: fs.readFileSync(path.join(ROOT, 'site/public', u)) }); }
+      catch (e) { r.fulfill({ status: 404, body: '' }); }
+    });
+    await c.route('https://firestore.googleapis.com/**', r => r.abort());
+    const q = await c.newPage();
+    await q.goto('https://yesilhat-antalya.web.app/siparis?utm_source=brosur', { waitUntil: 'load' });
+    await q.waitForTimeout(2500);
+    if (up) check(q.url() === 'https://yesilhatantalya.com.tr/siparis?utm_source=brosur' && (await q.inputValue('#order-source')) === 'Broşür', 'yeni adres açıkken eski karekod → yesilhatantalya.com.tr/siparis (kaynak Broşür korunuyor)');
+    else check(q.url().startsWith('https://yesilhat-antalya.web.app/siparis') && await q.locator('.feat, .order-item').count() > 0, 'yeni adres açık değilse yönlendirmiyor, eski adreste çalışıyor');
+    await c.close();
+  }
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

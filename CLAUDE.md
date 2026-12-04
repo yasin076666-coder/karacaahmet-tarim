@@ -9,7 +9,7 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
   - Ortak defter: ana hesap uid `9nEdBlMgTzZsxMF628YBvcPSX072`; Ayarlar > Kullanıcılar'dan eklenenler `users/{ana}/members/{e-posta}` ile aynı defteri kullanır.
   - Pazarcılar: Cari sekmesinde ayrı bölüm; işaret `meta/settings.markets` (`tp_markets`); pazarcıya yeni satışta WhatsApp fiş önerisi (`cards.js`).
   - Asistan kural tabanlı (yapay zekâsız), ses girişi; kesinti ve hediye ürün; sipariş → satışa çevir.
-- **Yeşil Hat Antalya sitesi** (`site/`): https://yesilhat-antalya.web.app (aynı Firebase projesinde 2. Hosting sitesi).
+- **Yeşil Hat Antalya sitesi** (`site/`): https://yesilhatantalya.com.tr (özel alan adı; eski https://yesilhat-antalya.web.app açıldığında yeni adres yanıt veriyorsa aynı sayfaya yönlendirir, `cloud.js` yhMove) (aynı Firebase projesinde 2. Hosting sitesi).
   - Kaynak `site/src/` (pages.js, siparis.js, cloud.js) → `node site/build.mjs` → `site/public/`.
   - Sipariş talebi kimliksiz olarak `users/{ana}/orders/{uuid}`'e yazılır (kurallar sıkı doğrular, en fazla 10 kalem — kural motoru 1000 ifade sınırı), kalemde talep anındaki fiyat (`price`).
   - Katalog/günlük fiyat `site/catalog` belgesi; defterde Sipariş > "Site: ürünler ve günlük fiyat" yönetir.

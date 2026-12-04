@@ -94,6 +94,19 @@ function initContact() {
   });
 }
 
+// Eski adres (web.app / firebaseapp.com) → yesilhatantalya.com.tr, aynı sayfa ve parametrelerle (eski karekodlar da yeni adrese gider).
+// Yeni adres yanıt vermiyorsa (alan adı/sertifika henüz hazır değilse) yönlendirmez; site eski adreste çalışmaya devam eder.
+const YH_DOMAIN = 'https://yesilhatantalya.com.tr';
+function yhMoveTarget(loc) {
+  return /(^|\.)yesilhat-antalya\.(web\.app|firebaseapp\.com)$/.test(loc.hostname) ? YH_DOMAIN + loc.pathname + loc.search + loc.hash : null;
+}
+(function yhMove() {
+  const to = yhMoveTarget(location); if (!to) return;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+  fetch(YH_DOMAIN + '/img/favicon.png', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    .then(() => { clearTimeout(t); location.replace(to); }, () => clearTimeout(t));
+})();
+
 (async function boot() {
   if (document.querySelector('#copy-text')) return initContact();
   const home = document.querySelector('[data-page="home"]');
