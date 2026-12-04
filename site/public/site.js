@@ -37,9 +37,9 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=fd64f6aa">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=48b614e9">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhat-antalya.web.app/img/sef.webp"><script src="/site.js?v=fd64f6aa" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=48b614e9" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -257,7 +257,7 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=fd64f6aa" defer></script>`);
+    </article></main><script src="/site.js?v=48b614e9" defer></script>`);
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)

@@ -1,7 +1,7 @@
 // ================= SİTE ÜRÜNLERİ VE GÜNLÜK FİYAT (Yeşil Hat Antalya) =================
 // Site, ürünleri Firestore'daki site/catalog belgesinden okur. Buradaki her değişiklik hemen sitede görünür.
 // Bu belge herkese açık okunur: içine yalnızca sitede görünecek bilgi yazılır.
-const SITE_URL = 'https://yesilhat-antalya.web.app';
+const SITE_URL = 'https://yesilhatantalya.com.tr';
 const SITE_DEFAULT = {
   categories: [{ id: 'yesillikler', name: 'Yeşillikler' }],
   products: [{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/marul.webp', active: 1, is_new: 0 }],
