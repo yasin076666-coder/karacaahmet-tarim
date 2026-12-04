@@ -298,5 +298,47 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await c.close();
   }
 
+  console.log('12) Kampanyalar, Siparişlerim, KVKK, harita');
+  // kampanyayı defterden ekle
+  await dp.evaluate(() => openSiteCatalog()); await dp.waitForSelector('#site-camps');
+  await dp.fill('#camp-title', 'İlk siparişe 1 poşet hediye'); await dp.fill('#camp-desc', 'Yeni müşterilere');
+  await dp.click('text=Kampanya ekle'); await dp.waitForSelector('#site-msg.sc-ok');
+  check((await dp.locator('#site-camps').innerText()).includes('İlk siparişe 1 poşet hediye'), 'defterden kampanya eklendi');
+  const c12 = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await c12.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+  await c12.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
+  p = await c12.newPage(); const e12 = []; p.on('pageerror', e => e12.push(e.message));
+  await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await p.waitForFunction(() => document.querySelector('.op-camp'));
+  check((await p.locator('.op-camp').innerText()).includes('İlk siparişe 1 poşet hediye'), 'sipariş ekranında kampanya bandı');
+  await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); await p.waitForFunction(() => document.querySelector('.campaign-grid'));
+  check((await p.locator('.campaign-grid').innerText()).includes('Yeni müşterilere'), 'ana sayfada kampanya');
+  check(await p.locator('.dmap svg circle.near').count() >= 4 && await p.locator('.dmap svg circle.far').count() >= 2, 'ana sayfada teslimat haritası (4 her gün, 2 sevkiyat günüyle)');
+  await dp.evaluate(() => siteToggleCampaign(0)); await dp.waitForTimeout(800);
+  await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await p.waitForTimeout(900);
+  check(await p.locator('.op-camp').count() === 0, 'gizlenen kampanya sitede görünmüyor');
+  // Siparişlerim
+  await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await p.waitForFunction(() => document.querySelector('.feat [data-price]'));
+  check((await p.locator('#order-form .fine a[href="/kvkk"]').count()) === 1, 'sipariş formunda KVKK aydınlatma metni bağlantısı');
+  const id12 = await placeOrder(p, 'kivircik-marul');
+  check(await p.locator('.receipt-mine[href="/siparislerim"]').count() === 1, 'onay sayfasında "Siparişlerim" bağlantısı');
+  await p.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' }); await p.waitForSelector('.mo-card .mo-state');
+  check((await p.locator('.mo-card').first().innerText()).includes('2 poşet Kıvırcık Marul') && (await p.locator('.mo-state').first().innerText()) === 'Alındı', 'Siparişlerim: yeni sipariş "Alındı"');
+  await dp.evaluate(() => closeModal('site-modal'));
+  await dp.waitForFunction(x => orders.some(o => o.id === x), id12, { timeout: 15000 });
+  await dp.evaluate(x => setOrderState(x, 'hazir'), id12); await dp.waitForTimeout(1500);
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.mo-card .mo-state');
+  check((await p.locator('.mo-state').first().innerText()) === 'Hazırlanıyor', 'defterde "Hazırlanıyor" yapılınca Siparişlerim\'de "Hazırlanıyor"');
+  await p.click('.mo-again'); await p.waitForURL('**/siparis'); await p.waitForFunction(() => document.querySelector('.cart-line'));
+  check((await p.locator('.cart-line').first().innerText()).includes('Kıvırcık Marul'), '"Tekrar sipariş ver" sepeti dolduruyor');
+  // kurallar
+  check((await api(`${DOCS}/orderStatus/${id12}`)).status === 200, 'durum kodu bilen herkese açık (yalnızca o sipariş)');
+  check((await api(`${DOCS}/orderStatus`)).status === 403, 'durum listesi kimseye açık değil');
+  check((await api(`${DOCS}/orderStatus/${id12}?updateMask.fieldPaths=state`, { method: 'PATCH', body: JSON.stringify({ fields: { state: { stringValue: 'teslim' } } }) })).status === 403, 'ziyaretçi durumu değiştiremiyor');
+  // KVKK
+  await p.goto('http://localhost:8820/kvkk', { waitUntil: 'load' });
+  check((await p.locator('h1').innerText()) === 'KVKK Aydınlatma Metni' && (await p.locator('main').innerText()).includes('KVKK m. 11'), 'KVKK sayfası açılıyor');
+  check(e12.length === 0, 'sayfa hatası yok ' + e12.slice(0, 2));
+  await c12.close();
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

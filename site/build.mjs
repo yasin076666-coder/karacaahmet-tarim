@@ -12,12 +12,19 @@ const bundle = `const YH_DEFAULT_CATALOG = ${JSON.stringify(defaultCatalog)};\n$
 const v = crypto.createHash('sha1').update(bundle + fs.readFileSync(dir + 'public/style.css')).digest('hex').slice(0, 8);
 // Sayfaları sunucuda üretmek için pages.js'i tarayıcısız çalıştır
 const ctx = { URLSearchParams }; vm.createContext(ctx);
-vm.runInContext(read('pages.js') + '\nthis.api = { renderStorefront, renderOrderPage, contactPage, whatsapp, contactMessage };', ctx);
-const { renderStorefront, renderOrderPage, contactPage, whatsapp, contactMessage } = ctx.api;
+vm.runInContext(read('pages.js') + '\nthis.api = { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage };', ctx);
+const { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage } = ctx.api;
 const cats = new Map(defaultCatalog.categories.map(c => [c.id, c.name]));
 const home = renderStorefront({ categories: defaultCatalog.categories, products: defaultCatalog.products.map(p => ({ ...p, category: cats.get(p.category_id) })),
   campaigns: [], canManage: false, chat: whatsapp(null, contactMessage) });
 const out = (f, s) => fs.writeFileSync(dir + 'public/' + f, s.replaceAll('__V__', v));
 out('index.html', home);
+out('siparislerim.html', renderMyOrders({ chat: whatsapp(null, contactMessage) }));
+out('kvkk.html', renderKvkk());
+// Google: arama motoru dosyaları
+const SITE = 'https://yesilhatantalya.com.tr';
+fs.writeFileSync(dir + 'public/robots.txt', `User-agent: *\nAllow: /\nDisallow: /iletisim\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(dir + 'public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+  ['/', '/siparis', '/kvkk'].map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n') + '\n</urlset>\n');
 out('siparis.html', renderOrderPage({ categories: defaultCatalog.categories, products: defaultCatalog.products.map(p => ({ ...p, category: cats.get(p.category_id) })), chat: whatsapp(null, contactMessage) })); out('iletisim.html', contactPage(null, contactMessage)); out('site.js', bundle);
 console.log('site üretildi, sürüm', v);

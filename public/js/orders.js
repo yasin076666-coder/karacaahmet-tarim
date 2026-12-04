@@ -223,7 +223,13 @@ function renderOrders() {
 function findOrder(id) { return orders.find(o => o.id === id); }
 function setOrderState(id, state) {
   const o = findOrder(id); if (!o) return;
-  o.state = state; saveAll(); renderOrders();
+  o.state = state; saveAll(); renderOrders(); publishOrderStatus(o);
+}
+// Sitedeki "Siparişlerim" sayfası durumu buradan okur (yalnızca sipariş kodunu bilen müşteri görür)
+function publishOrderStatus(o) {
+  if (!o || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(o.id) || !(window.firebase && firebase.apps.length && firebase.auth().currentUser)) return;
+  firebase.firestore().collection('orderStatus').doc(o.id)
+    .set({ state: o.state, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(e => console.warn('Sipariş durumu siteye yazılamadı:', e.message));
 }
 function deleteOrder(id) {
   const o = findOrder(id); if (!o) return;
@@ -332,7 +338,7 @@ function useCurrentOrderPrices() {
     const created = sales.find(s => !before.has(s.id));
     if (forOrder && created) {
       const o = findOrder(forOrder);
-      if (o) { o.saleId = created.id; o.state = 'teslim'; saveAll(); }
+      if (o) { o.saleId = created.id; o.state = 'teslim'; saveAll(); publishOrderStatus(o); }
       renderOrders();
     }
     return r;

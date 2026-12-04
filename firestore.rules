@@ -62,6 +62,17 @@ service cloud.firestore {
         && validSiteOrder(request.resource.data, docId);
     }
 
+    // Sipariş durumu (sitedeki "Siparişlerim"): yalnızca kodu bilen okur (liste yok), yalnızca defter yazar.
+    match /orderStatus/{id} {
+      allow get: if id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+      allow delete: if canUse(siteOwner());
+      allow create, update: if canUse(siteOwner())
+        && id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && request.resource.data.keys().hasOnly(['state', 'updatedAt'])
+        && request.resource.data.state in ['yeni', 'hazir', 'teslim', 'iptal']
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Site kataloğu: herkes okur, yalnızca defter sahibi yazar.
     match /site/{doc} {
       allow read: if true;

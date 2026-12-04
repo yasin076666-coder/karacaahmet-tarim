@@ -34,6 +34,7 @@ async function openSiteCatalog() {
 }
 
 function renderSiteCatalog() {
+  renderSiteCampaigns();
   const d = siteCat.priceDate;
   document.getElementById('site-date').textContent = d ? (d === getTodayString() ? 'Fiyatlar bugün güncellendi' : 'Son fiyat güncellemesi: ' + d.split('-').reverse().join('.')) : 'Henüz fiyat girilmedi';
   document.getElementById('site-list').innerHTML = siteCat.products.map(p => `
@@ -73,6 +74,27 @@ function siteSyncPrices() {
   document.querySelectorAll('[data-price]').forEach(el => { const p = siteCat.products.find(x => x.id === el.dataset.price); if (p) p.price = round2(num(el.value)); });
 }
 function sitePublishPrices() { siteSyncPrices(); return sitePublish('Günlük fiyatlar sitede yayınlandı ✓'); }
+
+// ---------- Kampanyalar (sitede yazı olarak gösterilir; fiyatı kendiliğinden değiştirmez) ----------
+function renderSiteCampaigns() {
+  const list = siteCat.campaigns || [];
+  document.getElementById('site-camps').innerHTML = list.map((c, i) => `<div class="sc-camp-row${c.active === false ? ' sc-off' : ''}"><div><b>${esc(c.title)}</b>${c.description ? `<small>${esc(c.description)}</small>` : ''}</div>
+    <button type="button" class="or-btn" onclick="siteToggleCampaign(${i})">${c.active === false ? 'Göster' : 'Gizle'}</button>
+    <button type="button" class="or-btn or-btn-del" aria-label="${esc(c.title)} kampanyasını sil" onclick="siteDeleteCampaign(${i})"><i class="fa-regular fa-trash-can"></i></button></div>`).join('')
+    || '<p class="sc-empty">Kampanya yok.</p>';
+}
+async function siteAddCampaign() {
+  const t = document.getElementById('camp-title'), d = document.getElementById('camp-desc');
+  if (!t.value.trim()) return siteMsg('Kampanya başlığını yazın.', 'err');
+  siteSyncPrices();
+  siteCat.campaigns = [...(siteCat.campaigns || []), { title: t.value.trim().slice(0, 60), description: d.value.trim().slice(0, 160), active: true }];
+  if (await sitePublish('Kampanya sitede yayınlandı ✓')) { t.value = ''; d.value = ''; }
+}
+function siteToggleCampaign(i) { siteSyncPrices(); const c = siteCat.campaigns[i]; c.active = c.active === false; sitePublish(c.active ? 'Kampanya sitede gösteriliyor ✓' : 'Kampanya gizlendi ✓'); }
+function siteDeleteCampaign(i) {
+  const c = siteCat.campaigns[i]; if (!c || !confirm(`“${c.title}” kampanyası silinsin mi?`)) return;
+  siteSyncPrices(); siteCat.campaigns = siteCat.campaigns.filter((_, j) => j !== i); sitePublish('Kampanya silindi ✓');
+}
 
 // ---------- Ürün formu ----------
 function siteShowForm(show) {

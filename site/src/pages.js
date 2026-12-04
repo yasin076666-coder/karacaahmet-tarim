@@ -29,7 +29,14 @@ const icons = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
 
-function page(title, content, { admin = false, storefront = false } = {}) {
+// Google için yerel işletme bilgisi (arama sonuçlarında ad, telefon, hizmet bölgesi)
+const localBusiness = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: 'Yeşil Hat Antalya',
+  description: 'Antalya’daki işletmelere 10’lu poşetlerle toptan kıvırcık ve düz marul tedariki.', url: 'https://yesilhatantalya.com.tr', telephone: '+905535758560',
+  image: 'https://yesilhatantalya.com.tr/img/sef.webp', logo: 'https://yesilhatantalya.com.tr/img/logo.webp',
+  areaServed: ['Aksu', 'Kepez', 'Konyaaltı', 'Muratpaşa', 'Korkuteli', 'Döşemealtı'].map(n => ({ '@type': 'City', name: n + ', Antalya' })),
+  sameAs: ['https://www.instagram.com/yesilhatantalya/', 'https://www.tiktok.com/@yesilhatantalya'] })}</script>`;
+
+function page(title, content, { admin = false, storefront = false, path = '' } = {}) {
   const description = 'Yeşil Hat Antalya, Antalya’daki işletmelere toptan kıvırcık marul tedarik eder. Ürünleri inceleyin, sipariş talebinizi oluşturun ve WhatsApp’tan iletişime geçin.';
   return `<!doctype html>
 <html lang="tr"><head>
@@ -38,6 +45,7 @@ function page(title, content, { admin = false, storefront = false } = {}) {
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=__V__">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
+${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${path === '/' ? localBusiness : ''}
 ${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=__V__" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
@@ -85,7 +93,7 @@ function orderForm() {
         </div>
         <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
         <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
-        <p class="muted fine">İletişim bilgileriniz sipariş talebinizin takibi için kaydedilir, WhatsApp mesajına eklenir ve sonraki siparişiniz için yalnızca bu telefonda hatırlanır.</p>
+        <p class="muted fine">İletişim bilgileriniz siparişinizi almak ve teslim etmek için kaydedilir; sonraki siparişiniz için yalnızca bu telefonda hatırlanır. <a href="/kvkk" target="_blank">KVKK Aydınlatma Metni</a></p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
         <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
@@ -124,7 +132,7 @@ function renderOrderItem(p) {
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
-function renderOrderPage({ products, chat, featured }) {
+function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   const feat = products.find(p => p.id === featured) || products[0];
   const rest = products.filter(p => p !== feat);
   return page('Sipariş ver | Yeşil Hat Antalya', `
@@ -132,8 +140,9 @@ function renderOrderPage({ products, chat, featured }) {
   <span class="op-when">${icon('box')} <span data-when>Bugün akşam teslim</span></span></div></header>
 <main id="icerik" class="order-app op-wrap" data-page="siparis">
   <h1>Kaç poşet <em>istersiniz?</em></h1>
-  <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button></p>
+  <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button> · <a class="link" href="/siparislerim">Siparişlerim</a></p>
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
+  ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
   <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
@@ -143,9 +152,62 @@ function renderOrderPage({ products, chat, featured }) {
 </main>
 <a class="checkout-bar" href="#siparis" data-cart-link><span class="cb-text"><span class="cb-total">Sepet</span><small data-cb-sub></small></span><span class="cb-count" id="cart-count" hidden></span><b data-cb-go>Devam et</b></a>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer class="oa-foot"><div class="op-wrap"><span>Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
-`, { storefront: true });
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/siparislerim">Siparişlerim</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
+`, { storefront: true, path: '/siparis' });
 }
+
+// /siparislerim: bu telefondan verilen siparişler ve durumları (liste telefonda tutulur, durum Firestore'dan okunur)
+function renderMyOrders({ chat }) {
+  return page('Siparişlerim | Yeşil Hat Antalya', `
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
+<main id="icerik" class="order-app op-wrap" data-page="siparislerim">
+  <h1>Sipariş<em>lerim</em></h1>
+  <p class="op-sub">Bu telefondan verdiğiniz siparişler. Durum, biz güncelledikçe değişir.</p>
+  <div id="my-orders" class="my-orders" aria-live="polite"><p class="muted">Yükleniyor…</p></div>
+</main>
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
+`, { storefront: true, path: '/siparislerim' });
+}
+
+// /kvkk: kişisel verilerin korunması aydınlatma metni
+function renderKvkk() {
+  return page('KVKK Aydınlatma Metni | Yeşil Hat Antalya', `
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
+<main id="icerik" class="order-app op-wrap legal">
+  <h1>KVKK Aydınlatma Metni</h1>
+  <p>6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) uyarınca, veri sorumlusu sıfatıyla <b>Yeşil Hat Antalya</b> olarak kişisel verilerinizi aşağıda açıklanan şekilde işliyoruz.</p>
+  <h2>İşlenen veriler</h2>
+  <p>Sipariş formunda verdiğiniz işletme adı ve türü, yetkili adı, iletişim telefonu, ilçe, sipariş notu; sipariş ettiğiniz ürünler, miktarlar, sipariş tarihi ve saati. Sitenin hangi kaynaktan açıldığı (örneğin broşür, kartvizit) de siparişe eklenir.</p>
+  <h2>İşleme amaçları ve hukuki sebep</h2>
+  <p>Verileriniz siparişinizi almak, hazırlamak ve teslim etmek, sizinle WhatsApp veya telefonla iletişim kurmak, sipariş ve cari hesap kayıtlarını tutmak amacıyla işlenir. Hukuki sebep; bir sözleşmenin kurulması ve ifası (KVKK m. 5/2-c), hukuki yükümlülüklerimizin yerine getirilmesi (m. 5/2-ç) ve meşru menfaatimizdir (m. 5/2-f).</p>
+  <h2>Aktarım</h2>
+  <p>Veriler, sipariş sisteminin barındırıldığı Google Firebase hizmetinin Avrupa’daki sunucularında saklanır. Bu nedenle verileriniz yurt dışına aktarılmış olur (KVKK m. 9). Siparişinizi WhatsApp üzerinden onayladığımızda mesajlaşma hizmeti olarak WhatsApp kullanılır. Verileriniz bunlar dışında üçüncü kişilerle paylaşılmaz, satılmaz.</p>
+  <h2>Telefonunuzda tutulan bilgiler</h2>
+  <p>Sonraki siparişlerinizi kolaylaştırmak için işletme bilgileriniz, son sepetiniz ve verdiğiniz siparişlerin listesi yalnızca sizin telefonunuzun tarayıcısında saklanır. Tarayıcı verilerini silerek bunları kaldırabilirsiniz.</p>
+  <h2>Saklama süresi</h2>
+  <p>Sipariş ve cari hesap kayıtları, ilgili mevzuatın öngördüğü süreler boyunca saklanır; süre dolduğunda silinir veya anonim hale getirilir.</p>
+  <h2>Haklarınız</h2>
+  <p>KVKK m. 11 uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme, işlemeye itiraz etme ve zarara uğramanız hâlinde tazminat talep etme haklarına sahipsiniz. Başvurularınızı WhatsApp veya telefon ile <b>0553 575 85 60</b> numarasına iletebilirsiniz.</p>
+  <p class="muted fine">Son güncelleme: Aralık 2026</p>
+</main>
+`, { path: '/kvkk' });
+}
+
+// Teslimat haritası (şematik): ilçe merkezlerinin yaklaşık konumları; deniz güneyde
+const deliveryMap = (() => {
+  // [ad, boylam, enlem, sevkiyat günüyle mi, etiket yönü: r sağ / l sol / b alt]
+  const pts = [['Korkuteli', 30.20, 37.07, 1, 'r'], ['Döşemealtı', 30.60, 37.03, 1, 'r'], ['Kepez', 30.71, 36.94, 0, 'l'], ['Aksu', 30.85, 36.95, 0, 'b'], ['Muratpaşa', 30.73, 36.88, 0, 'b'], ['Konyaaltı', 30.63, 36.87, 0, 'l']];
+  const X = lon => 30 + (lon - 30.1) * 420, Y = lat => 30 + (37.15 - lat) * 640;
+  const dots = pts.map(([n, lon, lat, far, d]) => { const x = X(lon), y = Y(lat);
+    const [tx, ty, an] = d === 'r' ? [x + 13, y + 4, 'start'] : d === 'l' ? [x - 13, y + 4, 'end'] : [x, y + 24, 'middle'];
+    return `<g><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${far ? 7 : 9}" class="${far ? 'far' : 'near'}"/><text x="${tx.toFixed(0)}" y="${ty.toFixed(0)}" text-anchor="${an}">${n}</text></g>`; }).join('');
+  return `<svg viewBox="30 0 360 260" role="img" aria-label="Teslimat bölgeleri haritası: Aksu, Kepez, Konyaaltı, Muratpaşa her gün; Korkuteli ve Döşemealtı sevkiyat günüyle">
+    <path class="sea" d="M0 230 C60 222 120 226 180 222 C230 219 260 228 300 224 C340 220 370 226 400 222 L400 260 L0 260Z"/>
+    <text class="sea-t" x="320" y="250">Akdeniz</text>${dots}
+    <g class="key"><circle cx="56" cy="18" r="6" class="near"/><text x="67" y="23">Her gün</text><circle cx="150" cy="18" r="5" class="far"/><text x="161" y="23">Sevkiyat günüyle</text></g></svg>`;
+})();
 
 function renderStorefront({ categories, products, campaigns, canManage, chat }) {
   return page('Yeşil Hat Antalya | İşletmelere Toptan Tedarik', `
@@ -209,6 +271,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
     <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir.</p></div>
+    <figure class="dmap">${deliveryMap}<figcaption>Şematik gösterimdir, ölçekli değildir.</figcaption></figure>
     <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
     <div><h3>Sevkiyat günü bildirilir</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
   </div></section>
@@ -227,7 +290,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 <div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="/siparis">${icon('basket')} <span>Sipariş ver</span></a></div>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
 <footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/iletisim">WhatsApp iletişim</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>
-`, { storefront: true });
+`, { storefront: true, path: '/' });
 }
 
 function renderMessage(title, message, href = '/', label = 'Siteye dön') {
@@ -248,7 +311,7 @@ function contactPage(env, message, orderId = '') {
       <div class="contact-symbol">${icon(orderId ? 'basket' : 'chat')}</div>
       <h1>${heading}</h1>
       <p>${orderId ? 'Sipariş özeti hazır. Fiyat ve teslimat gününü görüşmek için mesajı WhatsApp’ta gönderin.' : 'Kıvırcık marulun güncel fiyatını ve işletmenize uygun teslimat gününü sorun.'}</p>
-      ${orderId ? `<p class="receipt-code">Talep kodu <strong>${escapeHtml(orderId)}</strong></p>` : ''}
+      ${orderId ? `<p class="receipt-code">Talep kodu <strong>${escapeHtml(orderId)}</strong></p><a class="receipt-mine" href="/siparislerim">Siparişlerim: durumunu takip edin ›</a>` : ''}
       <a class="button wide" href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp sohbetini aç</a>
       <details class="contact-alternatives"><summary>Sohbet açılmadı mı?</summary>
         <p>Telefonda uygulamayı, bilgisayarda WhatsApp Web’i seçebilirsiniz. Instagram veya TikTok içindeyseniz sayfayı telefonunuzun tarayıcısında açmayı deneyin.</p>

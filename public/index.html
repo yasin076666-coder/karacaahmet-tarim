@@ -570,6 +570,15 @@
         <p id="site-date" class="text-slate-500"></p>
         <div id="site-list" class="space-y-2"></div>
         <button type="button" onclick="sitePublishPrices()" class="w-full py-2.5 text-white bg-slate-900 rounded-xl font-bold">Günlük fiyatları yayınla</button>
+        <div class="sc-camp">
+          <h4 class="font-bold text-slate-800">Kampanyalar <span class="text-slate-400 font-normal">(sitede ana sayfada ve sipariş ekranında görünür)</span></h4>
+          <div id="site-camps" class="space-y-1.5"></div>
+          <div class="sc-camp-new">
+            <input id="camp-title" maxlength="60" placeholder="Başlık (örn. İlk siparişe 1 poşet hediye)">
+            <input id="camp-desc" maxlength="160" placeholder="Açıklama (isteğe bağlı)">
+            <button type="button" onclick="siteAddCampaign()" class="or-btn or-btn-main"><i class="fa-solid fa-plus"></i> Kampanya ekle</button>
+          </div>
+        </div>
         <div class="flex gap-2">
           <button type="button" onclick="siteEditProduct('')" class="w-1/2 py-2 bg-emerald-50 text-emerald-800 rounded-xl font-semibold"><i class="fa-solid fa-plus"></i> Ürün ekle</button>
           <button type="button" onclick="closeModal('site-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Kapat</button>

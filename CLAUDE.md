@@ -13,6 +13,7 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
   - Kaynak `site/src/` (pages.js, siparis.js, cloud.js) → `node site/build.mjs` → `site/public/`.
   - Sipariş talebi kimliksiz olarak `users/{ana}/orders/{uuid}`'e yazılır (kurallar sıkı doğrular, en fazla 10 kalem — kural motoru 1000 ifade sınırı), kalemde talep anındaki fiyat (`price`).
   - Katalog/günlük fiyat `site/catalog` belgesi; defterde Sipariş > "Site: ürünler ve günlük fiyat" yönetir.
+  - `/siparislerim`: telefondaki sipariş listesi + durum (`orderStatus/{kod}`, yalnızca kodu bilen okur, defter `publishOrderStatus` ile yazar). `/kvkk`: aydınlatma metni. Kampanyalar `site/catalog.campaigns` (defter > Site penceresi). `robots.txt`, `sitemap.xml` build.mjs üretir.
   - `/siparis`: sade sipariş ekranı (ürün listesi + sepet + form; ana sayfa "Sipariş oluştur" buraya gider). `/b` → `/siparis?utm_source=brosur` (broşür QR, kaynak "Broşür"); `/m` → `/siparis?utm_source=magnet` (magnet, `scripts/magnet.py`); `/k` → kaynak "Kartvizit" (`scripts/kartvizit.py`). WhatsApp 905535758560.
 - **Bildirim**: `functions/notifyNewOrder` (europe-west1, Blaze) bugünün yeni siparişinde `users/{ana}/push` aboneliklerine Web Push; VAPID gizli anahtarı Secret Manager `VAPID_PRIVATE`.
 - **Görsel arşivi**: `site/public/img/arsiv/` (düz marul fotoğrafları, liste `site/ARSIV.md`).

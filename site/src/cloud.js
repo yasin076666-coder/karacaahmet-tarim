@@ -72,9 +72,42 @@ async function saveOrder(order) {
   if (res.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
   throw new Error((err.error && err.error.message) || 'HTTP ' + res.status);
 }
+// ---------- Siparişlerim: liste bu telefonda, durum orderStatus/{kod} belgesinden (yalnızca kodu bilen okur) ----------
+const MY_KEY = 'yeşil-hat-siparislerim';
+const myOrders = () => { try { const l = JSON.parse(localStorage.getItem(MY_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+function rememberOrder(o) {
+  const now = new Date(), total = o.lines.every(l => l.price > 0) ? o.lines.reduce((t, l) => t + l.qty * l.price, 0) : 0;
+  const entry = { id: o.id, at: now.toISOString(), business: o.business, lines: o.lines.map(({ prod, qty, unit }) => ({ prod, qty, unit })), cart: o.cart || [], total };
+  try { localStorage.setItem(MY_KEY, JSON.stringify([entry, ...myOrders().filter(x => x.id !== o.id)].slice(0, 30))); } catch (e) {}
+}
+async function orderState(id) {
+  try {
+    const res = await fetch(`${YH.base}${YH_DOCS}/orderStatus/${id}?key=${YH.key}`, { cache: 'no-store' });
+    if (!res.ok) return 'yeni';
+    return fsDec((await res.json()).fields.state) || 'yeni';
+  } catch (e) { return ''; }
+}
+const STATE_TR = { yeni: 'Alındı', hazir: 'Hazırlanıyor', teslim: 'Teslim edildi', iptal: 'İptal edildi', '': 'Durum alınamadı' };
+async function renderMine() {
+  const box = document.querySelector('#my-orders'), list = myOrders();
+  if (!list.length) { box.innerHTML = '<div class="mo-card"><p class="muted">Bu telefondan henüz sipariş verilmedi.</p><a class="button primary" href="/siparis">Sipariş ver</a></div>'; return; }
+  const states = await Promise.all(list.map(o => orderState(o.id)));
+  box.innerHTML = list.map((o, i) => {
+    const d = new Date(o.at), when = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) + ' · ' + d.toTimeString().slice(0, 5);
+    const lines = o.lines.map(l => `${l.qty} ${escapeHtml((String(l.unit).match(/^\s*1\s+([^\s·]+)/) || [, '×'])[1])} ${escapeHtml(l.prod)}`).join(', ');
+    return `<article class="mo-card"><div class="mo-top"><b>${escapeHtml(when)}</b><span class="mo-state s-${states[i] || 'x'}">${STATE_TR[states[i]] || STATE_TR.yeni}</span></div>
+      <p class="mo-lines">${lines}</p><div class="mo-foot"><strong>${o.total ? tl(o.total) : ''}</strong>${o.cart.length ? `<button type="button" class="mo-again" data-again="${i}">Tekrar sipariş ver</button>` : ''}</div></article>`;
+  }).join('');
+  box.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => {
+    try { sessionStorage.setItem('yeşil-hat-sepet', JSON.stringify(list[Number(b.dataset.again)].cart)); } catch (e) {}
+    location.href = '/siparis';
+  }));
+}
+
 window.yhSubmitOrder = async (order, message) => {
   let saved = true;
   try { await saveOrder(order); } catch (e) { saved = false; console.error('Sipariş kaydedilemedi:', e.message); }
+  if (saved) rememberOrder(order);
   // Kayıt başarısız olsa da müşteri WhatsApp mesajıyla talebini iletebilir (defterde "yapıştır" ile eklenir)
   showPage(contactPage(null, message, saved ? order.id : ''));
   if (!saved) document.querySelector('.contact-card h1').textContent = 'Talebinizi WhatsApp’tan iletin';
@@ -109,6 +142,7 @@ function yhMoveTarget(loc) {
 
 (async function boot() {
   if (document.querySelector('#copy-text')) return initContact();
+  if (document.querySelector('[data-page="siparislerim"]')) return renderMine();
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
   const live = await loadCatalog();
