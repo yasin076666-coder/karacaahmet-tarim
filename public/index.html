@@ -550,6 +550,9 @@
           <label class="sc-f">Müşteri türü<select id="stmt-type" onchange="stmtSetType(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><option value="">Normal müşteri</option><option value="pazarci">Pazarcı</option><option value="yemek">Yemek şirketi</option></select></label>
           <label class="sc-f">Borç limiti (₺)<input id="stmt-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" onchange="stmtSetLimit(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"></label>
         </div>
+        <div id="stmt-days-wrap" class="hidden"><div class="font-semibold text-slate-600 mb-1">Pazar günleri <span class="font-normal text-slate-400">(bir gün önce “Sipariş zamanı gelenler”de hatırlatılır)</span></div>
+          <div id="stmt-days" class="flex flex-wrap gap-1.5"></div>
+        </div>
         <div><div class="font-semibold text-slate-600 mb-1">Özel fiyatlar <span class="font-normal text-slate-400">(satışta bu fiyat önerilir)</span></div>
           <div id="stmt-prices" class="flex flex-wrap gap-1.5 mb-1.5"></div>
           <div class="flex gap-1.5"><input id="stmt-pprod" placeholder="Ürün (örn. Kıvırcık)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><input id="stmt-pval" type="number" min="0" step="any" inputmode="decimal" placeholder="Fiyat ₺" class="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddPrice()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>

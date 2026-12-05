@@ -300,29 +300,39 @@ function dueCustomers(today = getTodayString()) {
   const openNames = new Set(orders.filter(o => o.state === 'yeni' || o.state === 'hazir').map(o => fk(o.customer || o.business)));
   let snooze = {}; try { snooze = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}
   const dayN = d => Date.parse(d + 'T12:00') / 864e5;
-  return Object.entries(by).map(([k, c]) => {
-    const ds = [...c.days].sort(); if (ds.length < 3) return null;
+  const ct = getCust(), dow = new Date(today + 'T12:00').getDay(), yest = toDateStr(new Date(Date.parse(today + 'T12:00') - 864e5));
+  const hasDays = k => ct[k] && ct[k].type === 'pazarci' && (ct[k].days || []).length;
+  // Pazar günü seçili pazarcı: yarın (yoksa bugün) pazarı varsa ve o pazar için alım yapmadıysa
+  const markets = Object.keys(ct).filter(hasDays).map(k => {
+    const ds = ct[k].days, off = ds.includes((dow + 1) % 7) ? 1 : ds.includes(dow) ? 0 : -1; if (off < 0) return null;
+    const from = off ? today : yest, bought = by[k] && [...by[k].days].some(d => d >= from);
+    if (bought || openNames.has(k) || (snooze[k] && snooze[k] >= today)) return null;
+    return { key: k, name: ct[k].name, market: DAYS_TR[(dow + off) % 7], when: off ? 'Yarın' : 'Bugün' };
+  }).filter(Boolean);
+  return markets.concat(Object.entries(by).map(([k, c]) => {
+    const ds = [...c.days].sort(); if (ds.length < 3 || hasDays(k)) return null;
     const gaps = ds.slice(1).map((d, i) => dayN(d) - dayN(ds[i])).sort((a, b) => a - b), every = Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)]));
     const last = ds[ds.length - 1], since = Math.round(dayN(today) - dayN(last));
     if (since < Math.max(every * 1.5, every + 2) || openNames.has(k) || (snooze[k] && snooze[k] >= today)) return null;
     return { key: k, name: c.name, every, since, last };
-  }).filter(Boolean).sort((a, b) => b.since / b.every - a.since / a.every);
+  }).filter(Boolean).sort((a, b) => b.since / b.every - a.since / a.every));
 }
 function renderDueCustomers() {
   const box = document.getElementById('due-customers'); if (!box) return;
   const list = dueCustomers();
   box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce</small></div>
+  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? `Pazarcı · ${c.when} pazarı var (${c.market})` : `Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
     <button type="button" class="or-btn or-btn-wa" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp"></i> Sor</button>
     <button type="button" class="or-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
 }
 function snoozeDue(key) {
   let s = {}; try { s = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}
-  const d = new Date(); d.setDate(d.getDate() + 3); s[key] = toDateStr(d);
+  const d = new Date(); d.setDate(d.getDate() + (custInfo(key).days ? 0 : 3)); s[key] = toDateStr(d);   // pazarcı: yalnız bugün sorma
   try { localStorage.setItem('tp_snooze', JSON.stringify(s)); } catch (e) {}
   renderDueCustomers();
 }
-function needText(name) {
+function needText(name, c = {}) {
+  if (isMarket(name)) return `Merhaba ${name}, ${c.market ? (c.when === 'Yarın' ? 'yarınki ' : 'bugünkü ') + c.market + ' pazarı' : 'pazar'} için marul ihtiyacınız var mı? 🌿\nSiparişinizi bu mesaja yazmanız yeterli.`;   // site/işletme bilgisi yok
   let cat = []; try { cat = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
   const prices = cat.filter(p => p.price > 0).map(p => `${p.name} ${tlText(p.price)}`).join(', ');
   return `Merhaba ${name}, marul ihtiyacınız var mı? 🌿` + (prices ? `\nBugünün fiyatı: ${prices} (poşet).` : '') + `\nSipariş için bu mesaja yazmanız ya da yesilhatantalya.com.tr/siparis adresini kullanmanız yeterli.\n${getBiz() || 'Yeşil Hat Antalya'}`;
@@ -335,7 +345,7 @@ function askNeedWhatsApp(key) {
     if (!waPhone(tel)) return tel && alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
     const p = getPhones(); p[key] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} saveMarkets(getMarkets());
   }
-  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(needText(c.name)), '_blank');
+  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(needText(c.name, c)), '_blank');
   snoozeDue(key);
 }
 
@@ -406,18 +416,18 @@ function deliveredText(o, now = new Date()) {
     }
     out.push(`*Toplam bakiye: ${tlText(total)}*`);
   }
-  out.push('', 'Bizi tercih ettiğiniz için teşekkür ederiz. Yeşil Hat Antalya 🌿');
+  out.push('', isMarket(o.customer || o.business) ? 'Teşekkür ederiz.' : 'Bizi tercih ettiğiniz için teşekkür ederiz. Yeşil Hat Antalya 🌿');
   return out.join('\n');
 }
 function orderConfirmText(o, now = new Date()) {
   const name = o.contact || o.business;
   const items = o.lines.map(l => { const u = (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1]; return `${l.qty} ${u ? u + ' ' : '× '}${l.prod}`; }).join(', ');
   if (o.state === 'teslim') return deliveredText(o, now);
-  const quote = orderQuote(o);
+  const quote = orderQuote(o), mk = isMarket(o.customer || o.business);
   return [`✅ *Siparişiniz alındı*`, `Merhaba ${name}, teşekkür ederiz.`, '',
     `🥬 ${items}`, quote ? `💰 Tahmini tutar: ${tlText(quote)}` : null, o.district ? `📍 Teslimat: ${o.district}` : null,
-    `🚚 ${deliveryLine(o, now)}`, `🧾 Sipariş kodu: ${o.id.slice(0, 8)}`, '',
-    'Bir değişiklik olursa bu numaradan yazmanız yeterli.', 'Yeşil Hat Antalya 🌿'].filter(x => x !== null).join('\n');
+    `🚚 ${deliveryLine(o, now)}`, mk ? null : `🧾 Sipariş kodu: ${o.id.slice(0, 8)}`, '',
+    'Bir değişiklik olursa bu numaradan yazmanız yeterli.', mk ? null : 'Yeşil Hat Antalya 🌿'].filter(x => x !== null).join('\n');
 }
 // Satış formunu siparişten doldur. Fiyat: sitedeki günlük fiyat, yoksa o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
 async function orderToSale(id) {

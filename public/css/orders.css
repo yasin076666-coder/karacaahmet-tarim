@@ -145,3 +145,5 @@
 .td-item b{margin-left:auto;font-size:15px}
 .td-warn{background:#FBF5E8;color:#4F3610}
 .td-risk{background:#FBF0EE;color:#8A3627}
+.dy{min-width:44px;height:36px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;font-weight:700}
+.dy.on{background:#31561D;border-color:#31561D;color:#fff}

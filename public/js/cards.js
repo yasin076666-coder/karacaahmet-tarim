@@ -232,7 +232,7 @@ function pdfFromJpegs(jpgs, w, h) {
 function buildStatementPdf() {
   if (!stmtCtx || !stmtCtx.kind || !STMT_L[stmtCtx.kind]) { alert('Önce bir cari veya kart ekstresi açın.'); return; }
   const d = stmtData(); if (!d) { alert('Ekstre verisi hazır değil. Lütfen ekstreyi yeniden açın.'); return; }
-  const biz = getBiz() || 'Hesap Defterim', today = formatDate(getTodayString()), bal = d.closing;
+  const biz = stmtBiz(), today = formatDate(getTodayString()), bal = d.closing;
   const kindLabel = { customer: 'MÜŞTERİ', supplier: 'TEDARİKÇİ', card: 'KART' }[stmtCtx.kind];
   const rng0 = (d.st || d.en) ? `${d.st ? formatDate(d.st) : '...'} - ${d.en ? formatDate(d.en) : '...'}` : 'Tüm zamanlar';
   const rng = rng0 + (d.flabel ? ' · ' + d.flabel : '');
@@ -268,7 +268,7 @@ function buildStatementPdf() {
     const sc = Math.min(276 / li.naturalWidth, 98 / li.naturalHeight), lw = li.naturalWidth * sc, lh = li.naturalHeight * sc;
     g.drawImage(li, M + 24 + 150 - lw / 2, y + 14 + 61 - lh / 2, lw, lh);
   }
-  if (getBiz()) {
+  if (biz) {
     tx(biz, M + 360, y + 70, F('bold', 34), '#fff');
     tx('CARİ HESAP EKSTRESİ', M + 360, y + 108, F('bold', 18), '#6ee7b7');
   } else tx('CARİ HESAP EKSTRESİ', M + 360, y + 86, F('bold', 24), '#6ee7b7');
@@ -334,7 +334,7 @@ function buildStatementPdf() {
   y += 16; g.fillStyle = '#0f172a'; g.fillRect(M, y, W - 2 * M, 3); y += 48;
   tx(d.L[2] + (bal < -0.005 ? ' (fazla ödeme / avans)' : ''), M, y, F('bold', 26), '#0f172a');
   tx(formatMoney(bal), balR, y, F('bold', 30), '#0f172a', 'right'); y += 50;
-  tx('Bu ekstre ' + today + ' tarihinde ' + biz + ' tarafından düzenlenmiştir.', M, y, F('normal', 17), '#94a3b8'); y += 150;
+  tx('Bu ekstre ' + today + ' tarihinde ' + (biz ? biz + ' tarafından ' : '') + 'düzenlenmiştir.', M, y, F('normal', 17), '#94a3b8'); y += 150;
   [[M + 40, 'Düzenleyen'], [W - M - 400, 'Mutabakat / İmza']].forEach(([x, l]) => {
     g.fillStyle = '#94a3b8'; g.fillRect(x, y, 360, 2); tx(l, x + 180, y + 30, F('normal', 18), '#64748b', 'center');
   });
@@ -396,11 +396,13 @@ function remindWhatsApp() {
   if (!num) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
   // Ekstre filtrelerinden bağımsız, tüm zamanların kalan bakiyesi
   const bal = round2(sales.filter(s => fk(s.customer) === fk(name)).reduce((a, s) => a + s.total - (s.paid || 0), 0));
-  const msg = `Merhaba ${name}, ${getBiz() || 'Hesap Defterim'} olarak hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
+  const msg = `Merhaba ${name}, ${isMarket(name) ? '' : (getBiz() || 'Hesap Defterim') + ' olarak '}hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
   window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
 }
 // ---------- Müşteri türleri (pazarcı, yemek şirketi), borç limiti, özel fiyatlar ----------
-// tp_cust = { 'ad küçük harf': { name, type: 'pazarci'|'yemek'|'', limit, prices: { 'ürün küçük harf': fiyat } } }; ayarlarla iki telefona eşitlenir.
+// tp_cust = { 'ad küçük harf': { name, type: 'pazarci'|'yemek'|'', limit, prices: { 'ürün küçük harf': fiyat }, days: [pazar günleri, 0=Pazar] } }; ayarlarla iki telefona eşitlenir.
+// Pazarcılar yalnızca defterde: onlara giden mesajlarda işletme/site bilgisi yazılmaz.
+const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const CUST_TYPES = { pazarci: 'Pazarcı', yemek: 'Yemek şirketi' };
 function getCust() {
   try { const c = JSON.parse(localStorage.getItem('tp_cust') || 'null'); if (c && typeof c === 'object') return c; } catch (e) {}
@@ -417,7 +419,7 @@ const custType = name => custInfo(name).type || '';
 function isMarket(name) { return custType(name) === 'pazarci'; }
 function setCustInfo(name, patch) {
   const c = getCust(), k = fk(name), v = Object.assign({}, c[k], { name: name.trim() }, patch);
-  if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices;
+  if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices; if (v.days && !v.days.length) delete v.days;
   if (Object.keys(v).length > 1) c[k] = v; else delete c[k];
   saveCust(c);
 }
@@ -429,16 +431,24 @@ function addMarket(type = 'pazarci') {
   const tel = (prompt('Cep telefonu (WhatsApp, isteğe bağlı):') || '').trim();
   if (tel) { const p = getPhones(); p[fk(name)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }
   setCustType(name, type);
+  if (type === 'pazarci') { const i = partyNames.customer.findIndex(n => fk(n) === fk(name)); if (i >= 0) openStatement('customer', i); }   // pazar günlerini seçmek için
 }
 // Ekstre penceresi: tür, borç limiti, özel fiyatlar
 const stmtName = () => stmtCtx && partyNames.customer[stmtCtx.ref];
-function stmtSetType(t) { const n = stmtName(); if (n) setCustType(n, t); }
+function stmtSetType(t) { const n = stmtName(); if (n) { setCustType(n, t); renderStmtCust(); } }
+const stmtBiz = () => stmtCtx && stmtCtx.kind === 'customer' && isMarket(stmtName()) ? '' : getBiz();
+function stmtToggleDay(d) {
+  const n = stmtName(); if (!n) return; const ds = new Set(custInfo(n).days || []);
+  ds.has(d) ? ds.delete(d) : ds.add(d); setCustInfo(n, { days: [...ds].sort() }); renderStmtCust(); renderDueCustomers();
+}
 function stmtSetLimit(v) { const n = stmtName(); if (n) { setCustInfo(n, { limit: round2(num(v)) }); applyFilters(); } }
 function renderStmtCust() {
   const n = stmtName(); if (!n) return; const i = custInfo(n);
   document.getElementById('stmt-type').value = i.type || '';
   document.getElementById('stmt-limit').value = i.limit > 0 ? i.limit : '';
-  const pr = i.prices || {};
+  const pr = i.prices || {}, days = i.days || [];
+  document.getElementById('stmt-days-wrap').classList.toggle('hidden', i.type !== 'pazarci');
+  document.getElementById('stmt-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${days.includes(d) ? ' on' : ''}" aria-pressed="${days.includes(d)}" onclick="stmtToggleDay(${d})">${DAYS_TR[d].slice(0, 3)}</button>`).join('');
   document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
 }
 function stmtAddPrice() {
@@ -448,11 +458,12 @@ function stmtAddPrice() {
   p.value = ''; v.value = ''; renderStmtCust();
 }
 function stmtDelPrice(k) { const n = stmtName(); if (!n) return; const pr = Object.assign({}, custInfo(n).prices); delete pr[k]; setCustInfo(n, { prices: pr }); renderStmtCust(); }
-// Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → genel son satış fiyatı
+// Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → aynı gruba (pazarcı / diğer) son satış fiyatı → genel son satış fiyatı
 function custPrice(cust, prod) {
   const sp = (custInfo(cust).prices || {})[fk(prod)]; if (sp > 0) return sp;
   if (cust) { const own = lastPrice(prod, sales.filter(x => fk(x.customer) === fk(cust))); if (own) return own; }
-  return lastPrice(prod, sales);
+  const m = getMarkets(), grp = !!m[fk(cust || '')];
+  return lastPrice(prod, sales.filter(x => !!m[fk(x.customer || '')] === grp)) || lastPrice(prod, sales);
 }
 // Borç riski: toplam açık borç, en eski ödenmemiş satışın yaşı, limit aşımı
 function custRisk(name) {
@@ -474,7 +485,7 @@ function marketSaleText(s) {
   const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
   if (s.paid > 0) out.push(`Ödenen: ${formatMoney(s.paid)}`);
   if (total > 0) { if (prev > 0) out.push(`Önceki bakiye: ${formatMoney(prev)}`); out.push(`*Toplam bakiye: ${formatMoney(total)}*`); }
-  out.push('', `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
+  out.push('', isMarket(s.customer) ? 'Teşekkür ederiz.' : `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
   return out.join('\n');
 }
 function sendMarketWhatsApp(id) {
@@ -541,7 +552,7 @@ function renderStatement() {
   if (!d) { stmtRowsCur = []; return; }
   stmtRowsCur = d.rows;
   updateFilterUi();
-  const biz = getBiz() || 'Hesap Defterim', today = formatDate(getTodayString()), bal = d.closing;
+  const biz = stmtBiz(), today = formatDate(getTodayString()), bal = d.closing;
   const kindLabel = { customer: 'Müşteri', supplier: 'Tedarikçi', card: 'Kart' }[stmtCtx.kind];
   const rng0 = (d.st || d.en) ? `${d.st ? formatDate(d.st) : '...'} - ${d.en ? formatDate(d.en) : '...'}` : 'Tüm zamanlar';
   const rng = rng0 + (d.flabel ? ' · ' + d.flabel : '');
@@ -554,7 +565,7 @@ function renderStatement() {
   <div class="rounded-2xl border border-slate-200 overflow-hidden">
     <div class="bg-slate-900 text-white p-4 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">${logo}
-        <div class="min-w-0">${getBiz() ? `<div class="font-bold text-sm break-words">${esc(getBiz())}</div>` : ''}
+        <div class="min-w-0">${biz ? `<div class="font-bold text-sm break-words">${esc(biz)}</div>` : ''}
           <div class="text-[10px] tracking-widest text-emerald-300">CARİ HESAP EKSTRESİ</div></div></div>
       <div class="text-right text-[10px] text-slate-300 shrink-0"><div>Tarih: ${today}</div><div>Dönem: ${rng}</div></div>
     </div>
@@ -583,7 +594,7 @@ function renderStatement() {
         <tfoot><tr class="font-bold text-xs border-t-2 border-slate-800"><td colspan="2" class="py-2">${d.L[2]}${note}</td><td></td><td class="py-2 text-right">${formatMoney(bal)}</td><td class="no-print"></td></tr></tfoot>
       </table>
     </div>
-    <div class="px-4 pb-3 text-[10px] text-slate-400">Bu ekstre ${today} tarihinde ${esc(biz)} tarafından düzenlenmiştir.</div>
+    <div class="px-4 pb-3 text-[10px] text-slate-400">Bu ekstre ${today} tarihinde ${biz ? esc(biz) + ' tarafından ' : ''}düzenlenmiştir.</div>
     <div class="print-only px-4 pb-6"><div class="grid grid-cols-2 gap-10 pt-12 text-[10px] text-slate-500 text-center"><div class="border-t border-slate-400 pt-1">Düzenleyen</div><div class="border-t border-slate-400 pt-1">Mutabakat / İmza</div></div></div>
   </div>`;
 }
@@ -601,10 +612,10 @@ function delStmtPay(i) {
 function shareStatement() {
   if (!stmtCtx || !stmtCtx.kind || !STMT_L[stmtCtx.kind]) { alert('Önce bir cari veya kart ekstresi açın.'); return; }
   const d = stmtData(); if (!d) { alert('Ekstre verisi hazır değil. Lütfen ekstreyi yeniden açın.'); return; }
-  const biz = getBiz() || 'Hesap Defterim';
+  const biz = stmtBiz();
   const rng0 = (d.st || d.en) ? `${d.st ? formatDate(d.st) : '...'} - ${d.en ? formatDate(d.en) : '...'}` : 'Tüm zamanlar';
   const rng = rng0 + (d.flabel ? ' · ' + d.flabel : '');
-  const txt = `${biz}\nCARİ HESAP EKSTRESİ\n${d.title}\nDönem: ${rng}\nTarih: ${formatDate(getTodayString())}\n\n`
+  const txt = `${biz ? biz + '\n' : ''}CARİ HESAP EKSTRESİ\n${d.title}\nDönem: ${rng}\nTarih: ${formatDate(getTodayString())}\n\n`
     + d.rows.map(r => `${formatDate(r.date)} | ${r.items && r.items.length ? d.L[0] : r.desc} | ${r.inc ? formatMoney(r.inc) : '-' + formatMoney(r.dec)} | ${d.filtered ? 'Kalan' : 'Bakiye'}: ${formatMoney(r.bal)}` + (r.items && r.items.length ? '\n' + r.items.map(i => `   - ${i.prod}: ${i.qty} ${i.unit} × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`).join('\n') : '') + (stLine(r) ? '\n   ' + stLine(r).txt : '')).join('\n')
     + `\n\nToplam ${d.L[0]}: ${formatMoney(d.inc)}\nToplam ${d.L[1]}: ${formatMoney(d.dec)}\n${d.L[2]}: ${formatMoney(d.closing)}`;
   if (navigator.share) navigator.share({ text: txt }).catch(() => {});
