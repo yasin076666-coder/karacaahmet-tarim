@@ -162,17 +162,14 @@ window.addEventListener('DOMContentLoaded', () => {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 });
 
+// Bütün listeleri cihaza yazar (yazılamazsa hata fırlatır)
+function writeLists() {
+  Object.entries({ tp_sales: sales, tp_purchases: purchases, tp_expenses: expenses, tp_cards: cards, tp_cardpay: cardPays, tp_cash: cashMoves, tp_wastes: wastes, tp_orders: orders, tp_trash: trash })
+    .forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v)));
+}
 function saveAll() {
   try {
-    localStorage.setItem('tp_sales', JSON.stringify(sales));
-    localStorage.setItem('tp_purchases', JSON.stringify(purchases));
-    localStorage.setItem('tp_expenses', JSON.stringify(expenses));
-    localStorage.setItem('tp_cards', JSON.stringify(cards));
-    localStorage.setItem('tp_cardpay', JSON.stringify(cardPays));
-    localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
-    localStorage.setItem('tp_wastes', JSON.stringify(wastes));
-    localStorage.setItem('tp_orders', JSON.stringify(orders));
-    localStorage.setItem('tp_trash', JSON.stringify(trash));
+    writeLists();
   } catch (e) {
     alert('Veriler cihaza kaydedilemedi (depolama dolu veya kapalı olabilir). Lütfen hemen yedek alın.');
   }

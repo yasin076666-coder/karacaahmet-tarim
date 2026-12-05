@@ -224,15 +224,7 @@ window.__ktApplyData = function (d) {
   trash = normList(d.trash || [], normTrash);
   const arrived = orders.filter(o => o.state === 'yeni' && !known.has(o.id));
   try {
-    localStorage.setItem('tp_sales', JSON.stringify(sales));
-    localStorage.setItem('tp_purchases', JSON.stringify(purchases));
-    localStorage.setItem('tp_expenses', JSON.stringify(expenses));
-    localStorage.setItem('tp_cards', JSON.stringify(cards));
-    localStorage.setItem('tp_cardpay', JSON.stringify(cardPays));
-    localStorage.setItem('tp_cash', JSON.stringify(cashMoves));
-    localStorage.setItem('tp_wastes', JSON.stringify(wastes));
-    localStorage.setItem('tp_orders', JSON.stringify(orders));
-    localStorage.setItem('tp_trash', JSON.stringify(trash));
+    writeLists();
     if (typeof d.biz === 'string') localStorage.setItem('tp_biz', d.biz);
     if (d.phones && typeof d.phones === 'object') localStorage.setItem('tp_phones', JSON.stringify(d.phones));
     if (d.cust && typeof d.cust === 'object') localStorage.setItem('tp_cust', JSON.stringify(d.cust));

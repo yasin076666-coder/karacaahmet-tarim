@@ -368,7 +368,7 @@
       auth.getRedirectResult().catch(e => say('Google yönlendirmesi tamamlanamadı: ' + (e.message || e), 'error'));
       auth.onAuthStateChanged(authChanged);
       // Kaydetme ve işletme bilgisi değişince buluta da gönder.
-      ['saveAll', 'saveBiz', 'savePhone', 'saveMarkets', 'saveCust'].forEach(name => {
+      ['saveAll', 'saveBiz', 'savePhone', 'saveCust'].forEach(name => {
         const orig = window[name];
         if (typeof orig === 'function') window[name] = function () { const r = orig.apply(this, arguments); setTimeout(pushLocal, 0); return r; };
       });

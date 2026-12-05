@@ -61,7 +61,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); });
   await addSale('Normal Müşteri', 5, 15, 0);
   check(!(await p.locator('#market-wa.show').count()), 'pazarcı olmayan müşteride öneri çıkmıyor');
-  await p.evaluate(() => setMarket('Telefonsuz Pazar', true));
+  await p.evaluate(() => setCustType('Telefonsuz Pazar', 'pazarci'));
   await addSale('Telefonsuz Pazar', 5, 20, 100);
   prompts.push('0533 777 88 99');
   await p.click('#market-wa .mk-send');
@@ -72,7 +72,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   console.log('5) İşareti kaldırma ve kalıcılık');
   await p.reload({ waitUntil: 'networkidle' }); await p.evaluate(() => switchTab('tab-reports', true));
   check((await p.locator('#all-markets').innerText()).includes('Ahmet Pazar'), 'yeniden açınca pazarcılar duruyor');
-  await p.evaluate(() => setMarket('Ahmet Pazar', false));
+  await p.evaluate(() => setCustType('Ahmet Pazar', ''));
   check(!(await p.locator('#all-markets').innerText()).includes('Ahmet Pazar') && (await p.locator('#all-customers').innerText()).includes('Ahmet Pazar'), 'işaret kaldırılınca müşterilere döndü');
   console.log('6) Yemek şirketleri, özel fiyat, borç limiti, çöp kutusu');
   await p.evaluate(() => { setCustType('Ahmet Pazar', 'pazarci'); setCustType('Lezzet Catering', 'yemek'); });
@@ -128,7 +128,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check((await p.locator('#all-customers').innerText()).includes('Deniz Restoran'), 'satışı olmayan normal müşteri "Diğer müşteriler"de');
   check(await p.evaluate(() => { const i = custInfo('Deniz Restoran'); return !i.type && i.branches.join() === 'Lara,Kaleiçi' && i.limit === 1000 && getPhones()[fk('Deniz Restoran')] === '0533 222 11 00'; }), 'şubeler, limit ve telefon kaydedildi');
   const due = await p.evaluate(() => dueCustomers().find(x => x.name === 'Pazar Hasan'));
-  check(due && due.when === 'Yarın', 'yarın pazarı olan pazarcı "Sipariş zamanı gelenler"de');
+  check(due && !!due.market, 'yarın pazarı olan pazarcı "Sipariş zamanı gelenler"de');
+  check((await p.locator('#today-card').innerText()).includes('Yarın pazarı olan pazarcı'), 'ana ekranda "Yarın pazarı olan pazarcı" satırı');
+  check(await p.evaluate(() => { const d = new Date(getTodayString() + 'T12:00').getDay(); setCustInfo('Pazar Bugün', { type: 'pazarci', days: [d] }); return !dueCustomers().some(x => x.name === 'Pazar Bugün'); }), 'pazarı bugün olan (yarın olmayan) önerilmiyor');
   const nt = await p.evaluate(c => needText(c.name, c), due);
   check(nt.includes('yarınki') && nt.includes('pazarı için marul ihtiyacınız var mı') && !/Yeşil Hat|yesilhat|siparis/i.test(nt), 'pazarcı mesajında site/işletme bilgisi yok: ' + nt.split('\n')[0]);
   await p.evaluate(() => snoozeDue(fk('Pazar Hasan')));

@@ -127,7 +127,6 @@ function renderExtras(fExp, fSal, fPur) {
     partyNames[kind] = arr.map(x => x.name);
     return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
   };
-  // Müşteriler: Pazarcılar (işaretliler, satışı olmayanlar dahil) ve diğer müşteriler ayrı listelenir
   // Müşteriler türe göre: Pazarcılar, Yemek şirketleri, Diğer (türü işaretli ya da "Cari ekle"yle eklenmiş, satışı olmayanlar da listelenir)
   const ct = getCust(), extra = Object.keys(ct).filter(k => (ct[k].type || ct[k].added) && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
   const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
@@ -384,6 +383,23 @@ function itemsHtml(items) {
 }
 const ageBadge = n => `<span class="ml-1 text-[10px] font-semibold ${n > 30 ? 'text-rose-600' : n > 14 ? 'text-amber-600' : 'text-slate-400'}">${n} gün</span>`;
 function getPhones() { try { return JSON.parse(localStorage.getItem('tp_phones') || '{}') || {}; } catch (e) { return {}; } }
+// Telefonu kaydeder ve ayarları buluta gönderir (saveCust eşitlemeyi tetikler)
+function setPhone(name, tel) {
+  const p = getPhones(); p[fk(name)] = tel;
+  try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {}
+  saveCust(getCust());
+}
+// Kayıtlı numaraya WhatsApp mesajı açar; numara yoksa sorup kaydeder. Gönderildiyse true.
+function waTo(name, text) {
+  let tel = getPhones()[fk(name)];
+  if (!waPhone(tel)) {
+    tel = (prompt(`${name} için cep telefonu (WhatsApp):`) || '').trim();
+    if (!waPhone(tel)) { if (tel) alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).'); return false; }
+    setPhone(name, tel);
+  }
+  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(text), '_blank');
+  return true;
+}
 function savePhone() {
   const name = stmtCtx && partyNames.customer[stmtCtx.ref]; if (!name) return;
   const p = getPhones(), v = document.getElementById('stmt-phone').value.trim();
@@ -404,6 +420,8 @@ function remindWhatsApp() {
 // Pazarcılar yalnızca defterde: onlara giden mesajlarda işletme/site bilgisi yazılmaz.
 const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const DAYS_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+// Pazartesiden başlayan gün düğmeleri; fn(gün) tıklanınca çağrılır
+const dayChips = (days, fn) => [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${days.includes(d) ? ' on' : ''}" aria-pressed="${days.includes(d)}" onclick="${fn}(${d})">${DAYS_SHORT[d]}</button>`).join('');
 const CUST_TYPES = { pazarci: 'Pazarcı', yemek: 'Yemek şirketi' };
 function getCust() {
   try { const c = JSON.parse(localStorage.getItem('tp_cust') || 'null'); if (c && typeof c === 'object') return c; } catch (e) {}
@@ -414,7 +432,6 @@ function getCust() {
 const marketsOf = c => Object.fromEntries(Object.entries(c).filter(([, v]) => v.type === 'pazarci').map(([k, v]) => [k, v.name]));
 function saveCust(c) { try { localStorage.setItem('tp_cust', JSON.stringify(c)); localStorage.setItem('tp_markets', JSON.stringify(marketsOf(c))); } catch (e) {} }
 function getMarkets() { return marketsOf(getCust()); }
-function saveMarkets() { saveCust(getCust()); }   // telefon vb. değişince ayarları buluta gönderme tetikleyicisi
 const custInfo = name => (name && getCust()[fk(name)]) || {};
 const custType = name => custInfo(name).type || '';
 function isMarket(name) { return custType(name) === 'pazarci'; }
@@ -425,7 +442,6 @@ function setCustInfo(name, patch) {
   saveCust(c);
 }
 function setCustType(name, type) { setCustInfo(name, { type }); applyFilters(); }
-function setMarket(name, on) { setCustType(name, on ? 'pazarci' : ''); }
 const custChip = name => { const t = custType(name); return t ? ` <span class="ct ct-${t}">${CUST_TYPES[t]}</span>` : ''; };
 // Yeni cari penceresi: tür, ad, telefon, pazar günleri, şubeler, borç limiti
 let ncType = '', ncDays = [];
@@ -440,14 +456,14 @@ function toggleNewCustDay(d) { const i = ncDays.indexOf(d); if (i < 0) ncDays.pu
 function renderCustModal() {
   document.querySelectorAll('#nc-types [data-t]').forEach(b => { const on = b.dataset.t === ncType; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.getElementById('nc-days-wrap').classList.toggle('hidden', ncType !== 'pazarci');
-  document.getElementById('nc-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${ncDays.includes(d) ? ' on' : ''}" aria-pressed="${ncDays.includes(d)}" onclick="toggleNewCustDay(${d})">${DAYS_SHORT[d]}</button>`).join('');
+  document.getElementById('nc-days').innerHTML = dayChips(ncDays, 'toggleNewCustDay');
 }
 function saveCustModal(e) {
   e.preventDefault();
   const name = document.getElementById('nc-name').value.trim(), tel = document.getElementById('nc-phone').value.trim();
   if (!name) return;
   if (tel && !waPhone(tel)) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
-  if (tel) { const p = getPhones(); p[fk(name)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (err) {} }
+  if (tel) setPhone(name, tel);
   const old = custInfo(name), branches = (old.branches || []).slice();
   document.getElementById('nc-branches').value.split(',').map(x => x.trim()).filter(Boolean).forEach(b => { if (!branches.some(x => fk(x) === fk(b))) branches.push(b); });
   const lim = round2(num(document.getElementById('nc-limit').value));
@@ -470,7 +486,7 @@ function renderStmtCust() {
   const pr = i.prices || {}, days = i.days || [];
   document.getElementById('stmt-branches').innerHTML = (i.branches || []).map(b => `<span class="sp">${esc(b)}<button type="button" aria-label="${esc(b)} şubesini kaldır" onclick="stmtDelBranch('${esc(b)}')">×</button></span>`).join('') || '<span class="text-slate-400">Şube yok.</span>';
   document.getElementById('stmt-days-wrap').classList.toggle('hidden', i.type !== 'pazarci');
-  document.getElementById('stmt-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${days.includes(d) ? ' on' : ''}" aria-pressed="${days.includes(d)}" onclick="stmtToggleDay(${d})">${DAYS_SHORT[d]}</button>`).join('');
+  document.getElementById('stmt-days').innerHTML = dayChips(days, 'stmtToggleDay');
   document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
 }
 function stmtAddPrice() {
@@ -517,17 +533,7 @@ function marketSaleText(s) {
   out.push('', isMarket(s.customer) ? 'Teşekkür ederiz.' : `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
   return out.join('\n');
 }
-function sendMarketWhatsApp(id) {
-  const s = sales.find(x => x.id === id); if (!s) return;
-  let tel = getPhones()[fk(s.customer)];
-  if (!waPhone(tel)) {
-    tel = (prompt(`${s.customer} için cep telefonu (WhatsApp):`) || '').trim();
-    if (!waPhone(tel)) return tel && alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
-    const p = getPhones(); p[fk(s.customer)] = tel; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {}
-    saveMarkets(getMarkets());   // telefonu buluta da gönder (ayarlar birlikte eşitlenir)
-  }
-  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(marketSaleText(s)), '_blank');
-}
+function sendMarketWhatsApp(id) { const s = sales.find(x => x.id === id); if (s) waTo(s.customer, marketSaleText(s)); }
 // Satış kaydedilince altta çıkan öneri: dokununca WhatsApp hazır mesajla açılır
 function offerMarketWhatsApp(id) {
   const s = sales.find(x => x.id === id); if (!s) return;

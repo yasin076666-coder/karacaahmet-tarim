@@ -7,6 +7,7 @@ const T = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '
 const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f = path.join(dir, u === '/' ? 'index.html' : u); fs.readFile(f, (e, b) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': T[path.extname(f)] || 'text/html' }); res.end(b); }); }).listen(0, async () => {
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 844 } });
   await c.addInitScript(s => { if (!sessionStorage.x) { for (const k in s) localStorage.setItem(k, s[k]); ['tp_orders', 'tp_snooze', 'tp_sitecamps'].forEach(k => localStorage.removeItem(k)); sessionStorage.x = 1; } }, seed);
+  await c.clock.setFixedTime(new Date('2026-12-02T10:00:00'));   // çarşamba: cumartesi teslimat olmadığı için testler tarihten bağımsız
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   const opened = []; await p.exposeFunction('__open', u => opened.push(u));
   await p.goto('http://localhost:' + s.address().port + '/', { waitUntil: 'networkidle' });
