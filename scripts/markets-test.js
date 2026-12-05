@@ -25,8 +25,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(n => !!window.__ktGetData().markets[fk(n)], NAME), 'pazarcı işareti eşitleme verisinde (iki telefona gider)');
 
   console.log('2) Yeni pazarcı ekleme');
-  prompts.push('Ahmet Pazar', '0532 444 55 66');
   await p.click('text=+ Pazarcı ekle');
+  check(await p.locator('#cust-modal').isVisible() && await p.locator('#nc-types [data-t="pazarci"].on').count() === 1, '"+ Pazarcı ekle" yeni cari penceresini Pazarcı seçili açıyor');
+  await p.fill('#nc-name', 'Ahmet Pazar'); await p.fill('#nc-phone', '0532 444 55 66'); await p.click('#cust-form button[type=submit]');
   check((await p.locator('#all-markets').innerText()).includes('Ahmet Pazar'), 'satışı olmayan yeni pazarcı listede');
   check(await p.evaluate(() => getPhones()[fk('Ahmet Pazar')] === '0532 444 55 66'), 'telefonu kaydedildi');
 
@@ -105,13 +106,27 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(id => sales.some(x => x.id === id) && !trash.some(t => t.rec.id === id), sid), '"Geri al" ile satış geri geldi');
   console.log('7) Pazar günleri, pazarcı fiyatı, site bilgisi olmayan mesajlar');
   await p.evaluate(() => switchTab('tab-reports', true));
-  prompts.push('Pazar Hasan', '0532 111 22 33');
-  await p.click('text=+ Pazarcı ekle');
-  check(await p.locator('#stmt-days-wrap').isVisible(), 'pazarcı eklenince ekstre açılıyor, "Pazar günleri" seçimi görünüyor');
+  await p.click('text=Cari ekle');
+  check(await p.locator('#nc-days-wrap').isHidden(), 'Müşteri seçiliyken pazar günleri gizli');
+  await p.click('#nc-types [data-t="pazarci"]');
+  check(await p.locator('#nc-days-wrap').isVisible(), 'Pazarcı seçilince "Pazar günleri" çıkıyor');
   const tom = await p.evaluate(() => { const d = new Date(getTodayString() + 'T12:00'); return (d.getDay() + 1) % 7; });
-  await p.locator('#stmt-days .dy').nth([1, 2, 3, 4, 5, 6, 0].indexOf(tom)).click();
+  await p.fill('#nc-name', 'Pazar Hasan'); await p.fill('#nc-phone', '0532 111 22 33');
+  await p.locator('#nc-days .dy').nth([1, 2, 3, 4, 5, 6, 0].indexOf(tom)).click();
+  await p.click('#cust-form button[type=submit]');
   check(await p.evaluate(t => (custInfo('Pazar Hasan').days || []).join() === String(t), tom), 'seçilen gün kaydedildi (eşitlenen ayarlarda)');
+  const hi = await p.evaluate(() => partyNames.customer.findIndex(n => n === 'Pazar Hasan'));
+  await p.evaluate(i => openStatement('customer', i), hi);
+  check(await p.locator('#stmt-days .dy.on').count() === 1, 'ekstrede de aynı gün seçili (sonradan değiştirilebilir)');
   await p.evaluate(() => closeModal('stmt-modal'));
+  console.log('7b) Cari ekle: normal müşteri, şube, limit');
+  await p.click('text=Cari ekle');
+  await p.fill('#nc-name', 'Deniz Restoran'); await p.fill('#nc-phone', '123'); await p.click('#cust-form button[type=submit]');
+  check(await p.locator('#cust-modal').isVisible(), 'geçersiz telefonda kaydetmiyor');
+  await p.fill('#nc-phone', '0533 222 11 00'); await p.fill('#nc-branches', 'Lara, Kaleiçi'); await p.fill('#nc-limit', '1000');
+  await p.click('#cust-form button[type=submit]');
+  check((await p.locator('#all-customers').innerText()).includes('Deniz Restoran'), 'satışı olmayan normal müşteri "Diğer müşteriler"de');
+  check(await p.evaluate(() => { const i = custInfo('Deniz Restoran'); return !i.type && i.branches.join() === 'Lara,Kaleiçi' && i.limit === 1000 && getPhones()[fk('Deniz Restoran')] === '0533 222 11 00'; }), 'şubeler, limit ve telefon kaydedildi');
   const due = await p.evaluate(() => dueCustomers().find(x => x.name === 'Pazar Hasan'));
   check(due && due.when === 'Yarın', 'yarın pazarı olan pazarcı "Sipariş zamanı gelenler"de');
   const nt = await p.evaluate(c => needText(c.name, c), due);

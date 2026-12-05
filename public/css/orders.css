@@ -147,3 +147,11 @@
 .td-risk{background:#FBF0EE;color:#8A3627}
 .dy{min-width:44px;height:36px;border-radius:10px;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;font-weight:700}
 .dy.on{background:#31561D;border-color:#31561D;color:#fff}
+.nc-add{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;background:#31561D;color:#fff;font-weight:700;font-size:12px;box-shadow:0 2px 8px rgba(49,86,29,.25)}
+.nc-types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.nc-types button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border-radius:14px;border:1.5px solid #E2E8F0;background:#F8FAFC;color:#334155;text-align:center}
+.nc-types button i{font-size:18px;color:#64748B;margin-bottom:2px}
+.nc-types button small{font-size:10px;color:#94A3B8;line-height:1.2}
+.nc-types button.on{border-color:#31561D;background:#F1F8E9;color:#1F3A12}
+.nc-types button.on i{color:#31561D}
+.nc-save{border-radius:12px;background:#31561D;color:#fff;font-weight:700}
