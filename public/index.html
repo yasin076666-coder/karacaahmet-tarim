@@ -551,6 +551,7 @@
         <input type="tel" id="stmt-phone" placeholder="Cep telefonu (WhatsApp)" onchange="savePhone()" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
         <button type="button" onclick="remindWhatsApp()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap"><i class="fa-brands fa-whatsapp"></i> Hatırlat</button>
       </div>
+      <button type="button" id="stmt-sup-edit" onclick="openCustModal('tedarikci', partyNames.supplier[stmtCtx.ref])" class="nc-edit no-print mb-2" style="display:none"><i class="fa-regular fa-pen-to-square"></i> Tedarikçiyi düzenle</button>
       <div id="stmt-cust-wrap" class="no-print gap-2 mb-2 text-xs" style="display:none">
         <button type="button" onclick="openCustModal('', stmtName())" class="nc-edit"><i class="fa-regular fa-pen-to-square"></i> Cariyi düzenle <small>(ad, tür, telefon, günler, şubeler)</small></button>
         <div class="grid grid-cols-2 gap-2">
@@ -602,12 +603,13 @@
         <button type="button" data-t="" onclick="setNewCustType('')"><i class="fa-solid fa-user"></i><b>Müşteri</b><small>Restoran, market…</small></button>
         <button type="button" data-t="pazarci" onclick="setNewCustType('pazarci')"><i class="fa-solid fa-store"></i><b>Pazarcı</b><small>Pazar günleriyle</small></button>
         <button type="button" data-t="yemek" onclick="setNewCustType('yemek')"><i class="fa-solid fa-utensils"></i><b>Yemek şirketi</b><small>Toplu alım</small></button>
+        <button type="button" data-t="tedarikci" onclick="setNewCustType('tedarikci')"><i class="fa-solid fa-truck"></i><b>Tedarikçi</b><small>Mal aldığınız</small></button>
       </div>
       <label class="sc-f">Ad<input id="nc-name" required maxlength="80" autocomplete="off" placeholder="Örn. Kor Ateş" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm font-semibold"></label>
       <label class="sc-f">Cep telefonu (WhatsApp)<input id="nc-phone" type="tel" inputmode="tel" placeholder="0532 123 45 67" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <div id="nc-days-wrap" class="hidden"><div class="font-semibold text-slate-600 mb-1">Pazar günleri <span class="font-normal text-slate-400">(bir gün önce hatırlatılır)</span></div><div id="nc-days" class="flex flex-wrap gap-1.5"></div></div>
-      <label class="sc-f">Şubeler <span class="font-normal text-slate-400">(varsa, virgülle ayırın)</span><input id="nc-branches" placeholder="Örn. Konyaaltı, Çarşı" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
-      <label class="sc-f">Borç limiti (₺) <span class="font-normal text-slate-400">(isteğe bağlı)</span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
+      <label id="nc-br-wrap" class="sc-f">Şubeler <span class="font-normal text-slate-400">(varsa, virgülle ayırın)</span><input id="nc-branches" placeholder="Örn. Konyaaltı, Çarşı" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
+      <label id="nc-lim-wrap" class="sc-f">Borç limiti (₺) <span class="font-normal text-slate-400">(isteğe bağlı)</span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <div class="flex gap-2 pt-1">
         <button type="button" id="nc-del" onclick="deleteCustModal()" class="hidden px-3 py-2.5 text-rose-700 bg-rose-50 rounded-xl font-semibold">Sil</button>
         <button type="button" onclick="closeModal('cust-modal')" class="flex-1 py-2.5 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>

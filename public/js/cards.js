@@ -128,17 +128,19 @@ function renderExtras(fExp, fSal, fPur) {
     return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
   };
   // Müşteriler türe göre: Pazarcılar, Yemek şirketleri, Diğer (türü işaretli ya da "Cari ekle"yle eklenmiş, satışı olmayanlar da listelenir)
-  const ct = getCust(), extra = Object.keys(ct).filter(k => (ct[k].type || ct[k].added) && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
+  const ct = getCust(), extra = Object.keys(ct).filter(k => (ct[k].type || ct[k].added) && ct[k].type !== 'tedarikci' && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
   const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
   const rows = partyNames.customer.map((n, i) => [custType(n), custHtml[i] + '</button>', partyBal.customer[i]]);
   // Bölümün altında toplam alacak (borç)
   const sumRow = (bal, label) => `<div class="flex justify-between items-center pt-2 font-bold text-slate-800"><span>${label}</span><span class="${bal > 0.005 ? 'text-indigo-700' : 'text-slate-400'}">${formatMoney(round2(bal))}</span></div>`;
-  const part = t => { const r = rows.filter(x => x[0] === t); return r.length ? r.map(x => x[1]).join('') + sumRow(r.reduce((a, x) => a + x[2], 0), 'Toplam alacak') : ''; };
+  const part = t => { const r = rows.filter(x => (x[0] === 'tedarikci' ? '' : x[0]) === t); return r.length ? r.map(x => x[1]).join('') + sumRow(r.reduce((a, x) => a + x[2], 0), 'Toplam alacak') : ''; };
   document.getElementById('all-markets').innerHTML = part('pazarci') || '<span class="text-slate-400">Henüz pazarcı yok. Müşterinin ekstresinden türünü “Pazarcı” seçin ya da “+ Pazarcı ekle”ye basın.</span>';
   document.getElementById('all-caterers').innerHTML = part('yemek') || '<span class="text-slate-400">Henüz yemek şirketi yok. Ekstreden türünü “Yemek şirketi” seçin ya da “+ Yemek şirketi ekle”ye basın.</span>';
   document.getElementById('all-customers').innerHTML = part('') || '<span class="text-slate-400">Kayıt yok</span>';
   renderTrash();
-  const supHtml = agg(purchases, 'supplier', 'supplier');
+  // "Cari ekle"yle eklenen, henüz alışı olmayan tedarikçiler de listelenir
+  const supExtra = Object.keys(ct).filter(k => ct[k].type === 'tedarikci' && !purchases.some(x => fk(x.supplier) === k)).map(k => ({ supplier: ct[k].name, total: 0, paid: 0, date: '' }));
+  const supHtml = agg(purchases.concat(supExtra), 'supplier', 'supplier');
   document.getElementById('all-suppliers').innerHTML = supHtml + (partyBal.supplier.length ? sumRow(partyBal.supplier.reduce((a, b) => a + b, 0), 'Toplam borç') : '');
 
   const cats = {};
@@ -176,6 +178,7 @@ function openStatement(kind, ref) {
   document.getElementById('stmt-biz').value = getBiz();
   document.getElementById('stmt-contact').style.display = kind === 'customer' ? 'flex' : 'none';
   document.getElementById('stmt-cust-wrap').style.display = kind === 'customer' ? 'grid' : 'none';
+  document.getElementById('stmt-sup-edit').style.display = kind === 'supplier' ? 'flex' : 'none';
   if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; renderStmtCust(); }
   document.getElementById('stmt-start').value = '';
   document.getElementById('stmt-end').value = '';
@@ -425,7 +428,7 @@ const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma
 const DAYS_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 // Pazartesiden başlayan gün düğmeleri; fn(gün) tıklanınca çağrılır
 const dayChips = (days, fn) => [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${days.includes(d) ? ' on' : ''}" aria-pressed="${days.includes(d)}" onclick="${fn}(${d})">${DAYS_SHORT[d]}</button>`).join('');
-const CUST_TYPES = { pazarci: 'Pazarcı', yemek: 'Yemek şirketi' };
+const CUST_TYPES = { pazarci: 'Pazarcı', yemek: 'Yemek şirketi', tedarikci: 'Tedarikçi' };
 function getCust() {
   try { const c = JSON.parse(localStorage.getItem('tp_cust') || 'null'); if (c && typeof c === 'object') return c; } catch (e) {}
   const c = {};   // ilk açılış: eski pazarcı işaretlerini taşı
@@ -451,7 +454,7 @@ const custChip = name => { const t = custType(name); return t ? ` <span class="c
 let ncType = '', ncDays = [], ncEdit = '';
 function openCustModal(type = '', name = '') {
   const i = name ? custInfo(name) : {}, val = (id, v) => { document.getElementById(id).value = v; };
-  ncEdit = name || ''; ncType = name ? i.type || '' : type; ncDays = (i.days || []).slice();
+  ncEdit = name || ''; ncType = name ? i.type || (type === 'tedarikci' ? type : '') : type; ncDays = (i.days || []).slice();
   val('nc-name', name || ''); val('nc-phone', name ? getPhones()[fk(name)] || '' : ''); val('nc-branches', (i.branches || []).join(', ')); val('nc-limit', i.limit > 0 ? i.limit : '');
   document.getElementById('nc-title').textContent = name ? 'Cariyi düzenle' : 'Yeni cari';
   document.getElementById('nc-del').classList.toggle('hidden', !name);
@@ -463,6 +466,7 @@ function toggleNewCustDay(d) { const i = ncDays.indexOf(d); if (i < 0) ncDays.pu
 function renderCustModal() {
   document.querySelectorAll('#nc-types [data-t]').forEach(b => { const on = b.dataset.t === ncType; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   document.getElementById('nc-days-wrap').classList.toggle('hidden', ncType !== 'pazarci');
+  ['nc-br-wrap', 'nc-lim-wrap'].forEach(id => { document.getElementById(id).style.display = ncType === 'tedarikci' ? 'none' : ''; });   // .sc-f, .hidden'ı ezer
   document.getElementById('nc-days').innerHTML = dayChips(ncDays, 'toggleNewCustDay');
 }
 function saveCustModal(e) {
@@ -471,7 +475,7 @@ function saveCustModal(e) {
   if (!name) return;
   if (tel && !waPhone(tel)) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
   if (ncEdit && name !== ncEdit) {
-    if (fk(name) !== fk(ncEdit) && (custInfo(name).name || sales.some(s => fk(s.customer) === fk(name))) && !confirm(`"${name}" adında bir cari zaten var. İki cari birleştirilsin mi?`)) return;
+    if (fk(name) !== fk(ncEdit) && (custInfo(name).name || sales.some(s => fk(s.customer) === fk(name)) || purchases.some(x => fk(x.supplier) === fk(name))) && !confirm(`"${name}" adında bir cari zaten var. İki cari birleştirilsin mi?`)) return;
     renameCust(ncEdit, name);
   }
   if (tel || ncEdit) setPhone(name, tel);   // düzenlemede boş bırakılırsa telefon silinir
@@ -480,13 +484,14 @@ function saveCustModal(e) {
   const lim = round2(num(document.getElementById('nc-limit').value));
   setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType === 'pazarci' ? ncDays.slice().sort() : [], limit: lim });
   closeModal('cust-modal'); applyFilters();
-  if (ncEdit) reopenStatement(name);
+  if (ncEdit) reopenStatement(name, ncType === 'tedarikci' ? 'supplier' : 'customer');
 }
 // Carinin adını değiştirir: satışlar, siparişler, müşteri bilgisi ve telefon yeni ada geçer (aynı ad varsa birleşir)
 function renameCust(from, to) {
   const a = fk(from), b = fk(to);
   sales.forEach(s => { if (fk(s.customer) === a) s.customer = to; });
   orders.forEach(o => { if (fk(o.customer || '') === a) o.customer = to; });
+  purchases.forEach(x => { if (fk(x.supplier) === a) x.supplier = to; });
   const c = getCust(); if (c[a] || c[b]) { const v = Object.assign({}, c[a], c[b], { name: to }); delete c[a]; c[b] = v; saveCust(c); }
   const p = getPhones(); if (a !== b && p[a]) { if (!p[b]) p[b] = p[a]; delete p[a]; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }
   saveAll();
@@ -494,15 +499,15 @@ function renameCust(from, to) {
 // Cariyi sil: satışı yoksa listeden tamamen kalkar; satışı varsa yalnız bilgileri (tür, telefon, günler) silinir
 function deleteCustModal() {
   const n = ncEdit; if (!n) return;
-  const has = sales.some(s => fk(s.customer) === fk(n));
-  if (!confirm(has ? `${n} carisinin satışları olduğu için satışlar kalır; tür, telefon, pazar günleri, şubeler ve özel fiyatlar silinsin mi?` : `${n} carisi silinsin mi?`)) return;
+  const has = sales.some(s => fk(s.customer) === fk(n)) || purchases.some(x => fk(x.supplier) === fk(n));
+  if (!confirm(has ? `${n} carisinin kayıtları olduğu için kayıtlar kalır; tür, telefon, pazar günleri, şubeler ve özel fiyatlar silinsin mi?` : `${n} carisi silinsin mi?`)) return;
   const c = getCust(); delete c[fk(n)]; saveCust(c); setPhone(n, '');
   closeModal('cust-modal'); closeModal('stmt-modal'); applyFilters();
 }
-function reopenStatement(name) {
+function reopenStatement(name, kind = 'customer') {
   if (document.getElementById('stmt-modal').style.display !== 'flex') return;
-  const i = partyNames.customer.findIndex(x => fk(x) === fk(name));
-  if (i >= 0) openStatement('customer', i); else closeModal('stmt-modal');
+  const i = partyNames[kind].findIndex(x => fk(x) === fk(name));
+  if (i >= 0) openStatement(kind, i); else closeModal('stmt-modal');
 }
 // Ekstre penceresi: tür, borç limiti, özel fiyatlar
 const stmtName = () => stmtCtx && partyNames.customer[stmtCtx.ref];

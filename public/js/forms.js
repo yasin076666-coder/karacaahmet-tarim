@@ -220,7 +220,7 @@ function saveSale(e) {
   saveAll();
   closeModal('sale-modal');
   applyFilters();
-  if (fresh && custType(fresh.customer)) offerMarketWhatsApp(fresh.id);   // pazarcı / yemek şirketine satış fişini WhatsApp'tan gönderme önerisi
+  if (fresh && ['pazarci', 'yemek'].includes(custType(fresh.customer))) offerMarketWhatsApp(fresh.id);   // pazarcı / yemek şirketine satış fişini WhatsApp'tan gönderme önerisi
 }
 
 function savePurchase(e) {

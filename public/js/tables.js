@@ -15,8 +15,9 @@
       const k = fold(n), o = m[k] || (m[k] = { name: n, n: 0, unit: '' });
       o.n++; if (u && !o.unit) o.unit = u;
     };
-    if (kind === 'customer') sales.forEach(x => add(x.customer));
-    else if (kind === 'supplier') purchases.forEach(x => add(x.supplier));
+    const ct = Object.values(getCust());   // "Cari ekle"yle eklenenler (henüz kaydı olmasa da)
+    if (kind === 'customer') { sales.forEach(x => add(x.customer)); ct.forEach(v => { if (v.type !== 'tedarikci') add(v.name); }); }
+    else if (kind === 'supplier') { purchases.forEach(x => add(x.supplier)); ct.forEach(v => { if (v.type === 'tedarikci') add(v.name); }); }
     else [...sales, ...purchases].forEach(r => r.items.forEach(i => add(i.prod, i.unit)));
     return Object.values(m);
   }
