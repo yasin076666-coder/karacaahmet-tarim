@@ -201,6 +201,15 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); openWhatsApp('905321112233', 'deneme'); });
   await p.waitForTimeout(300);
   check(opened.length === before && await p.evaluate(() => typeof sales !== 'undefined' && !!document.getElementById('trash-list')), 'ana ekran uygulamasında WhatsApp doğrudan açılıyor, defter sayfası yerinde kalıyor');
+  console.log('11) Bölüm toplamları');
+  await p.evaluate(() => { switchTab('tab-reports', true); applyFilters(); });
+  const tot = await p.evaluate(() => {
+    const bal = t => round2(sales.filter(s => custType(s.customer) === t).reduce((a, s) => a + s.total - (s.paid || 0), 0));
+    return { m: bal('pazarci'), y: bal('yemek'), txtM: document.getElementById('all-markets').innerText, txtY: document.getElementById('all-caterers').innerText };
+  });
+  check(tot.txtM.includes('Toplam alacak') && tot.txtM.includes(await p.evaluate(v => formatMoney(v), tot.m)), 'Pazarcılar altında toplam alacak ' + tot.m);
+  check(tot.txtY.includes('Toplam alacak') && tot.txtY.includes(await p.evaluate(v => formatMoney(v), tot.y)), 'Yemek şirketleri altında toplam alacak ' + tot.y);
+  check((await p.locator('#all-suppliers').innerText()).includes('Toplam borç'), 'Tedarikçiler altında toplam borç');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

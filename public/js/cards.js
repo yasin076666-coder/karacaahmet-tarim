@@ -1,6 +1,6 @@
 // ================= KARTLAR & CARİ EKSTRE =================
 let expMethod = 'cash', editingCard = null, cardPayId = null, stmtCtx = null, stmtRowsCur = [];
-const partyNames = { customer: [], supplier: [] };
+const partyNames = { customer: [], supplier: [] }, partyBal = { customer: [], supplier: [] };
 const STMT_L = { customer: ['Satış', 'Tahsilat', 'Kalan Alacak'], supplier: ['Alış', 'Ödeme', 'Kalan Borç'], card: ['Harcama', 'Ödeme', 'Kart Borcu'] };
 
 function cardName(id) { const c = cards.find(x => x.id === id); return c ? c.name : 'Silinmiş kart'; }
@@ -124,19 +124,22 @@ function renderExtras(fExp, fSal, fPur) {
       if (r.total - (r.paid || 0) > 0.005 && (!o.old || r.date < o.old)) o.old = r.date; // en eski ödenmemiş kayıt
     });
     const arr = Object.values(m).sort((a, b) => (b.tot - b.paid) - (a.tot - a.paid));
-    partyNames[kind] = arr.map(x => x.name);
+    partyNames[kind] = arr.map(x => x.name); partyBal[kind] = arr.map(x => x.tot - x.paid);
     return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
   };
   // Müşteriler türe göre: Pazarcılar, Yemek şirketleri, Diğer (türü işaretli ya da "Cari ekle"yle eklenmiş, satışı olmayanlar da listelenir)
   const ct = getCust(), extra = Object.keys(ct).filter(k => (ct[k].type || ct[k].added) && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
   const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
-  const rows = partyNames.customer.map((n, i) => [custType(n), custHtml[i] + '</button>']);
-  const part = t => rows.filter(r => r[0] === t).map(r => r[1]).join('');
+  const rows = partyNames.customer.map((n, i) => [custType(n), custHtml[i] + '</button>', partyBal.customer[i]]);
+  // Bölümün altında toplam alacak (borç)
+  const sumRow = (bal, label) => `<div class="flex justify-between items-center pt-2 font-bold text-slate-800"><span>${label}</span><span class="${bal > 0.005 ? 'text-indigo-700' : 'text-slate-400'}">${formatMoney(round2(bal))}</span></div>`;
+  const part = t => { const r = rows.filter(x => x[0] === t); return r.length ? r.map(x => x[1]).join('') + sumRow(r.reduce((a, x) => a + x[2], 0), 'Toplam alacak') : ''; };
   document.getElementById('all-markets').innerHTML = part('pazarci') || '<span class="text-slate-400">Henüz pazarcı yok. Müşterinin ekstresinden türünü “Pazarcı” seçin ya da “+ Pazarcı ekle”ye basın.</span>';
   document.getElementById('all-caterers').innerHTML = part('yemek') || '<span class="text-slate-400">Henüz yemek şirketi yok. Ekstreden türünü “Yemek şirketi” seçin ya da “+ Yemek şirketi ekle”ye basın.</span>';
   document.getElementById('all-customers').innerHTML = part('') || '<span class="text-slate-400">Kayıt yok</span>';
   renderTrash();
-  document.getElementById('all-suppliers').innerHTML = agg(purchases, 'supplier', 'supplier');
+  const supHtml = agg(purchases, 'supplier', 'supplier');
+  document.getElementById('all-suppliers').innerHTML = supHtml + (partyBal.supplier.length ? sumRow(partyBal.supplier.reduce((a, b) => a + b, 0), 'Toplam borç') : '');
 
   const cats = {};
   ent.forEach(x => { cats[x.e.category] = (cats[x.e.category] || 0) + x.amount; });
