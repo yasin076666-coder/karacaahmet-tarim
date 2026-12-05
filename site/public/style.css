@@ -531,3 +531,15 @@ body:has(.order-app) { background: var(--op-bg); color: var(--op-ink); overflow-
 .legal h2 { font: 700 1.05rem/1.3 system-ui, sans-serif; letter-spacing: 0; margin: 1.3rem 0 .3rem; }
 .legal p { margin: 0 0 .6rem; max-width: 70ch; }
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+/* Alt bilgi ve bilgi sayfaları */
+.footer-info { font-size: .85rem; line-height: 1.5; opacity: .9; }
+.footer-info p { margin: 0 0 .15rem; }
+.footer-info a { color: inherit; font-weight: 700; }
+.legal ul { margin: 0 0 .8rem; padding-left: 1.2rem; max-width: 70ch; }
+.legal li { margin: .2rem 0; }
+.info-cta { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1.4rem 0 .6rem; }
+.legal .dmap { max-width: 520px; margin: 1rem 0; }
+.contact-info { max-width: 34rem; margin: 1.2rem auto 2rem; padding: 0 1rem; line-height: 1.5; }
+.contact-info h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.contact-info p { margin: 0 0 .35rem; }
+.info-cta .button.outline { color: var(--ink, #10291d); border-color: currentColor; }

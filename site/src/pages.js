@@ -6,6 +6,19 @@ function whatsapp(env, message) {
   return /^90\d{10}$/.test(n) ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(message) : null;
 }
 const districts = ['Aksu', 'Kepez', 'Konyaaltı', 'Muratpaşa', 'Korkuteli', 'Döşemealtı'];
+const PHONE = '0553 575 85 60', TEL = 'tel:+905535758560';
+const deliveryRule = 'Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir.';
+// Sık sorulan sorular: sayfada ve Google işaretlemesinde (FAQPage) aynı metin
+const FAQ = [
+  ['Kıvırcık marul nasıl paketleniyor?', 'Bir poşette 10 adet kıvırcık marul bulunur.'],
+  ['Hangi ilçelere teslimat yapıyorsunuz?', 'Antalya’da Aksu, Kepez, Konyaaltı ve Muratpaşa’ya teslimat yapıyoruz. Korkuteli ve Döşemealtı’na sevkiyat günü ayrıca bildirilir.'],
+  ['Siparişim ne zaman gelir?', deliveryRule],
+  ['Düzenli sipariş verebilir miyim?', 'Haftalık ihtiyacınızı ve sipariş sıklığınızı not olarak yazabilirsiniz. Tedarik planını birlikte görüşelim.'],
+  ['Güncel fiyatı nasıl öğrenirim?', 'Bugünün fiyatı ürünlerin üzerinde ve <a href="/siparis">sipariş ekranında</a> yazar; her gün güncellenir.'],
+  ['WhatsApp sohbeti açılmazsa ne yapabilirim?', '<a href="/iletisim">İletişim sayfasını açın.</a> Buradan uygulamayı seçebilir, hazır mesajı kopyalayabilir ya da ' + PHONE + ' numarasını arayabilirsiniz.'],
+];
+const faqLd = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage',
+  mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a.replace(/<[^>]+>/g, '') } })) })}</script>`;
 const businessTypes = ['Dönerci', 'Kebapçı', 'Kafe', 'Restoran', 'Kantin', 'Fast food işletmesi', 'Yemek şirketi', 'Otel', 'Diğer işletme'];
 
 function escapeHtml(value) {
@@ -33,11 +46,11 @@ const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayf
 const localBusiness = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: 'Yeşil Hat Antalya',
   description: 'Antalya’daki işletmelere 10’lu poşetlerle toptan kıvırcık ve düz marul tedariki.', url: 'https://yesilhatantalya.com.tr', telephone: '+905535758560',
   image: 'https://yesilhatantalya.com.tr/img/sef.webp', logo: 'https://yesilhatantalya.com.tr/img/logo.webp',
-  areaServed: ['Aksu', 'Kepez', 'Konyaaltı', 'Muratpaşa', 'Korkuteli', 'Döşemealtı'].map(n => ({ '@type': 'City', name: n + ', Antalya' })),
+  '@id': 'https://yesilhatantalya.com.tr/#isletme', address: { '@type': 'PostalAddress', addressLocality: 'Antalya', addressCountry: 'TR' },
+  areaServed: districts.map(n => ({ '@type': 'City', name: n + ', Antalya' })),
   sameAs: ['https://www.instagram.com/yesilhatantalya/', 'https://www.tiktok.com/@yesilhatantalya'] })}</script>`;
 
-function page(title, content, { admin = false, storefront = false, path = '' } = {}) {
-  const description = 'Yeşil Hat Antalya, Antalya’daki işletmelere toptan kıvırcık marul tedarik eder. Ürünleri inceleyin, sipariş talebinizi oluşturun ve WhatsApp’tan iletişime geçin.';
+function page(title, content, { admin = false, storefront = false, path = '', description = 'Yeşil Hat Antalya, Antalya’daki işletmelere toptan kıvırcık marul tedarik eder. Ürünleri inceleyin, sipariş talebinizi oluşturun ve WhatsApp’tan iletişime geçin.', ld = '' } = {}) {
   return `<!doctype html>
 <html lang="tr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,7 +58,7 @@ function page(title, content, { admin = false, storefront = false, path = '' } =
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=__V__">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
-${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${path === '/' ? localBusiness : ''}
+${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=__V__" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
@@ -271,7 +284,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
   </div></section>
 
   <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
-    <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir.</p></div>
+    <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>${deliveryRule} <a href="/teslimat-bolgeleri">Teslimat bölgeleri ›</a></p></div>
     <figure class="dmap">${deliveryMap}<figcaption>Şematik gösterimdir, ölçekli değildir.</figcaption></figure>
     <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
     <div><h3>Sevkiyat günü bildirilir</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
@@ -280,18 +293,63 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
   <section class="section help"><div class="wrap delivery-grid">
     <div><h2>Sık sorulan sorular</h2><p>Yeşil Hat Antalya olarak üreticilerden temin ettiğimiz kıvırcık marulu işletmelere ulaştırıyoruz.</p></div>
     <div>
-      <details><summary>Kıvırcık marul nasıl paketleniyor?</summary><p>Bir poşette 10 adet kıvırcık marul bulunur.</p></details>
-      <details><summary>Düzenli sipariş verebilir miyim?</summary><p>Haftalık ihtiyacınızı ve sipariş sıklığınızı not olarak yazabilirsiniz. Tedarik planını birlikte görüşelim.</p></details>
-      <details><summary>WhatsApp sohbeti açılmazsa ne yapabilirim?</summary><p><a href="/iletisim">WhatsApp iletişim seçeneklerini açın.</a> Buradan uygulamayı seçebilir veya hazır mesajı kopyalayabilirsiniz.</p></details>
-      <details><summary>Güncel fiyatı nasıl öğrenirim?</summary><p>Bugünün fiyatı ürünlerin üzerinde ve <a href="/siparis">sipariş ekranında</a> yazar; her gün güncellenir.</p></details>
+      ${FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n      ')}
     </div>
   </div></section>
   <section class="cta-band"><div class="wrap cta-row"><div><h2>Mutfağınız için bugün sipariş verin</h2><p>16.00’ya kadar verilen sipariş bugün akşam teslim.</p></div><a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></section>
 </main>
 <div class="mobile-actions"><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp</a><a class="button primary" href="/siparis">${icon('basket')} <span>Sipariş ver</span></a></div>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer><div class="wrap footer-row">${brand}<div class="footer-links"><a href="/iletisim">WhatsApp iletişim</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>
-`, { storefront: true, path: '/' });
+${siteFooter(canManage)}
+`, { storefront: true, path: '/', ld: localBusiness + faqLd });
+}
+
+// Alt bilgi: açık telefon, hizmet bölgesi, çalışma düzeni (Google işletmenin gerçek olduğunu buradan da anlar)
+function siteFooter(canManage = false) {
+  return `<footer><div class="wrap footer-row">${brand}<div class="footer-info">
+  <p><b>Telefon / WhatsApp:</b> <a href="${TEL}">${PHONE}</a></p>
+  <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')}</p>
+  <p><b>Sipariş:</b> her gün site ve WhatsApp’tan · <b>Teslimat:</b> akşam, cumartesi hariç</p></div>
+  <div class="footer-links"><a href="/iletisim">İletişim</a><a href="/teslimat-bolgeleri">Teslimat bölgeleri</a><a href="/donerciler-icin-kivircik-marul">Dönerciler için</a><a href="/restoran-kafe-toptan-marul">Restoran ve kafeler</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a><a href="/kvkk">KVKK</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>`;
+}
+// Bilgi sayfası (KVKK düzeninde): başlık, metin, sipariş/iletişim kutusu, alt bilgi
+function infoPage(path, title, description, body) {
+  return page(title + ' | Yeşil Hat Antalya', `
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
+<main id="icerik" class="order-app op-wrap legal">${body}
+  <div class="info-cta"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(whatsapp(null, contactMessage))}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
+  <p class="muted">Telefon: <a href="${TEL}">${PHONE}</a></p>
+</main>
+${siteFooter()}`, { path, description, ld: localBusiness });
+}
+const deliveryList = () => `<ul>${districts.slice(0, 4).map(d => `<li><b>${d}</b>: 16.00’ya kadar verilen sipariş aynı gün akşam, sonrası ertesi gün akşam.</li>`).join('')}${districts.slice(4).map(d => `<li><b>${d}</b>: sevkiyat günü siparişte bildirilir.</li>`).join('')}</ul>`;
+function renderDeliveryAreas() {
+  return infoPage('/teslimat-bolgeleri', 'Antalya Toptan Marul Teslimat Bölgeleri', 'Yeşil Hat Antalya’nın toptan kıvırcık marul teslimat yaptığı ilçeler: Aksu, Kepez, Konyaaltı, Muratpaşa, Korkuteli, Döşemealtı. Teslimat saatleri ve kuralları.', `
+  <h1>Antalya’da toptan marul teslimat bölgeleri</h1>
+  <p>Yeşil Hat Antalya, kıvırcık marulu 10’lu poşetlerle işletmenizin kapısına getirir. Teslimat yaptığımız ilçeler ve teslimat zamanları:</p>
+  ${deliveryList()}
+  <h2>Teslimat zamanı</h2><p>${deliveryRule}</p>
+  <h2>Siparişi nasıl veririm?</h2><p><a href="/siparis">Sipariş ekranında</a> ürünü ve poşet sayısını seçip işletme bilgilerinizi yazmanız yeterli; siparişi WhatsApp’tan onaylarız. Düzenli siparişlerde haftalık planı birlikte yaparız.</p>
+  <figure class="dmap">${deliveryMap}<figcaption>Şematik gösterimdir, ölçekli değildir.</figcaption></figure>`);
+}
+function renderDonerPage() {
+  return infoPage('/donerciler-icin-kivircik-marul', 'Dönerciler için Toptan Kıvırcık Marul', 'Antalya’daki dönerci ve kebapçılara 10’lu poşetlerle toptan kıvırcık marul. 16.00’ya kadar verilen sipariş aynı gün akşam teslim.', `
+  <h1>Dönerciler için toptan kıvırcık marul</h1>
+  <p>Dürüm, tabak ve porsiyon servisinde kıvırcık marul her gün tükenir. Yeşil Hat Antalya, Antalya’daki dönerci ve kebapçılara kıvırcık marulu <b>10’lu poşetlerle</b>, sayılı ve temiz olarak ulaştırır.</p>
+  <h2>Neden poşet poşet?</h2><p>Poşetteki adet sabit olduğu için günlük ihtiyacınızı kolay hesaplarsınız; tezgâhta tartı ve ayıklama derdi azalır.</p>
+  <h2>Günlük ve düzenli sipariş</h2><p>Gün içinde ihtiyaç çıkarsa saat 16.00’ya kadar verdiğiniz sipariş aynı gün akşam gelir. Her gün ya da haftanın belirli günleri sipariş veriyorsanız planı birlikte yapar, hatırlatırız.</p>
+  <h2>Fiyat</h2><p>Bugünün poşet fiyatı <a href="/siparis">sipariş ekranında</a> yazar ve her gün güncellenir.</p>
+  <h2>Teslimat yaptığımız ilçeler</h2>${deliveryList()}`);
+}
+function renderRestaurantPage() {
+  return infoPage('/restoran-kafe-toptan-marul', 'Restoran ve Kafeler için Toptan Marul', 'Antalya’daki restoran, kafe, kantin ve fast food işletmelerine toptan kıvırcık marul tedariki. Poşetle teslim, günlük fiyat, düzenli sipariş.', `
+  <h1>Restoran ve kafeler için toptan marul</h1>
+  <p>Salata, sarma, garnitür, sandviç ve burger hazırlığı için taze yeşillik. Yeşil Hat Antalya; restoran, kafe, kantin, otel ve fast food işletmelerine kıvırcık marulu 10’lu poşetlerle teslim eder.</p>
+  <h2>Kimler için?</h2><ul><li><b>Restoranlar:</b> salata, sarma ve garnitür</li><li><b>Kafe ve kantinler:</b> sandviç ve salata hazırlığı</li><li><b>Fast food:</b> burger ve wrap</li><li><b>Yemek şirketleri ve oteller:</b> toplu ve düzenli alım</li></ul>
+  <h2>Nasıl çalışıyoruz?</h2><p>${deliveryRule} Haftalık ihtiyacınızı yazarsanız düzenli tedarik planı çıkarırız.</p>
+  <h2>Fiyat</h2><p>Güncel poşet fiyatı <a href="/siparis">sipariş ekranında</a> yazar.</p>
+  <h2>Teslimat yaptığımız ilçeler</h2>${deliveryList()}`);
 }
 
 function renderMessage(title, message, href = '/', label = 'Siteye dön') {
@@ -305,7 +363,7 @@ function contactPage(env, message, orderId = '') {
   const destination = whatsapp(env, message);
   if (!destination) return renderMessage('İletişim', 'WhatsApp iletişimi şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.');
   const params = new URLSearchParams({ phone: (env && env.WHATSAPP_NUMBER) || WHATSAPP_NUMBER, text: message }).toString();
-  const heading = orderId ? 'Talebiniz kaydedildi.' : 'WhatsApp iletişim';
+  const heading = orderId ? 'Talebiniz kaydedildi.' : 'İletişim';
   return page(heading + ' | Yeşil Hat Antalya', `
     <header class="site-header"><div class="wrap topbar">${brand}<a href="/" class="button outline">Ana sayfa</a></div></header>
     <main class="contact-main"><article class="contact-card" data-saved="${escapeHtml(orderId)}">
@@ -320,5 +378,10 @@ function contactPage(env, message, orderId = '') {
       </details>
       <label>Hazır mesaj<textarea id="contact-text" rows="${orderId ? '8' : '3'}" readonly>${escapeHtml(message)}</textarea></label>
       <button class="subtle" type="button" id="copy-text">Mesajı kopyala</button><span id="copy-status" role="status"></span>
-    </article></main><script src="/site.js?v=__V__" defer></script>`);
+    </article>${orderId ? '' : `<section class="contact-info"><h2>Yeşil Hat Antalya</h2>
+      <p><b>Telefon / WhatsApp:</b> <a href="${TEL}">${PHONE}</a></p>
+      <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
+      <p><b>Teslimat:</b> ${deliveryRule}</p>
+      <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=__V__" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }

@@ -1,4 +1,3 @@
 User-agent: *
 Allow: /
-Disallow: /iletisim
 Sitemap: https://yesilhatantalya.com.tr/sitemap.xml
