@@ -385,7 +385,7 @@ const ageBadge = n => `<span class="ml-1 text-[10px] font-semibold ${n > 30 ? 't
 function getPhones() { try { return JSON.parse(localStorage.getItem('tp_phones') || '{}') || {}; } catch (e) { return {}; } }
 // Telefonu kaydeder ve ayarları buluta gönderir (saveCust eşitlemeyi tetikler)
 function setPhone(name, tel) {
-  const p = getPhones(); p[fk(name)] = tel;
+  const p = getPhones(); if (tel) p[fk(name)] = tel; else delete p[fk(name)];
   try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {}
   saveCust(getCust());
 }
@@ -444,10 +444,14 @@ function setCustInfo(name, patch) {
 function setCustType(name, type) { setCustInfo(name, { type }); applyFilters(); }
 const custChip = name => { const t = custType(name); return t ? ` <span class="ct ct-${t}">${CUST_TYPES[t]}</span>` : ''; };
 // Yeni cari penceresi: tür, ad, telefon, pazar günleri, şubeler, borç limiti
-let ncType = '', ncDays = [];
-function openCustModal(type = '') {
-  ncType = type; ncDays = [];
-  ['nc-name', 'nc-phone', 'nc-branches', 'nc-limit'].forEach(id => { document.getElementById(id).value = ''; });
+// name verilirse o cari düzenlenir (ad değişince satışlar da yeni ada geçer)
+let ncType = '', ncDays = [], ncEdit = '';
+function openCustModal(type = '', name = '') {
+  const i = name ? custInfo(name) : {}, val = (id, v) => { document.getElementById(id).value = v; };
+  ncEdit = name || ''; ncType = name ? i.type || '' : type; ncDays = (i.days || []).slice();
+  val('nc-name', name || ''); val('nc-phone', name ? getPhones()[fk(name)] || '' : ''); val('nc-branches', (i.branches || []).join(', ')); val('nc-limit', i.limit > 0 ? i.limit : '');
+  document.getElementById('nc-title').textContent = name ? 'Cariyi düzenle' : 'Yeni cari';
+  document.getElementById('nc-del').classList.toggle('hidden', !name);
   renderCustModal(); openModal('cust-modal');
   setTimeout(() => document.getElementById('nc-name').focus(), 50);
 }
@@ -463,12 +467,39 @@ function saveCustModal(e) {
   const name = document.getElementById('nc-name').value.trim(), tel = document.getElementById('nc-phone').value.trim();
   if (!name) return;
   if (tel && !waPhone(tel)) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
-  if (tel) setPhone(name, tel);
-  const old = custInfo(name), branches = (old.branches || []).slice();
+  if (ncEdit && name !== ncEdit) {
+    if (fk(name) !== fk(ncEdit) && (custInfo(name).name || sales.some(s => fk(s.customer) === fk(name))) && !confirm(`"${name}" adında bir cari zaten var. İki cari birleştirilsin mi?`)) return;
+    renameCust(ncEdit, name);
+  }
+  if (tel || ncEdit) setPhone(name, tel);   // düzenlemede boş bırakılırsa telefon silinir
+  const old = custInfo(name), branches = ncEdit ? [] : (old.branches || []).slice();   // düzenlemede liste yazıldığı gibi
   document.getElementById('nc-branches').value.split(',').map(x => x.trim()).filter(Boolean).forEach(b => { if (!branches.some(x => fk(x) === fk(b))) branches.push(b); });
   const lim = round2(num(document.getElementById('nc-limit').value));
-  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType === 'pazarci' ? ncDays.slice().sort() : [], ...(lim > 0 ? { limit: lim } : {}) });
+  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType === 'pazarci' ? ncDays.slice().sort() : [], limit: lim });
   closeModal('cust-modal'); applyFilters();
+  if (ncEdit) reopenStatement(name);
+}
+// Carinin adını değiştirir: satışlar, siparişler, müşteri bilgisi ve telefon yeni ada geçer (aynı ad varsa birleşir)
+function renameCust(from, to) {
+  const a = fk(from), b = fk(to);
+  sales.forEach(s => { if (fk(s.customer) === a) s.customer = to; });
+  orders.forEach(o => { if (fk(o.customer || '') === a) o.customer = to; });
+  const c = getCust(); if (c[a] || c[b]) { const v = Object.assign({}, c[a], c[b], { name: to }); delete c[a]; c[b] = v; saveCust(c); }
+  const p = getPhones(); if (a !== b && p[a]) { if (!p[b]) p[b] = p[a]; delete p[a]; try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {} }
+  saveAll();
+}
+// Cariyi sil: satışı yoksa listeden tamamen kalkar; satışı varsa yalnız bilgileri (tür, telefon, günler) silinir
+function deleteCustModal() {
+  const n = ncEdit; if (!n) return;
+  const has = sales.some(s => fk(s.customer) === fk(n));
+  if (!confirm(has ? `${n} carisinin satışları olduğu için satışlar kalır; tür, telefon, pazar günleri, şubeler ve özel fiyatlar silinsin mi?` : `${n} carisi silinsin mi?`)) return;
+  const c = getCust(); delete c[fk(n)]; saveCust(c); setPhone(n, '');
+  closeModal('cust-modal'); closeModal('stmt-modal'); applyFilters();
+}
+function reopenStatement(name) {
+  if (document.getElementById('stmt-modal').style.display !== 'flex') return;
+  const i = partyNames.customer.findIndex(x => fk(x) === fk(name));
+  if (i >= 0) openStatement('customer', i); else closeModal('stmt-modal');
 }
 // Ekstre penceresi: tür, borç limiti, özel fiyatlar
 const stmtName = () => stmtCtx && partyNames.customer[stmtCtx.ref];

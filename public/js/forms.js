@@ -9,6 +9,7 @@ function setModalTexts(prefix, title, submit) {
 function openModal(id) {
   const el = document.getElementById(id);
   if (!el) return;
+  const wa = document.getElementById('market-wa'); if (wa) wa.classList.remove('show');   // fiş önerisi pencerenin düğmelerini kapatmasın
 
   if (id === 'sale-modal') {
     editing.sale = null;

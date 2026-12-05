@@ -551,6 +551,7 @@
         <button type="button" onclick="remindWhatsApp()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap"><i class="fa-brands fa-whatsapp"></i> Hatırlat</button>
       </div>
       <div id="stmt-cust-wrap" class="no-print gap-2 mb-2 text-xs" style="display:none">
+        <button type="button" onclick="openCustModal('', stmtName())" class="nc-edit"><i class="fa-regular fa-pen-to-square"></i> Cariyi düzenle <small>(ad, tür, telefon, günler, şubeler)</small></button>
         <div class="grid grid-cols-2 gap-2">
           <label class="sc-f">Müşteri türü<select id="stmt-type" onchange="stmtSetType(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><option value="">Normal müşteri</option><option value="pazarci">Pazarcı</option><option value="yemek">Yemek şirketi</option></select></label>
           <label class="sc-f">Borç limiti (₺)<input id="stmt-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" onchange="stmtSetLimit(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"></label>
@@ -594,7 +595,7 @@
   <!-- MODAL: YENİ CARİ (müşteri, pazarcı, yemek şirketi) -->
   <div id="cust-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <form id="cust-form" onsubmit="saveCustModal(event)" class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">
-      <div class="flex justify-between items-center"><h3 class="font-bold text-sm text-slate-800">Yeni cari</h3>
+      <div class="flex justify-between items-center"><h3 id="nc-title" class="font-bold text-sm text-slate-800">Yeni cari</h3>
         <button type="button" onclick="closeModal('cust-modal')" aria-label="Kapat" class="text-slate-400 text-2xl leading-none">&times;</button></div>
       <div id="nc-types" class="nc-types" role="group" aria-label="Cari türü">
         <button type="button" data-t="" onclick="setNewCustType('')"><i class="fa-solid fa-user"></i><b>Müşteri</b><small>Restoran, market…</small></button>
@@ -607,8 +608,9 @@
       <label class="sc-f">Şubeler <span class="font-normal text-slate-400">(varsa, virgülle ayırın)</span><input id="nc-branches" placeholder="Örn. Konyaaltı, Çarşı" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <label class="sc-f">Borç limiti (₺) <span class="font-normal text-slate-400">(isteğe bağlı)</span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <div class="flex gap-2 pt-1">
-        <button type="button" onclick="closeModal('cust-modal')" class="w-1/3 py-2.5 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
-        <button type="submit" class="w-2/3 py-2.5 nc-save">Kaydet</button>
+        <button type="button" id="nc-del" onclick="deleteCustModal()" class="hidden px-3 py-2.5 text-rose-700 bg-rose-50 rounded-xl font-semibold">Sil</button>
+        <button type="button" onclick="closeModal('cust-modal')" class="flex-1 py-2.5 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
+        <button type="submit" class="flex-[2] py-2.5 nc-save">Kaydet</button>
       </div>
     </form>
   </div>
