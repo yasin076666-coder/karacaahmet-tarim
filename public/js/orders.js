@@ -307,7 +307,7 @@ function dueCustomers(today = getTodayString()) {
   const hasDays = k => ct[k] && ct[k].type === 'pazarci' && (ct[k].days || []).length;
   // Pazar günü seçili pazarcı: yarın pazarı varsa ve bugün alım yapmadıysa (aralık hesabı yerine pazar günleri esas)
   const markets = Object.keys(ct).filter(k => hasDays(k) && ct[k].days.includes(tomorrow)
-    && !(by[k] && by[k].days.has(today)) && !openNames.has(k) && !(snooze[k] && snooze[k] >= today))
+    && !(by[k] && by[k].days.has(today)) && !openNames.has(k) && snooze[k] !== today)   // yalnız bugünkü erteleme sayılır (eski 3 günlük erteleme pazarı gizlemez)
     .map(k => ({ key: k, name: ct[k].name, market: DAYS_TR[tomorrow] }));
   return markets.concat(Object.entries(by).map(([k, c]) => {
     const ds = [...c.days].sort(); if (ds.length < 3 || hasDays(k)) return null;

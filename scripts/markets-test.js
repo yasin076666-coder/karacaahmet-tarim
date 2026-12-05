@@ -133,6 +133,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(() => { const d = new Date(getTodayString() + 'T12:00').getDay(); setCustInfo('Pazar Bugün', { type: 'pazarci', days: [d] }); return !dueCustomers().some(x => x.name === 'Pazar Bugün'); }), 'pazarı bugün olan (yarın olmayan) önerilmiyor');
   const nt = await p.evaluate(c => needText(c.name, c), due);
   check(nt.includes('yarınki') && nt.includes('pazarı için marul ihtiyacınız var mı') && !/Yeşil Hat|yesilhat|siparis/i.test(nt), 'pazarcı mesajında site/işletme bilgisi yok: ' + nt.split('\n')[0]);
+  await p.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 2); localStorage.setItem('tp_snooze', JSON.stringify({ [fk('Pazar Hasan')]: toDateStr(d) })); });
+  check(await p.evaluate(() => dueCustomers().some(x => x.name === 'Pazar Hasan')), 'eskiden kalan 3 günlük erteleme yarınki pazar önerisini gizlemiyor');
+  await p.evaluate(() => localStorage.removeItem('tp_snooze'));
   await p.evaluate(() => snoozeDue(fk('Pazar Hasan')));
   check(!(await p.evaluate(() => dueCustomers().some(x => x.name === 'Pazar Hasan'))), '"Sonra" ile bugün listeden çıkıyor');
   await p.evaluate(() => { localStorage.removeItem('tp_snooze'); localStorage.setItem('tp_biz', 'Yeşil Hat Antalya'); });
