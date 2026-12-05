@@ -18,6 +18,7 @@ function openModal(id) {
     setModalTexts('sale', 'Yeni Müşteri Satışı Ekle', 'Satışı Kaydet');
     document.getElementById('sale-paid-label').textContent = 'Tahsil Edilen Peşinat (₺):';
     addItemRow('sale-items-container', 'sale');
+    showSaleRisk();
   } else if (id === 'purchase-modal') {
     editing.purchase = null;
     document.getElementById('purchase-form').reset();
@@ -56,6 +57,7 @@ function editRecord(type, id) {
     document.getElementById('sale-paid-label').textContent = 'Toplam Tahsil Edilen (₺):';
     document.getElementById('sale-date').value = rec.date;
     document.getElementById('sale-customer').value = rec.customer;
+    showSaleRisk(); document.getElementById('sale-branch').value = rec.branch || '';
     const c = document.getElementById('sale-items-container');
     c.innerHTML = '';
     (rec.items.length ? rec.items : [null]).forEach(it => addItemRow('sale-items-container', 'sale', it));
@@ -204,6 +206,7 @@ function saveSale(e) {
     customer: document.getElementById('sale-customer').value.trim(),
     items, total, paid
   };
+  const br = document.getElementById('sale-branch').value; if (br) data.branch = br;
 
   if (editing.sale) {
     const idx = sales.findIndex(s => s.id === editing.sale);

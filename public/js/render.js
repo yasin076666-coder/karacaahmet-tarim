@@ -75,7 +75,7 @@ function applyFilters() {
   const fSales = [...sales].sort(byDateDesc).filter(s => {
     if (!dateFilterPass(s.date)) return false;
     if (q) {
-      const matchCust = s.customer.toLowerCase().includes(q);
+      const matchCust = (s.customer + ' ' + (s.branch || '')).toLowerCase().includes(q);
       const matchItem = s.items.some(it => it.prod.toLowerCase().includes(q));
       if (!matchCust && !matchItem) return false;
     }
@@ -170,7 +170,7 @@ function render(fSales, fPurchases, fExpenses) {
           <div class="flex justify-between items-start gap-2">
             <div class="min-w-0">
               <span class="text-[10px] text-slate-400 block">${formatDate(s.date)}</span>
-              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(s.customer)}${custChip(s.customer)}</h4>
+              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(s.customer)}${s.branch ? ` <span class="text-slate-500 font-semibold">· ${esc(s.branch)}</span>` : ''}${custChip(s.customer)}</h4>
               <p class="text-xs text-slate-500 mt-0.5 break-words">${itemsDesc}</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">

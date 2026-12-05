@@ -291,6 +291,8 @@
             <input type="text" id="sale-customer" placeholder="Örn: Güneş Manav" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-medium">
           </div>
         </div>
+        <label id="sale-branch-wrap" class="hidden block text-[11px] font-semibold text-slate-600">Şube
+          <select id="sale-branch" class="mt-0.5 w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-medium"></select></label>
         <div class="flex justify-between items-center pt-2 border-t border-slate-100">
           <span class="text-xs font-bold text-slate-700">Satılan Ürünler</span>
           <button type="button" onclick="addItemRow('sale-items-container', 'sale')" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium flex items-center gap-1">
@@ -552,6 +554,10 @@
         </div>
         <div id="stmt-days-wrap" class="hidden"><div class="font-semibold text-slate-600 mb-1">Pazar günleri <span class="font-normal text-slate-400">(bir gün önce “Sipariş zamanı gelenler”de hatırlatılır)</span></div>
           <div id="stmt-days" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div><div class="font-semibold text-slate-600 mb-1">Şubeler <span class="font-normal text-slate-400">(varsa; satışta şube seçilir)</span></div>
+          <div id="stmt-branches" class="flex flex-wrap gap-1.5 mb-1.5"></div>
+          <div class="flex gap-1.5"><input id="stmt-bname" placeholder="Şube (örn. Konyaaltı)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddBranch()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
         </div>
         <div><div class="font-semibold text-slate-600 mb-1">Özel fiyatlar <span class="font-normal text-slate-400">(satışta bu fiyat önerilir)</span></div>
           <div id="stmt-prices" class="flex flex-wrap gap-1.5 mb-1.5"></div>

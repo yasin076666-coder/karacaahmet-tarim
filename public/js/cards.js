@@ -160,7 +160,7 @@ function stmtAllRows(kind, ref) {
   } else {
     const isC = kind === 'customer', key = (partyNames[kind][ref] || '').toLowerCase();
     (isC ? sales : purchases).filter(r => (isC ? r.customer : r.supplier).trim().toLowerCase() === key).forEach(r => {
-      rows.push({ date: r.date, desc: r.items.map(itemLabel).join(', '), items: r.items, inc: r.total, dec: 0, paid: r.paid || 0, rem: Math.max(0, round2(r.total - (r.paid || 0))), st: (r.paid || 0) >= r.total - 0.005 ? 'paid' : (r.paid || 0) > 0.005 ? 'part' : 'open' });
+      rows.push({ date: r.date, desc: (r.branch ? r.branch + ' şubesi: ' : '') + r.items.map(itemLabel).join(', '), items: r.items, branch: r.branch, inc: r.total, dec: 0, paid: r.paid || 0, rem: Math.max(0, round2(r.total - (r.paid || 0))), st: (r.paid || 0) >= r.total - 0.005 ? 'paid' : (r.paid || 0) > 0.005 ? 'part' : 'open' });
       r.payments.forEach(p => rows.push(p.kind === 'kesinti'
         ? { date: p.date, desc: p.note || 'Kesinti', label: 'Kesinti', inc: 0, dec: p.amount, del: [kind, r.id, p.id] }
         : { date: p.date, desc: (isC ? 'Tahsilat' : 'Ödeme') + (p.note ? ' (' + p.note + ')' : ''), inc: 0, dec: p.amount, del: [kind, r.id, p.id] }));
@@ -419,7 +419,7 @@ const custType = name => custInfo(name).type || '';
 function isMarket(name) { return custType(name) === 'pazarci'; }
 function setCustInfo(name, patch) {
   const c = getCust(), k = fk(name), v = Object.assign({}, c[k], { name: name.trim() }, patch);
-  if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices; if (v.days && !v.days.length) delete v.days;
+  if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices; if (v.days && !v.days.length) delete v.days; if (v.branches && !v.branches.length) delete v.branches;
   if (Object.keys(v).length > 1) c[k] = v; else delete c[k];
   saveCust(c);
 }
@@ -447,6 +447,7 @@ function renderStmtCust() {
   document.getElementById('stmt-type').value = i.type || '';
   document.getElementById('stmt-limit').value = i.limit > 0 ? i.limit : '';
   const pr = i.prices || {}, days = i.days || [];
+  document.getElementById('stmt-branches').innerHTML = (i.branches || []).map(b => `<span class="sp">${esc(b)}<button type="button" aria-label="${esc(b)} şubesini kaldır" onclick="stmtDelBranch('${esc(b)}')">×</button></span>`).join('') || '<span class="text-slate-400">Şube yok.</span>';
   document.getElementById('stmt-days-wrap').classList.toggle('hidden', i.type !== 'pazarci');
   document.getElementById('stmt-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" class="dy${days.includes(d) ? ' on' : ''}" aria-pressed="${days.includes(d)}" onclick="stmtToggleDay(${d})">${DAYS_TR[d].slice(0, 3)}</button>`).join('');
   document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
@@ -457,6 +458,13 @@ function stmtAddPrice() {
   setCustInfo(n, { prices: Object.assign({}, custInfo(n).prices, { [fk(p.value)]: round2(num(v.value)) }) });
   p.value = ''; v.value = ''; renderStmtCust();
 }
+function stmtAddBranch() {
+  const n = stmtName(), el = document.getElementById('stmt-bname'), b = el.value.trim(); if (!n || !b) return;
+  const bs = custInfo(n).branches || []; if (!bs.some(x => fk(x) === fk(b))) setCustInfo(n, { branches: bs.concat(b) });
+  el.value = ''; renderStmtCust(); renderStatement();
+}
+function stmtDelBranch(b) { const n = stmtName(); if (n) { setCustInfo(n, { branches: (custInfo(n).branches || []).filter(x => x !== b) }); renderStmtCust(); } }
+const branchOf = r => r.branch ? ` (${r.branch} şubesi)` : '';
 function stmtDelPrice(k) { const n = stmtName(); if (!n) return; const pr = Object.assign({}, custInfo(n).prices); delete pr[k]; setCustInfo(n, { prices: pr }); renderStmtCust(); }
 // Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → aynı gruba (pazarcı / diğer) son satış fiyatı → genel son satış fiyatı
 function custPrice(cust, prod) {
@@ -482,7 +490,7 @@ function marketSaleText(s) {
   const lines = s.items.map(i => `• ${i.prod} ${i.qty} ${i.unit}` + (i.gift ? ' (hediye)' : ` × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`));
   const total = round2(sales.filter(x => fk(x.customer) === fk(s.customer)).reduce((a, x) => a + Math.max(0, x.total - (x.paid || 0)), 0));
   const rem = round2(Math.max(0, s.total - (s.paid || 0))), prev = round2(total - rem);
-  const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
+  const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer}${branchOf(s)},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
   if (s.paid > 0) out.push(`Ödenen: ${formatMoney(s.paid)}`);
   if (total > 0) { if (prev > 0) out.push(`Önceki bakiye: ${formatMoney(prev)}`); out.push(`*Toplam bakiye: ${formatMoney(total)}*`); }
   out.push('', isMarket(s.customer) ? 'Teşekkür ederiz.' : `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
@@ -586,7 +594,7 @@ function renderStatement() {
           ${d.st && !d.filtered ? `<tr class="bg-slate-50 text-slate-500"><td class="py-1.5 pr-1">${sd(d.st)}</td><td class="pr-1 italic" colspan="2">Devir bakiye</td><td class="text-right font-semibold">${formatMoney(d.opening)}</td><td class="no-print"></td></tr>` : ''}
           ${d.rows.map((r, i) => `<tr class="border-b border-slate-100 align-top ${i % 2 ? 'bg-slate-50/60' : ''}">
             <td class="py-1.5 pr-1 text-slate-500 whitespace-nowrap">${sd(r.date)}</td>
-            <td class="py-1.5 pr-1 break-words"><span class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mr-1 ${r.inc ? 'bg-slate-200 text-slate-700' : r.label ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${r.label || (r.inc ? d.L[0] : d.L[1])}</span>${r.items && r.items.length ? itemsHtml(r.items) : esc(r.desc)}${(x => x ? `<div class="text-[10px] font-semibold mt-0.5 ${x.cls}">${esc(x.txt)}</div>` : '')(stLine(r))}</td>
+            <td class="py-1.5 pr-1 break-words"><span class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mr-1 ${r.inc ? 'bg-slate-200 text-slate-700' : r.label ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${r.label || (r.inc ? d.L[0] : d.L[1])}</span>${r.branch ? `<span class="text-[10px] font-bold text-slate-600">${esc(r.branch)} şubesi</span>` : ''}${r.items && r.items.length ? itemsHtml(r.items) : esc(r.desc)}${(x => x ? `<div class="text-[10px] font-semibold mt-0.5 ${x.cls}">${esc(x.txt)}</div>` : '')(stLine(r))}</td>
             <td class="py-1.5 pr-1 text-right font-bold whitespace-nowrap ${r.inc ? 'text-slate-800' : 'text-emerald-600'}">${r.inc ? formatMoney(r.inc) : '-' + formatMoney(r.dec)}</td>
             <td class="py-1.5 text-right font-semibold whitespace-nowrap text-slate-700">${formatMoney(r.bal)}</td>
             <td class="no-print">${r.del ? `<button onclick="delStmtPay(${i})" class="text-slate-300 hover:text-rose-500 px-1">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">Bu aralıkta hareket yok.</td></tr>'}

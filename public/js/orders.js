@@ -253,8 +253,13 @@ function showSaleRisk() {
   const el = document.getElementById('sale-risk'); if (!el) return;
   const r = custRisk(document.getElementById('sale-customer').value.trim());
   el.textContent = r ? riskText(r) : ''; el.classList.toggle('hidden', !r);
+  // Şubesi olan müşteride şube seçimi
+  const bs = custInfo(document.getElementById('sale-customer').value.trim()).branches || [], sel = document.getElementById('sale-branch'), cur = sel.value;
+  sel.innerHTML = '<option value="">Şube seçin</option>' + bs.map(b => `<option>${esc(b)}</option>`).join('');
+  if (bs.includes(cur)) sel.value = cur;
+  document.getElementById('sale-branch-wrap').classList.toggle('hidden', !bs.length);
 }
-document.addEventListener('input', e => { if (e.target && e.target.id === 'sale-customer') showSaleRisk(); });
+['input', 'change'].forEach(t => document.addEventListener(t, e => { if (e.target && e.target.id === 'sale-customer') showSaleRisk(); }));
 
 // ---------- Alış fiyatı ve kâr marjı uyarısı ----------
 // Her ürün (aynı birim) için: son alış fiyatı önceki 60 günün ortalamasından %10+ yüksekse ya da son satış fiyatına göre marj %10'un altına düştüyse

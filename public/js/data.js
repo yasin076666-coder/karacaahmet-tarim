@@ -21,7 +21,8 @@ function normSale(s) {
     customer: String(s.customer || ''),
     items,
     total: num(s.total),
-    paid: Math.max(0, num(s.paid))
+    paid: Math.max(0, num(s.paid)),
+    ...(s.branch ? { branch: String(s.branch).slice(0, 60) } : {})   // restoran şubesi (isteğe bağlı)
   };
 }
 
