@@ -179,6 +179,8 @@ function openStatement(kind, ref) {
   document.getElementById('stmt-contact').style.display = kind === 'customer' ? 'flex' : 'none';
   document.getElementById('stmt-cust-wrap').style.display = kind === 'customer' ? 'grid' : 'none';
   document.getElementById('stmt-sup-edit').style.display = kind === 'supplier' ? 'flex' : 'none';
+  document.getElementById('stmt-bulk').style.display = kind === 'card' ? 'none' : '';
+  document.getElementById('stmt-bulk-btn').textContent = kind === 'customer' ? 'Toplu tahsilat' : 'Toplu ödeme';
   if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; renderStmtCust(); }
   document.getElementById('stmt-start').value = '';
   document.getElementById('stmt-end').value = '';
@@ -465,7 +467,8 @@ function setNewCustType(t) { ncType = t; renderCustModal(); }
 function toggleNewCustDay(d) { const i = ncDays.indexOf(d); if (i < 0) ncDays.push(d); else ncDays.splice(i, 1); renderCustModal(); }
 function renderCustModal() {
   document.querySelectorAll('#nc-types [data-t]').forEach(b => { const on = b.dataset.t === ncType; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  document.getElementById('nc-days-wrap').classList.toggle('hidden', ncType !== 'pazarci');
+  document.getElementById('nc-days-wrap').classList.toggle('hidden', ncType === 'tedarikci');
+  document.getElementById('nc-days-lbl').textContent = daysLabel(ncType);
   ['nc-br-wrap', 'nc-lim-wrap'].forEach(id => { document.getElementById(id).style.display = ncType === 'tedarikci' ? 'none' : ''; });   // .sc-f, .hidden'ı ezer
   document.getElementById('nc-days').innerHTML = dayChips(ncDays, 'toggleNewCustDay');
 }
@@ -482,7 +485,7 @@ function saveCustModal(e) {
   const old = custInfo(name), branches = ncEdit ? [] : (old.branches || []).slice();   // düzenlemede liste yazıldığı gibi
   document.getElementById('nc-branches').value.split(',').map(x => x.trim()).filter(Boolean).forEach(b => { if (!branches.some(x => fk(x) === fk(b))) branches.push(b); });
   const lim = round2(num(document.getElementById('nc-limit').value));
-  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType === 'pazarci' ? ncDays.slice().sort() : [], limit: lim });
+  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType !== 'tedarikci' ? ncDays.slice().sort() : [], limit: lim });
   closeModal('cust-modal'); applyFilters();
   if (ncEdit) reopenStatement(name, ncType === 'tedarikci' ? 'supplier' : 'customer');
 }
@@ -524,7 +527,7 @@ function renderStmtCust() {
   document.getElementById('stmt-limit').value = i.limit > 0 ? i.limit : '';
   const pr = i.prices || {}, days = i.days || [];
   document.getElementById('stmt-branches').innerHTML = (i.branches || []).map(b => `<span class="sp">${esc(b)}<button type="button" aria-label="${esc(b)} şubesini kaldır" onclick="stmtDelBranch('${esc(b)}')">×</button></span>`).join('') || '<span class="text-slate-400">Şube yok.</span>';
-  document.getElementById('stmt-days-wrap').classList.toggle('hidden', i.type !== 'pazarci');
+  document.getElementById('stmt-days-lbl').textContent = daysLabel(i.type);
   document.getElementById('stmt-days').innerHTML = dayChips(days, 'stmtToggleDay');
   document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
 }
@@ -545,6 +548,7 @@ function stmtDelPrice(k) { const n = stmtName(); if (!n) return; const pr = Obje
 // Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → aynı gruba (pazarcı / diğer) son satış fiyatı → genel son satış fiyatı
 function custPrice(cust, prod) {
   const sp = (custInfo(cust).prices || {})[fk(prod)]; if (sp > 0) return sp;
+  if (!isMarket(cust)) { const dp = dayPrice(prod); if (dp > 0) return dp; }   // sabah girilen günün fiyatı
   if (cust) { const own = lastPrice(prod, sales.filter(x => fk(x.customer) === fk(cust))); if (own) return own; }
   const m = getMarkets(), grp = !!m[fk(cust || '')];
   return lastPrice(prod, sales.filter(x => !!m[fk(x.customer || '')] === grp)) || lastPrice(prod, sales);
@@ -721,3 +725,85 @@ function updInstPreview() {
   document.getElementById('inst-preview').textContent = n > 1 && a > 0 ? `${n} ay × ${formatMoney(a / n)}` : '';
 }
 document.getElementById('expense-amount').addEventListener('input', updInstPreview);
+
+const daysLabel = t => t === 'pazarci' ? 'Pazar günleri' : 'Düzenli sipariş günleri';
+
+// ===== Toplu tahsilat / ödeme: en eski açık kayıttan başlayarak kapatır =====
+function stmtBulkPay() {
+  if (!stmtCtx || stmtCtx.kind === 'card') return;
+  const kind = stmtCtx.kind, c = kind === 'customer', name = partyNames[kind][stmtCtx.ref], el = document.getElementById('stmt-bulk-amt'), amt = round2(num(el.value));
+  if (!(amt > 0)) return alert('Tutarı yazın.');
+  const open = openRecs(kind, name), debt = round2(open.reduce((a, r) => a + r.total - (r.paid || 0), 0)), w = c ? 'tahsilat' : 'ödeme';
+  if (!open.length) return alert(`${name} için açık ${c ? 'alacak' : 'borç'} yok.`);
+  const pay = Math.min(amt, debt);
+  if (!confirm(`${name}: ${formatMoney(pay)} ${w}, ${open.length} açık kayda en eskiden başlayarak işlenecek.` + (amt > debt + 0.005 ? ` Toplam ${c ? 'alacak' : 'borç'} ${formatMoney(debt)}; fazlası işlenmeyecek.` : '') + ' Onaylıyor musunuz?')) return;
+  payFifo(open, pay, p => ({ id: newId('PY'), date: getTodayString(), amount: p, note: 'Toplu ' + w }));
+  el.value = ''; saveAll(); applyFilters(); renderStatement();
+}
+
+// ===== Ay sonu ekstreleri: açık bakiyesi olan müşterilere sırayla WhatsApp =====
+const meKey = () => 'tp_monthend_' + getTodayString().slice(0, 7);
+function monthEndList() {
+  const m = {};
+  sales.forEach(s => { const rem = round2(s.total - (s.paid || 0)); if (rem <= 0.005 || !s.customer.trim() || custType(s.customer) === 'tedarikci') return; const k = fk(s.customer); (m[k] = m[k] || { key: k, name: s.customer.trim(), bal: 0, open: [] }).open.push(s); m[k].bal = round2(m[k].bal + rem); });
+  return Object.values(m).sort((a, b) => b.bal - a.bal);
+}
+function monthEndText(x) {
+  const biz = isMarket(x.name) ? '' : getBiz(), ay = new Date(getTodayString() + 'T12:00').toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  return (biz ? biz + '\n' : '') + `Sayın ${x.name},\n${ay} sonu itibarıyla açık hesabınız:\n\n`
+    + x.open.slice().sort((a, b) => a.date.localeCompare(b.date)).map(r => `${formatDate(r.date)}${branchOf(r)} · ${formatMoney(r.total)}` + (r.paid > 0.005 ? ` (kalan ${formatMoney(round2(r.total - r.paid))})` : '')).join('\n')
+    + `\n\nToplam: ${formatMoney(x.bal)}\nTeşekkür ederiz. 🌿`;
+}
+let meList = [];
+function renderMonthEnd() {
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem(meKey()) || '{}'); } catch (e) {}
+  meList = monthEndList();
+  const next = meList.findIndex(x => !sent[x.key]), done = meList.filter(x => sent[x.key]).length;
+  document.getElementById('monthend-sum').textContent = meList.length ? `${done} / ${meList.length} gönderildi · toplam ${formatMoney(round2(meList.reduce((a, x) => a + x.bal, 0)))}` : '';
+  document.getElementById('monthend-list').innerHTML = meList.map((x, i) => `<div class="due-row${i === next ? ' me-next' : ''}"><div><b>${esc(x.name)}${custChip(x.name)}</b><small>${x.open.length} açık kayıt · ${formatMoney(x.bal)}${waPhone(getPhones()[x.key]) ? '' : ' · telefon yok'}</small></div>
+    <button type="button" class="or-btn ${sent[x.key] ? '' : 'or-btn-wa'}" onclick="sendMonthEnd(${i})">${sent[x.key] ? '✓ Tekrar' : '<i class="fa-brands fa-whatsapp"></i> Gönder'}</button></div>`).join('') || '<p class="text-slate-400">Açık bakiyesi olan müşteri yok.</p>';
+}
+function openMonthEnd() { renderMonthEnd(); openModal('monthend-modal'); }
+function sendMonthEnd(i) {
+  const x = meList[i]; if (!x || !waTo(x.name, monthEndText(x))) return;
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem(meKey()) || '{}'); } catch (e) {}
+  sent[x.key] = 1; try { localStorage.setItem(meKey(), JSON.stringify(sent)); } catch (e) {}
+  renderMonthEnd();
+}
+
+// ===== Bugünün fiyatları: sabah bir kez girilir, yeni satışlarda önerilir (iki telefonda eşitlenir) =====
+function getDayPrices() { try { const d = JSON.parse(localStorage.getItem('tp_dayp') || 'null'); if (d && typeof d === 'object') return d; } catch (e) {} return {}; }
+function saveDayPrices(d) { try { localStorage.setItem('tp_dayp', JSON.stringify(d)); } catch (e) {} }
+// shortcut: fiyat ürün adına göre (birimden bağımsız); aynı ürün farklı birimlerle satılıyorsa birime göre anahtar gerekir
+function dayPrice(prod) { const d = getDayPrices(); return d.date === getTodayString() && d.prices && d.prices[fk(prod)] ? d.prices[fk(prod)].price : 0; }
+function openDayPrices() {
+  const d = getDayPrices(), cur = d.date === getTodayString() ? d.prices || {} : {}, since = new Date(); since.setDate(since.getDate() - 45);
+  const m = new Map(), from = toDateStr(since);
+  sales.filter(s => s.date >= from && !isMarket(s.customer)).sort((a, b) => b.date.localeCompare(a.date))
+    .forEach(s => s.items.forEach(i => { const k = fk(i.prod); if (!i.gift && k && !m.has(k)) m.set(k, { name: i.prod.trim(), unit: i.unit, last: i.price }); }));
+  Object.entries(cur).forEach(([k, v]) => { if (!m.has(k)) m.set(k, { name: v.name, unit: v.unit, last: 0 }); });
+  document.getElementById('dayp-list').innerHTML = [...m].map(([k, v]) => `<label class="dp-row"><span><b>${esc(v.name)}</b><small>${esc(v.unit || '')}${v.last ? ' · son ' + formatMoney(v.last) : ''}</small></span>
+    <input type="number" min="0" step="any" inputmode="decimal" data-k="${esc(k)}" data-n="${esc(v.name)}" data-u="${esc(v.unit || '')}" value="${cur[k] ? cur[k].price : ''}" placeholder="${v.last || 'Fiyat'}"> ₺</label>`).join('') || '<p class="text-slate-400">Son 45 günde satış yok.</p>';
+  document.getElementById('dayp-site').checked = false;
+  openModal('dayp-modal');
+}
+async function saveDayPricesForm(e) {
+  e.preventDefault();
+  const prices = {};
+  document.querySelectorAll('#dayp-list input[data-k]').forEach(el => { const v = round2(num(el.value)); if (v > 0) prices[el.dataset.k] = { name: el.dataset.n, unit: el.dataset.u, price: v }; });
+  saveDayPrices({ date: getTodayString(), prices });
+  closeModal('dayp-modal'); applyFilters();
+  if (document.getElementById('dayp-site').checked && Object.keys(prices).length) alert(await dayPricesToSite(prices));
+}
+// Sitedeki aynı adlı ürünlere yazar; satış "adet", site poşet (10 adet) ise poşet fiyatına çevrilir
+async function dayPricesToSite(prices) {
+  if (!(window.firebase && firebase.apps.length && firebase.auth().currentUser)) return 'Site fiyatı için önce ⚙️ Ayarlar’dan bulut hesabına giriş yapın.';
+  try {
+    const snap = await siteDb().get({ source: 'server' });
+    siteCat = Object.assign({}, SITE_DEFAULT, snap.exists ? snap.data() : {}); siteCat.products = (siteCat.products || []).map(p => Object.assign({}, p));
+    let n = 0;
+    siteCat.products.forEach(p => { const x = prices[fk(p.name)]; if (!x) return; const per = sitePer(p.unit); p.price = fk(x.unit) === 'adet' && per > 1 ? round2(x.price * per) : x.price; n++; });
+    if (!n) return 'Fiyatlar kaydedildi. Sitede aynı adlı ürün bulunamadı; site fiyatı değişmedi.';
+    return await sitePublish() ? `Fiyatlar kaydedildi, sitede ${n} ürünün fiyatı güncellendi ✓` : 'Fiyatlar kaydedildi ama siteye yazılamadı: ' + document.getElementById('site-msg').textContent;
+  } catch (err) { return 'Fiyatlar kaydedildi ama site okunamadı: ' + err.message; }
+}

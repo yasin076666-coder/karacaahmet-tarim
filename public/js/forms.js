@@ -33,7 +33,7 @@ function openModal(id) {
     document.getElementById('expense-form').reset();
     document.getElementById('expense-date').value = getTodayString();
     setModalTexts('expense', 'Yeni Masraf / Gider Ekle', 'Gideri Kaydet');
-    fillCardSelect(); setExpMethod('cash'); document.getElementById('expense-inst').value = 1; updInstPreview();
+    fillCardSelect(); setExpMethod('cash'); document.getElementById('expense-inst').value = 1; updInstPreview(); fillPurchaseSelect();
   }
   el.style.display = 'flex';
 }
@@ -95,7 +95,7 @@ function editRecord(type, id) {
     sel.value = rec.category;
     document.getElementById('expense-amount').value = rec.amount;
     document.getElementById('expense-desc').value = rec.desc || '';
-    fillCardSelect(rec.cardId); setExpMethod(rec.method || 'cash'); document.getElementById('expense-inst').value = rec.inst || 1; updInstPreview();
+    fillPurchaseSelect(rec.purchaseId); fillCardSelect(rec.cardId); setExpMethod(rec.method || 'cash'); document.getElementById('expense-inst').value = rec.inst || 1; updInstPreview();
   }
 }
 
@@ -261,6 +261,7 @@ function saveExpense(e) {
     cardId: expMethod === 'card' ? document.getElementById('expense-card').value : '',
     inst: expMethod === 'card' ? Math.min(36, Math.max(1, Math.round(parseFloat(document.getElementById('expense-inst').value)) || 1)) : 1
   };
+  const pid = document.getElementById('expense-purchase').value; if (pid) data.purchaseId = pid;
   if (expMethod === 'card' && !data.cardId) return alert('Önce bir kart seçin veya "+ Kart" ile ekleyin.');
 
   if (editing.expense) {
@@ -402,4 +403,12 @@ function switchTab(tabId, scroll) {
     activeBtn.classList.remove('text-slate-600');
   }
   if (scroll) document.getElementById(tabId).scrollIntoView({ behavior: 'smooth', block: 'start' }); // alt menüden: içeriğe git
+}
+
+// Gider formu: son alışlar (nakliye/hamaliye o alışın ürün maliyetine eklenir)
+function fillPurchaseSelect(sel = '') {
+  const el = document.getElementById('expense-purchase'), list = purchases.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
+  const p0 = sel && purchases.find(x => x.id === sel); if (p0 && !list.includes(p0)) list.push(p0);
+  el.innerHTML = '<option value="">Bağlama</option>' + list.map(p => `<option value="${esc(p.id)}">${formatDate(p.date)} · ${esc(p.supplier)} · ${formatMoney(p.total)}</option>`).join('');
+  el.value = p0 ? sel : '';
 }

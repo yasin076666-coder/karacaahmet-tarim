@@ -157,3 +157,10 @@
 .nc-save{border-radius:12px;background:#31561D;color:#fff;font-weight:700}
 .nc-edit{display:flex;align-items:center;gap:6px;width:100%;padding:9px 12px;border-radius:12px;background:#F1F8E9;border:1px solid #C3E29E;color:#1F3A12;font-weight:700;font-size:12px;text-align:left}
 .nc-edit small{font-weight:500;color:#4E5B48}
+/* Ay sonu ekstreleri: sıradaki müşteri */
+.due-row.me-next{background:#ECFDF5;border-radius:12px;padding:8px;border-top-color:transparent}
+.due-row small{color:#64748b}
+/* Bugünün fiyatları */
+.dp-row{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid #f1f5f9}
+.dp-row span{flex:1;min-width:0;display:grid}
+.dp-row input{width:90px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 8px;font-weight:700;text-align:right}

@@ -107,6 +107,7 @@ normExpense = function (e) {
   r.method = e.method === 'card' ? 'card' : 'cash';
   r.cardId = r.method === 'card' ? String(e.cardId || '').replace(/[^\w-]/g, '') : '';
   r.inst = r.method === 'card' ? Math.min(36, Math.max(1, Math.round(num(e.inst)) || 1)) : 1;
+  if (e.purchaseId) r.purchaseId = String(e.purchaseId).replace(/[^\w-]/g, '');   // yalnız bağlıysa (eski kayıtlar değişmesin)
   return r;
 };
 function normCard(c) {
@@ -174,4 +175,16 @@ function saveAll() {
     alert('Veriler cihaza kaydedilemedi (depolama dolu veya kapalı olabilir). Lütfen hemen yedek alın.');
   }
   updateBackupBanner();
+}
+
+// Cariye ait açık (kalanı olan) satış/alışlar, eskiden yeniye
+function openRecs(kind, party) {
+  const c = kind === 'customer', key = c ? 'customer' : 'supplier';
+  return (c ? sales : purchases).filter(r => fk(r[key]) === fk(party) && r.total - (r.paid || 0) > 0.005).sort((a, b) => a.date.localeCompare(b.date));
+}
+// Tutarı açık kayıtlara eskiden yeniye dağıtır; işlenen tutarı döndürür
+function payFifo(open, total, mk) {
+  let left = round2(total);
+  open.forEach(r => { if (left <= 0.005) return; const p = round2(Math.min(left, r.total - (r.paid || 0))); if (p <= 0) return; r.payments.push(mk(p)); r.paid = sumPay(r.payments); left = round2(left - p); });
+  return round2(total - left);
 }

@@ -234,7 +234,7 @@ function asstOpenExpense(cmd, inp) {
 // Tahsilat / tedarikçiye ödeme: açık kayıtlara eskiden yeniye dağıtılır.
 function asstSettle(cmd, inp) {
   const c = cmd.type === 'collect', list = c ? sales : purchases, key = c ? 'customer' : 'supplier';
-  const open = list.filter(r => fk(r[key]) === fk(cmd.party) && r.total - (r.paid || 0) > 0.005).sort((a, b) => a.date.localeCompare(b.date));
+  const open = openRecs(c ? 'customer' : 'supplier', cmd.party);
   const disc = c ? round2(cmd.discount || 0) : 0;
   if (!(cmd.amount > 0) && !(disc > 0)) return asstSay('Tutarı anlayamadım.');
   if (!open.length) return asstSay(`<b>${esc(cmd.party)}</b> için açık ${c ? 'alacak' : 'borç'} bulunamadı.`);
@@ -243,7 +243,7 @@ function asstSettle(cmd, inp) {
   const label = c ? 'tahsilat' : 'ödeme', what = [cash ? `${formatMoney(cash)} ${label}` : '', cut ? `${formatMoney(cut)} kesinti (${cmd.reason || 'Diğer'})` : ''].filter(Boolean).join(' + ');
   if (!confirm(`${cmd.party}: ${what}, ${open.length} açık kayda eskiden yeniye işlenecek.` + ((cmd.amount || 0) + disc > debt + 0.005 ? ` Toplam ${c ? 'alacak' : 'borç'} ${formatMoney(debt)}; fazlası işlenmeyecek.` : '') + ' Onaylıyor musunuz?')) return;
   // Önce nakit, sonra kesinti eskiden yeniye dağıtılır; kesinti borçtan düşer, kasaya girmez
-  const spread = (total, mk) => { let left = total; open.forEach(r => { if (left <= 0.005) return; const p = round2(Math.min(left, r.total - (r.paid || 0))); if (p <= 0) return; r.payments.push(mk(p)); r.paid = sumPay(r.payments); left = round2(left - p); }); };
+  const spread = (total, mk) => payFifo(open, total, mk);
   spread(cash, p => ({ id: newId('PY'), date: cmd.date, amount: p, note: 'Asistan: ' + label }));
   spread(cut, p => ({ id: newId('PY'), date: cmd.date, amount: p, note: 'Kesinti: ' + (cmd.reason || 'Diğer'), kind: 'kesinti' }));
   saveAll(); applyFilters(); inp.value = '';

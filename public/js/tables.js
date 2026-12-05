@@ -90,11 +90,13 @@ function buildMonthly() {
   return tbl(['Ay', 'Satış', 'Alış', 'Gider', 'Net Kâr', 'Tahsilat'], rows, ['Toplam', formatMoney(T.s), formatMoney(T.p), formatMoney(T.g), colr(T.s - T.p - T.g), formatMoney(T.t)]);
 }
 // Ürün bazlı kâr: satılan × (ort. satış − ort. alış) − fire maliyeti − hediye maliyeti (seçili dönem)
+// Alışa bağlanan giderler (nakliye, hamaliye) o alışın kalemlerine tutarları oranında maliyet olarak eklenir
 function buildProducts() {
   const pr = {}, P = (n, u) => pr[fk(n) + '|' + u] || (pr[fk(n) + '|' + u] = { name: n.trim(), unit: u, sq: 0, st: 0, bq: 0, bt: 0, wq: 0, gc: 0 });
   const it = i => i.total || round2(i.qty * i.price);
   sales.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { const o = P(i.prod, i.unit); if (i.gift) o.gc += i.cost || 0; else { o.sq += i.qty; o.st += it(i); } }));
-  purchases.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { const o = P(i.prod, i.unit); o.bq += i.qty; o.bt += it(i); }));
+  const link = {}; expenses.forEach(e => { if (e.purchaseId) link[e.purchaseId] = (link[e.purchaseId] || 0) + e.amount; });
+  purchases.filter(r => dateFilterPass(r.date)).forEach(r => r.items.forEach(i => { const o = P(i.prod, i.unit); o.bq += i.qty; o.bt += it(i) + (link[r.id] && r.total ? link[r.id] * it(i) / r.total : 0); }));
   wastes.filter(w => dateFilterPass(w.date)).forEach(w => { P(w.prod, w.unit).wq += w.qty; });
   const list = Object.values(pr).filter(o => o.sq || o.bq || o.wq).sort((a, b) => b.st - a.st);
   let ts = 0, tk = 0, tw = 0;
@@ -209,7 +211,7 @@ function exportMovesCsv() {
 
 // Firebase köprüsü: mevcut hesaplama ve kayıt işlevleri değiştirilmeden veri erişimi açılır.
 window.__ktGetData = function () {
-  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust() };
+  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust(), dayp: getDayPrices() };
 };
 window.__ktApplyData = function (d) {
   if (!d || typeof d !== 'object') throw new Error('Bulut verisi geçersiz.');
@@ -231,6 +233,7 @@ window.__ktApplyData = function (d) {
     if (d.cust && typeof d.cust === 'object') localStorage.setItem('tp_cust', JSON.stringify(d.cust));
     else if (d.markets && typeof d.markets === 'object') localStorage.setItem('tp_cust', JSON.stringify(Object.fromEntries(Object.entries(d.markets).map(([k, n]) => [k, { name: n, type: 'pazarci' }]))));   // eski sürüm
     if (d.markets && typeof d.markets === 'object') localStorage.setItem('tp_markets', JSON.stringify(d.markets));
+    if (d.dayp && typeof d.dayp === 'object') localStorage.setItem('tp_dayp', JSON.stringify(d.dayp));
   } catch (e) { throw new Error('Bulut verisi alındı fakat bu cihaza kaydedilemedi: ' + e.message); }
   const bizInput = document.getElementById('stmt-biz'); if (bizInput && typeof d.biz === 'string') bizInput.value = d.biz;
   applyFilters(); renderCash(); renderStatement(); updateBackupBanner(); renderOrders();

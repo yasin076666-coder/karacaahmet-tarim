@@ -178,6 +178,7 @@ function orderCard(o) {
   if (o.state === 'yeni') actions.push(btn('Hazırlanıyor', `setOrderState('${o.id}','hazir')`));
   if (tel && o.state !== 'iptal') actions.push(btn('<i class="fa-brands fa-whatsapp"></i> Yaz', `orderWhatsApp('${o.id}')`, 'or-btn-wa'));
   const more = [];
+  if (o.customer) more.push(btn('<i class="fa-solid fa-repeat"></i> Her hafta tekrarla', `openCustModal('', findOrder('${o.id}').customer)`));
   if (o.state === 'iptal' || o.state === 'teslim') more.push(btn('Yeniden aç', `setOrderState('${o.id}','yeni')`));
   if (o.state !== 'iptal' && !sale) more.push(btn('İptal et', `setOrderState('${o.id}','iptal')`));
   if (o.state !== 'teslim' && !sale) more.push(btn('Teslim edildi (satışsız)', `setOrderState('${o.id}','teslim')`));
@@ -282,11 +283,12 @@ function renderTodayCard(open) {
   const el = document.getElementById('today-card'); if (!el) return;
   const today = getTodayString();
   const deliver = open.filter(o => { const d = deliveryDay(o); return !d || toDateStr(d.day) <= today; }).length;
-  const dueAll = dueCustomers(), mkt = dueAll.filter(c => c.market).length, due = dueAll.length - mkt;
+  const dueAll = dueCustomers(), mkt = dueAll.filter(c => c.pz).length, due = dueAll.length - mkt;
   const risky = [...new Set(sales.map(s => fk(s.customer)))].map(k => sales.find(s => fk(s.customer) === k).customer).filter(n => custRisk(n)).length;
   const alerts = marginAlerts();
   const item = (cls, icon, text, n, go) => `<button type="button" class="td-item ${cls}" onclick="${go}"><i class="fa-solid ${icon}"></i><span>${text}</span>${n !== '' ? `<b>${n}</b>` : ''}</button>`;
   const rows = [deliver ? item('', 'fa-truck', 'Bugün teslim edilecek sipariş', deliver, "switchTab('tab-orders',true);setOrderFilter('today')") : '',
+    getDayPrices().date !== today && sales.length ? item('', 'fa-tags', 'Bugünün satış fiyatlarını girin', '', 'openDayPrices()') : '',
     mkt ? item('td-warn', 'fa-store', 'Yarın pazarı olan pazarcı', mkt, "switchTab('tab-orders',true)") : '',
     due ? item('td-warn', 'fa-clock', 'Sipariş zamanı gelen müşteri', due, "switchTab('tab-orders',true)") : '',
     risky ? item('td-risk', 'fa-triangle-exclamation', `Borcu ${RISK_DAYS} günü ya da limiti geçen müşteri`, risky, "switchTab('tab-reports',true)") : '',
@@ -304,11 +306,11 @@ function dueCustomers(today = getTodayString()) {
   let snooze = {}; try { snooze = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}
   const dayN = d => Date.parse(d + 'T12:00') / 864e5;
   const ct = getCust(), tomorrow = (new Date(today + 'T12:00').getDay() + 1) % 7;
-  const hasDays = k => ct[k] && ct[k].type === 'pazarci' && (ct[k].days || []).length;
-  // Pazar günü seçili pazarcı: yarın pazarı varsa ve bugün alım yapmadıysa (aralık hesabı yerine pazar günleri esas)
+  const hasDays = k => ct[k] && ct[k].type !== 'tedarikci' && (ct[k].days || []).length;
+  // Günü seçili cari (pazarcının pazar günü, diğerlerinin düzenli sipariş günü): yarın günü varsa ve bugün alım yapmadıysa (aralık hesabı yerine günler esas)
   const markets = Object.keys(ct).filter(k => hasDays(k) && ct[k].days.includes(tomorrow)
     && !(by[k] && by[k].days.has(today)) && !openNames.has(k) && snooze[k] !== today)   // yalnız bugünkü erteleme sayılır (eski 3 günlük erteleme pazarı gizlemez)
-    .map(k => ({ key: k, name: ct[k].name, market: DAYS_TR[tomorrow] }));
+    .map(k => ({ key: k, name: ct[k].name, market: DAYS_TR[tomorrow], pz: ct[k].type === 'pazarci' }));
   return markets.concat(Object.entries(by).map(([k, c]) => {
     const ds = [...c.days].sort(); if (ds.length < 3 || hasDays(k)) return null;
     const gaps = ds.slice(1).map((d, i) => dayN(d) - dayN(ds[i])).sort((a, b) => a - b), every = Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)]));
@@ -321,7 +323,7 @@ function renderDueCustomers() {
   const box = document.getElementById('due-customers'); if (!box) return;
   const list = dueCustomers();
   box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? `Pazarcı · yarın ${c.market} pazarı var` : `Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
+  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? (c.pz ? `Pazarcı · yarın ${c.market} pazarı var` : `Düzenli sipariş · yarın ${c.market}`) : `Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
     <button type="button" class="or-btn or-btn-wa" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp"></i> Sor</button>
     <button type="button" class="or-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
 }
@@ -335,7 +337,7 @@ function needText(name, c = {}) {
   if (isMarket(name)) return `Merhaba ${name}, ${c.market ? 'yarınki ' + c.market + ' pazarı' : 'pazar'} için marul ihtiyacınız var mı? 🌿\nSiparişinizi bu mesaja yazmanız yeterli.`;   // site/işletme bilgisi yok
   let cat = []; try { cat = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
   const prices = cat.filter(p => p.price > 0).map(p => `${p.name} ${tlText(p.price)}`).join(', ');
-  return `Merhaba ${name}, marul ihtiyacınız var mı? 🌿` + (prices ? `\nBugünün fiyatı: ${prices} (poşet).` : '') + `\nSipariş için bu mesaja yazmanız ya da yesilhatantalya.com.tr/siparis adresini kullanmanız yeterli.\n${getBiz() || 'Yeşil Hat Antalya'}`;
+  return `Merhaba ${name}, ${c.market ? `yarın (${c.market}) için ` : ''}marul ihtiyacınız var mı? 🌿` + (prices ? `\nBugünün fiyatı: ${prices} (poşet).` : '') + `\nSipariş için bu mesaja yazmanız ya da yesilhatantalya.com.tr/siparis adresini kullanmanız yeterli.\n${getBiz() || 'Yeşil Hat Antalya'}`;
 }
 function askNeedWhatsApp(key) {
   const c = dueCustomers().find(x => x.key === key) || { name: key };
