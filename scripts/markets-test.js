@@ -192,6 +192,15 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => openCustModal('', 'Deniz Restoran'));
   await p.click('#nc-del');
   check(!(await p.locator('#all-customers').innerText()).includes('Deniz Restoran') && await p.evaluate(() => !custInfo('Deniz Restoran').name), 'satışı olmayan cari silindi');
+  console.log('10) Çöp kutusunu boşalt, ana ekran uygulamasında WhatsApp');
+  await p.evaluate(() => { switchTab('tab-reports', true); deleteRecord('sale', sales[0].id); });
+  check(await p.locator('#trash-empty').isVisible(), 'çöp kutusunda kayıt varken "Boşalt" görünüyor');
+  await p.click('#trash-empty');
+  check(await p.evaluate(() => trash.length === 0 && JSON.parse(localStorage.getItem('tp_trash')).length === 0) && await p.locator('#trash-empty').isHidden(), 'çöp kutusu boşaldı, düğme gizlendi');
+  const before = opened.length;
+  await p.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); openWhatsApp('905321112233', 'deneme'); });
+  await p.waitForTimeout(300);
+  check(opened.length === before && await p.evaluate(() => typeof sales !== 'undefined' && !!document.getElementById('trash-list')), 'ana ekran uygulamasında WhatsApp doğrudan açılıyor, defter sayfası yerinde kalıyor');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

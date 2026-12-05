@@ -41,4 +41,11 @@ function waPhone(s) {
   if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
   return d.length === 10 && d[0] === '5' ? '90' + d : '';
 }
+// WhatsApp'ı hazır mesajla açar. Ana ekrana eklenmiş uygulamada (iPhone) wa.me sayfası uygulamanın içinde açılıp
+// WhatsApp'a geçince beyaz ekran kalıyordu; orada doğrudan WhatsApp uygulaması açılır, defter yerinde kalır.
+function openWhatsApp(num, text) {
+  const standalone = navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (standalone) location.href = 'whatsapp://send?phone=' + num + '&text=' + encodeURIComponent(text);
+  else window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank');
+}
 function daysSince(date) { return Math.round((Date.parse(getTodayString()) - Date.parse(date)) / 864e5); }

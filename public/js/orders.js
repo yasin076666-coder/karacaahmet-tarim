@@ -362,7 +362,7 @@ function deleteOrder(id) {
 }
 function orderWhatsApp(id) {
   const o = findOrder(id), tel = o && waPhone(o.phone); if (!tel) return;
-  window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(orderConfirmText(o)), '_blank');
+  openWhatsApp(tel, orderConfirmText(o));
 }
 // Müşteriye giden onay / teslim mesajı
 const DELIVERY_CUTOFF = '16:00';                         // bu saate kadar verilen sipariş aynı gün teslim

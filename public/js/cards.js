@@ -397,7 +397,7 @@ function waTo(name, text) {
     if (!waPhone(tel)) { if (tel) alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).'); return false; }
     setPhone(name, tel);
   }
-  window.open('https://wa.me/' + waPhone(tel) + '?text=' + encodeURIComponent(text), '_blank');
+  openWhatsApp(waPhone(tel), text);
   return true;
 }
 function savePhone() {
@@ -413,7 +413,7 @@ function remindWhatsApp() {
   // Ekstre filtrelerinden bağımsız, tüm zamanların kalan bakiyesi
   const bal = round2(sales.filter(s => fk(s.customer) === fk(name)).reduce((a, s) => a + s.total - (s.paid || 0), 0));
   const msg = `Merhaba ${name}, ${isMarket(name) ? '' : (getBiz() || 'Hesap Defterim') + ' olarak '}hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
-  window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
+  openWhatsApp(num, msg);
 }
 // ---------- Müşteri türleri (pazarcı, yemek şirketi), borç limiti, özel fiyatlar ----------
 // tp_cust = { 'ad küçük harf': { name, type: 'pazarci'|'yemek'|'', limit, prices: { 'ürün küçük harf': fiyat }, days: [pazar günleri, 0=Pazar] } }; ayarlarla iki telefona eşitlenir.
@@ -582,6 +582,11 @@ function renderTrash() {
   const el = document.getElementById('trash-list'); if (!el) return;
   el.innerHTML = trash.map(t => `<div class="tr-row"><div><b>${esc(t.label)}</b><small>${formatDate(t.at)} silindi · ${Math.max(0, TRASH_DAYS - daysSince(t.at))} gün sonra kalıcı silinir</small></div>
     <button type="button" class="or-btn" onclick="restoreTrash('${esc(t.id)}')">Geri al</button></div>`).join('') || '<p class="text-slate-400">Çöp kutusu boş.</p>';
+  const btn = document.getElementById('trash-empty'); if (btn) btn.classList.toggle('hidden', !trash.length);
+}
+function emptyTrash() {
+  if (!trash.length || !confirm(`Çöp kutusundaki ${trash.length} kayıt kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`)) return;
+  trash = []; saveAll(); renderTrash();
 }
 function restoreTrash(id) {
   const t = trash.find(x => x.id === id); if (!t) return;
