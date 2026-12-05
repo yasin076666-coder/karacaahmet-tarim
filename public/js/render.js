@@ -180,6 +180,7 @@ function render(fSales, fPurchases, fExpenses) {
                   ${isDone ? '✓ Tamamı Alındı' : `Kalan: ${formatMoney(rem)}`}
                 </span>
               </div>
+              <button onclick="copyRecord('sale', '${sid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
               <button onclick="editRecord('sale', '${sid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
                 <i class="fa-regular fa-pen-to-square"></i>
               </button>
@@ -226,6 +227,7 @@ function render(fSales, fPurchases, fExpenses) {
                   ${isDone ? '✓ Ödendi' : `Borç: ${formatMoney(rem)}`}
                 </span>
               </div>
+              <button onclick="copyRecord('purchase', '${pid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
               <button onclick="editRecord('purchase', '${pid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
                 <i class="fa-regular fa-pen-to-square"></i>
               </button>
@@ -257,13 +259,14 @@ function render(fSales, fPurchases, fExpenses) {
         <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex justify-between items-center gap-2">
           <div class="min-w-0">
             <span class="text-[10px] text-slate-400 block">${formatDate(e.date)}</span>
-            <span class="text-xs font-bold text-slate-800">${esc(e.category)}</span>${e.method === 'card' ? ` <span class="text-[10px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded">💳 ${esc(cardName(e.cardId))}</span>` : ''}
+            <span class="text-xs font-bold text-slate-800">${esc(e.category)}</span>${e.method === 'card' ? ` <span class="text-[10px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded">💳 ${esc(cardName(e.cardId))}</span>` : e.method === 'bank' ? ' <span class="text-[10px] bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded">🏦 Banka</span>' : ''}
             ${e.inst > 1 ? `<span class="text-[10px] text-violet-700 block">${e.inst} taksit · aylık ${formatMoney(expEntries(e)[0].amount)} · ${expEntries(e).filter(x => x.date <= getTodayString()).length}/${e.inst} işlendi</span>` : ''}
             ${e.desc ? `<span class="text-xs text-slate-500 block break-words">${esc(e.desc)}</span>` : ''}
           </div>
           <div class="flex items-center gap-3 shrink-0">
             <span class="text-xs font-bold text-rose-600">-${formatMoney(e.amount)}</span>
-            <button onclick="editRecord('expense', '${eid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
+            <button onclick="copyRecord('expense', '${eid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
+              <button onclick="editRecord('expense', '${eid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
               <i class="fa-regular fa-pen-to-square"></i>
             </button>
             <button onclick="deleteRecord('expense', '${eid}')" title="Sil" class="text-slate-300 hover:text-rose-500 text-xs px-1">

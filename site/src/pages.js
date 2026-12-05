@@ -146,6 +146,15 @@ function renderOrderItem(p) {
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
+// Poşet hesaplayıcı: günlük porsiyon → haftalık poşet önerisi (siparis.js hesaplar)
+// PORSIYON_ADET: bir marulun kaç porsiyon/dürüme yettiği (tahmini; işletme bilgisine göre değiştirilir)
+const PORSIYON_ADET = 8;
+function needCalc(p) {
+  return `<details class="need-calc" data-need="${escapeHtml(p.id)}" data-per-head="${PORSIYON_ADET}"><summary>Ne kadar sipariş vermeliyim?</summary>
+    <label>Günde kaç dürüm ya da porsiyon çıkarıyorsunuz?<input type="number" min="1" max="5000" inputmode="numeric" placeholder="Örn. 120" data-need-in></label>
+    <p data-need-out aria-live="polite">Sayıyı yazın, haftalık poşet ihtiyacınızı hesaplayalım.</p>
+    <button type="button" class="oi-add" data-need-add hidden></button></details>`;
+}
 function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   const feat = products.find(p => p.id === featured) || products[0];
   const rest = products.filter(p => p !== feat);
@@ -158,6 +167,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
   ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
+  ${feat ? needCalc(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
   <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
   <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>

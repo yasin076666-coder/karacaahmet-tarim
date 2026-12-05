@@ -348,6 +348,7 @@ function openPaymentModal(type, id) {
   const rem = Math.max(0, rec.total - (rec.paid || 0));
   setPayMode(rem > 0 ? 'add' : 'set');
   document.getElementById('pay-modal-date').value = getTodayString();
+  setPayVia('nakit');
   document.getElementById('payment-modal').style.display = 'flex';
 }
 
@@ -375,13 +376,17 @@ function confirmPayment() {
     if (amt <= 0 && disc <= 0) return alert('Eklenecek tutar sıfırdan büyük olmalı.');
     const rem = round2(rec.total - (rec.paid || 0));
     if (amt + disc > rem + 0.005 && !confirm(`Tahsilat ve kesinti toplamı (${formatMoney(amt + disc)}) kalan borçtan (${formatMoney(Math.max(0, rem))}) fazla. Yine de kaydedilsin mi?`)) return;
+    const n0 = rec.payments.length;
     if (amt > 0) setPaidTo(rec, round2((rec.paid || 0) + amt), date, 'Tahsilat/Ödeme');
+    if (payVia === 'banka') rec.payments.slice(n0).forEach(p => { p.via = 'banka'; });
     if (disc > 0) {
       rec.payments.push({ id: newId('PY'), date: validDate(date), amount: round2(disc), note: 'Kesinti: ' + document.getElementById('pay-discount-reason').value, kind: 'kesinti' });
       rec.paid = sumPay(rec.payments);
     }
   } else {
+    const n0 = rec.payments.length;
     setPaidTo(rec, round2(amt), document.getElementById('pay-modal-date').value);
+    if (payVia === 'banka') rec.payments.slice(n0).forEach(p => { p.via = 'banka'; });
   }
 
   saveAll();
@@ -411,4 +416,21 @@ function fillPurchaseSelect(sel = '') {
   const p0 = sel && purchases.find(x => x.id === sel); if (p0 && !list.includes(p0)) list.push(p0);
   el.innerHTML = '<option value="">Bağlama</option>' + list.map(p => `<option value="${esc(p.id)}">${formatDate(p.date)} · ${esc(p.supplier)} · ${formatMoney(p.total)}</option>`).join('');
   el.value = p0 ? sel : '';
+}
+
+// Tahsilat/ödeme nereye: nakit kasa ya da banka (IBAN)
+let payVia = 'nakit';
+function setPayVia(v) {
+  payVia = v;
+  ['nakit', 'banka'].forEach(k => { const b = document.getElementById('pv-' + k), on = k === v; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-slate-900', on); b.classList.toggle('text-slate-600', !on); });
+}
+// Var olan kaydı bugünün tarihiyle yeni kayıt olarak aç (ödeme boş)
+function copyRecord(type, id) {
+  editRecord(type, id);
+  editing[type] = null;
+  document.getElementById(type + '-date').value = getTodayString();
+  const paid = document.getElementById(type + '-paid'); if (paid) paid.value = '';
+  if (type === 'sale') document.getElementById('sale-paid-label').textContent = 'Tahsil Edilen Peşinat (₺):';
+  if (type === 'purchase') document.getElementById('purchase-paid-label').textContent = 'Tedarikçiye Ödenen Peşinat (₺):';
+  setModalTexts(type, 'Kopya: bugünün kaydı', 'Kaydet');
 }

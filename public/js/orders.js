@@ -283,7 +283,7 @@ function renderTodayCard(open) {
   const el = document.getElementById('today-card'); if (!el) return;
   const today = getTodayString();
   const deliver = open.filter(o => { const d = deliveryDay(o); return !d || toDateStr(d.day) <= today; }).length;
-  const dueAll = dueCustomers(), mkt = dueAll.filter(c => c.pz).length, due = dueAll.length - mkt;
+  const dueAll = dueCustomers(), mkt = dueAll.filter(c => c.pz).length, lap = dueAll.filter(c => c.lapsed).length, due = dueAll.length - mkt - lap;
   const risky = [...new Set(sales.map(s => fk(s.customer)))].map(k => sales.find(s => fk(s.customer) === k).customer).filter(n => custRisk(n)).length;
   const alerts = marginAlerts();
   const item = (cls, icon, text, n, go) => `<button type="button" class="td-item ${cls}" onclick="${go}"><i class="fa-solid ${icon}"></i><span>${text}</span>${n !== '' ? `<b>${n}</b>` : ''}</button>`;
@@ -291,6 +291,7 @@ function renderTodayCard(open) {
     getDayPrices().date !== today && sales.length ? item('', 'fa-tags', 'Bugünün satış fiyatlarını girin', '', 'openDayPrices()') : '',
     mkt ? item('td-warn', 'fa-store', 'Yarın pazarı olan pazarcı', mkt, "switchTab('tab-orders',true)") : '',
     due ? item('td-warn', 'fa-clock', 'Sipariş zamanı gelen müşteri', due, "switchTab('tab-orders',true)") : '',
+    lap ? item('td-risk', 'fa-user-clock', 'Uzun süredir almayan müşteri', lap, "switchTab('tab-orders',true)") : '',
     risky ? item('td-risk', 'fa-triangle-exclamation', `Borcu ${RISK_DAYS} günü ya da limiti geçen müşteri`, risky, "switchTab('tab-reports',true)") : '',
     ...alerts.map(a => item('td-warn', 'fa-chart-line', esc(marginText(a)), '', "switchTab('tab-tables',true)"))].filter(Boolean);
   el.innerHTML = rows.length ? '<h3>Bugün yapılacaklar</h3>' + rows.join('') : '';
@@ -312,18 +313,20 @@ function dueCustomers(today = getTodayString()) {
     && !(by[k] && by[k].days.has(today)) && !openNames.has(k) && snooze[k] !== today)   // yalnız bugünkü erteleme sayılır (eski 3 günlük erteleme pazarı gizlemez)
     .map(k => ({ key: k, name: ct[k].name, market: DAYS_TR[tomorrow], pz: ct[k].type === 'pazarci' }));
   return markets.concat(Object.entries(by).map(([k, c]) => {
-    const ds = [...c.days].sort(); if (ds.length < 3 || hasDays(k)) return null;
+    const ds = [...c.days].sort(); if (ds.length < 3) return null;
     const gaps = ds.slice(1).map((d, i) => dayN(d) - dayN(ds[i])).sort((a, b) => a - b), every = Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)]));
     const last = ds[ds.length - 1], since = Math.round(dayN(today) - dayN(last));
+    const lapsed = since >= Math.max(every * 3, 10);   // normal sıklığının 3 katı (en az 10 gün) geçti: uzun süredir almadı
     if (since < Math.max(every * 1.5, every + 2) || openNames.has(k) || (snooze[k] && snooze[k] >= today)) return null;
-    return { key: k, name: c.name, every, since, last };
+    if (hasDays(k) && (!lapsed || markets.some(m => m.key === k))) return null;   // günü seçili cari yalnız uzun süre almadıysa
+    return { key: k, name: c.name, every, since, last, lapsed };
   }).filter(Boolean).sort((a, b) => b.since / b.every - a.since / a.every));
 }
 function renderDueCustomers() {
   const box = document.getElementById('due-customers'); if (!box) return;
   const list = dueCustomers();
   box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? (c.pz ? `Pazarcı · yarın ${c.market} pazarı var` : `Düzenli sipariş · yarın ${c.market}`) : `Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
+  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? (c.pz ? `Pazarcı · yarın ${c.market} pazarı var` : `Düzenli sipariş · yarın ${c.market}`) : `${c.lapsed ? '⚠ Uzun süredir almadı · ' : ''}Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
     <button type="button" class="or-btn or-btn-wa" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp"></i> Sor</button>
     <button type="button" class="or-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
 }
@@ -349,6 +352,15 @@ function findOrder(id) { return orders.find(o => o.id === id); }
 function setOrderState(id, state) {
   const o = findOrder(id); if (!o) return;
   o.state = state; saveAll(); renderOrders(); publishOrderStatus(o);
+  const tel = waPhone(o.phone);
+  if (state === 'hazir' && tel && confirm('Müşteriye "siparişiniz hazır, teslimat rotasındasınız" mesajı gönderilsin mi?')) openWhatsApp(tel, readyText(o));
+}
+// Hazırlanıyor mesajı (pazarcıya site/işletme adı yok)
+function readyText(o, now = new Date()) {
+  const d = deliveryDay(o), day = d && toDateStr(d.day), today = toDateStr(now), tom = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const when = !d ? '' : day <= today ? 'bu akşamki ' : day === tom ? 'yarın akşamki ' : '';
+  const items = o.lines.map(l => `${l.qty} ${unitWord(l) ? unitWord(l) + ' ' : '× '}${l.prod}`).join(', '), mk = isMarket(o.customer || o.business);
+  return [`🚚 *Siparişiniz hazır*`, `Merhaba ${o.contact || o.business}, siparişiniz hazırlandı; ${when}teslimat rotamızdasınız.`, `🥬 ${items}`, '', 'Bir değişiklik olursa bu numaradan yazmanız yeterli.', mk ? null : 'Yeşil Hat Antalya 🌿'].filter(x => x !== null).join('\n');
 }
 // Sitedeki "Siparişlerim" sayfası durumu buradan okur (yalnızca sipariş kodunu bilen müşteri görür)
 function publishOrderStatus(o) {

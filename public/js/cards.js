@@ -22,7 +22,7 @@ function nextDue(c) {
 function setExpMethod(m) {
   expMethod = m;
   document.getElementById('exp-card-wrap').classList.toggle('hidden', m !== 'card');
-  ['cash', 'card'].forEach(k => {
+  ['cash', 'bank', 'card'].forEach(k => {
     const b = document.getElementById('exp-m-' + k), on = k === m;
     b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on);
     b.classList.toggle('text-slate-900', on); b.classList.toggle('text-slate-600', !on);
@@ -145,10 +145,10 @@ function renderExtras(fExp, fSal, fPur) {
 
   const cats = {};
   ent.forEach(x => { cats[x.e.category] = (cats[x.e.category] || 0) + x.amount; });
-  const cash = ent.filter(x => x.e.method !== 'card').reduce((a, x) => a + x.amount, 0), card = expTotal - cash;
+  const cash = ent.filter(x => x.e.method === 'cash').reduce((a, x) => a + x.amount, 0), bank = ent.filter(x => x.e.method === 'bank').reduce((a, x) => a + x.amount, 0), card = expTotal - cash - bank;
   document.getElementById('expense-category-badges').innerHTML =
     (Object.keys(cats).map(k => `<span class="bg-rose-50 border border-rose-100 text-rose-800 px-2 py-1 rounded-lg font-medium text-[11px]">${esc(k)}: <strong>${formatMoney(cats[k])}</strong></span>`).join('') || '<span class="text-slate-400 text-xs">Kayıtlı gider yok</span>')
-    + `<span class="w-full text-[11px] text-slate-500 mt-1">💵 Nakit: <b>${formatMoney(cash)}</b> · 💳 Kart: <b>${formatMoney(card)}</b></span>`;
+    + `<span class="w-full text-[11px] text-slate-500 mt-1">💵 Nakit: <b>${formatMoney(cash)}</b>${bank ? ` · 🏦 Banka: <b>${formatMoney(bank)}</b>` : ''} · 💳 Kart: <b>${formatMoney(card)}</b></span>`;
 }
 const _render = render;
 render = function (a, b, c) { _render(a, b, c); renderExtras(c, a, b); renderCash(); renderTables(); };
@@ -737,7 +737,9 @@ function stmtBulkPay() {
   if (!open.length) return alert(`${name} için açık ${c ? 'alacak' : 'borç'} yok.`);
   const pay = Math.min(amt, debt);
   if (!confirm(`${name}: ${formatMoney(pay)} ${w}, ${open.length} açık kayda en eskiden başlayarak işlenecek.` + (amt > debt + 0.005 ? ` Toplam ${c ? 'alacak' : 'borç'} ${formatMoney(debt)}; fazlası işlenmeyecek.` : '') + ' Onaylıyor musunuz?')) return;
-  payFifo(open, pay, p => ({ id: newId('PY'), date: getTodayString(), amount: p, note: 'Toplu ' + w }));
+  const bank = document.getElementById('stmt-bulk-bank').checked;
+  payFifo(open, pay, p => ({ id: newId('PY'), date: getTodayString(), amount: p, note: 'Toplu ' + w, ...(bank ? { via: 'banka' } : {}) }));
+  document.getElementById('stmt-bulk-bank').checked = false;
   el.value = ''; saveAll(); applyFilters(); renderStatement();
 }
 

@@ -328,6 +328,21 @@ if (orderPage && 'IntersectionObserver' in window) {
   new IntersectionObserver(([e]) => bar.classList.toggle('at-form', e.isIntersecting), { rootMargin: '0px 0px -30% 0px' }).observe(form.querySelector('#order-details'));
 }
 
+// Poşet hesaplayıcı: günlük porsiyon × 7 ÷ (marul başına porsiyon) ÷ poşetteki adet
+const need = document.querySelector('[data-need]');
+if (need) {
+  const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
+  const per = Number((products.get(id)?.unit.match(/(\d+)\s*adet/i) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 8;
+  let n = 0;
+  inp.addEventListener('input', () => {
+    const daily = Math.min(5000, Math.max(0, Number(inp.value) || 0));
+    n = daily ? Math.max(1, Math.ceil(daily * 7 / perHead / per)) : 0;
+    out.textContent = n ? `Haftada yaklaşık ${n} ${unitName(id)} (günde ~${Math.ceil(daily / perHead)} adet marul). Teslimat sıklığınıza göre bölebilirsiniz.` : 'Sayıyı yazın, haftalık poşet ihtiyacınızı hesaplayalım.';
+    add.hidden = !n; add.textContent = `Sepete ${n} ${unitName(id)} ekle`;
+  });
+  add.addEventListener('click', () => { if (n) { setCount(id, n); liveStatus.textContent = products.get(id).name + ': ' + n + ' ' + unitName(id); } });
+}
+
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');
   sendButton.querySelector('span').textContent = 'Siparişi gönder';

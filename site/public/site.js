@@ -57,10 +57,10 @@ function page(title, content, { admin = false, storefront = false, path = '', de
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=d2d2fb2a">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=7f3ee76d">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=d2d2fb2a" defer></script>' : ''}
+${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=7f3ee76d" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -147,6 +147,15 @@ function renderOrderItem(p) {
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
+// Poşet hesaplayıcı: günlük porsiyon → haftalık poşet önerisi (siparis.js hesaplar)
+// PORSIYON_ADET: bir marulun kaç porsiyon/dürüme yettiği (tahmini; işletme bilgisine göre değiştirilir)
+const PORSIYON_ADET = 8;
+function needCalc(p) {
+  return `<details class="need-calc" data-need="${escapeHtml(p.id)}" data-per-head="${PORSIYON_ADET}"><summary>Ne kadar sipariş vermeliyim?</summary>
+    <label>Günde kaç dürüm ya da porsiyon çıkarıyorsunuz?<input type="number" min="1" max="5000" inputmode="numeric" placeholder="Örn. 120" data-need-in></label>
+    <p data-need-out aria-live="polite">Sayıyı yazın, haftalık poşet ihtiyacınızı hesaplayalım.</p>
+    <button type="button" class="oi-add" data-need-add hidden></button></details>`;
+}
 function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   const feat = products.find(p => p.id === featured) || products[0];
   const rest = products.filter(p => p !== feat);
@@ -159,6 +168,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
   ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
+  ${feat ? needCalc(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
   <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
   <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>
@@ -384,7 +394,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=d2d2fb2a" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=7f3ee76d" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -715,6 +725,21 @@ document.querySelector('[data-rules]')?.addEventListener('click', () => { const 
 if (orderPage && 'IntersectionObserver' in window) {
   const bar = document.querySelector('.checkout-bar');
   new IntersectionObserver(([e]) => bar.classList.toggle('at-form', e.isIntersecting), { rootMargin: '0px 0px -30% 0px' }).observe(form.querySelector('#order-details'));
+}
+
+// Poşet hesaplayıcı: günlük porsiyon × 7 ÷ (marul başına porsiyon) ÷ poşetteki adet
+const need = document.querySelector('[data-need]');
+if (need) {
+  const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
+  const per = Number((products.get(id)?.unit.match(/(\d+)\s*adet/i) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 8;
+  let n = 0;
+  inp.addEventListener('input', () => {
+    const daily = Math.min(5000, Math.max(0, Number(inp.value) || 0));
+    n = daily ? Math.max(1, Math.ceil(daily * 7 / perHead / per)) : 0;
+    out.textContent = n ? `Haftada yaklaşık ${n} ${unitName(id)} (günde ~${Math.ceil(daily / perHead)} adet marul). Teslimat sıklığınıza göre bölebilirsiniz.` : 'Sayıyı yazın, haftalık poşet ihtiyacınızı hesaplayalım.';
+    add.hidden = !n; add.textContent = `Sepete ${n} ${unitName(id)} ekle`;
+  });
+  add.addEventListener('click', () => { if (n) { setCount(id, n); liveStatus.textContent = products.get(id).name + ': ' + n + ' ' + unitName(id); } });
 }
 
 window.addEventListener('pageshow', () => {

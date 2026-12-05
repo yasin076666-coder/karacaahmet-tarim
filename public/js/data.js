@@ -1,5 +1,5 @@
 function normMove(x) {
-  return { id: safeId(x.id, 'M'), date: validDate(x.date), amount: num(x.amount), note: String(x.note || '') };
+  return { id: safeId(x.id, 'M'), date: validDate(x.date), amount: num(x.amount), note: String(x.note || ''), ...(x.via === 'banka' ? { via: 'banka' } : {}) };
 }
 // ================= VERİ NORMALLEŞTİRME =================
 function normItems(items) {
@@ -80,7 +80,8 @@ function safeLoad(key) {
 function normPay(arr, fallbackDate, paid) {
   let p = (Array.isArray(arr) ? arr : []).filter(x => x && typeof x === 'object').map(x => ({
     id: safeId(x.id, 'PY'), date: validDate(x.date), amount: num(x.amount), note: String(x.note || ''),
-    ...(x.kind === 'kesinti' ? { kind: 'kesinti' } : {})   // kesinti: borçtan düşer, kasaya girmez
+    ...(x.kind === 'kesinti' ? { kind: 'kesinti' } : {}),   // kesinti: borçtan düşer, kasaya girmez
+    ...(x.via === 'banka' ? { via: 'banka' } : {})          // banka/IBAN (yoksa nakit)
   }));
   if (!p.length && paid > 0) p = [{ id: newId('PY'), date: fallbackDate, amount: round2(paid), note: 'Peşinat' }];
   return p;
@@ -104,7 +105,7 @@ normPurchase = withPay(normPurchase);
 const _normExpense = normExpense;
 normExpense = function (e) {
   const r = _normExpense(e);
-  r.method = e.method === 'card' ? 'card' : 'cash';
+  r.method = e.method === 'card' || e.method === 'bank' ? e.method : 'cash';
   r.cardId = r.method === 'card' ? String(e.cardId || '').replace(/[^\w-]/g, '') : '';
   r.inst = r.method === 'card' ? Math.min(36, Math.max(1, Math.round(num(e.inst)) || 1)) : 1;
   if (e.purchaseId) r.purchaseId = String(e.purchaseId).replace(/[^\w-]/g, '');   // yalnız bağlıysa (eski kayıtlar değişmesin)
