@@ -217,6 +217,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.fill('#nc-name', 'Yeni Fide Ltd'); await p.fill('#nc-phone', '0533 444 22 11'); await p.click('#cust-form button[type=submit]');
   check((await p.locator('#all-suppliers').innerText()).includes('Yeni Fide Ltd') && !(await p.locator('#all-customers').innerText()).includes('Yeni Fide Ltd'), 'alışı olmayan tedarikçi Tedarikçiler listesinde, müşterilerde değil');
   await p.evaluate(() => openStatement('supplier', partyNames.supplier.indexOf('Yeni Fide Ltd')));
+  check((await p.locator('#stmt-body').innerText()).includes('Toplam Borç'), 'tedarikçi ekstresinde toplam borç yazıyor');
   await p.click('#stmt-sup-edit');
   check(await p.inputValue('#nc-name') === 'Yeni Fide Ltd' && await p.inputValue('#nc-phone') === '0533 444 22 11' && await p.locator('#nc-types [data-t="tedarikci"]').getAttribute('aria-pressed') === 'true', 'tedarikçi ekstresinden düzenleme penceresi açılıyor');
   const sup = await p.evaluate(() => purchases[0].supplier);

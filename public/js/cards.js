@@ -1,7 +1,7 @@
 // ================= KARTLAR & CARİ EKSTRE =================
 let expMethod = 'cash', editingCard = null, cardPayId = null, stmtCtx = null, stmtRowsCur = [];
 const partyNames = { customer: [], supplier: [] }, partyBal = { customer: [], supplier: [] };
-const STMT_L = { customer: ['Satış', 'Tahsilat', 'Kalan Alacak'], supplier: ['Alış', 'Ödeme', 'Kalan Borç'], card: ['Harcama', 'Ödeme', 'Kart Borcu'] };
+const STMT_L = { customer: ['Satış', 'Tahsilat', 'Kalan Alacak'], supplier: ['Alış', 'Ödeme', 'Toplam Borç'], card: ['Harcama', 'Ödeme', 'Kart Borcu'] };
 
 function cardName(id) { const c = cards.find(x => x.id === id); return c ? c.name : 'Silinmiş kart'; }
 function cardCharges(id, future) {
