@@ -63,7 +63,7 @@ function saveWaste() {
   const qty = round2(parseFloat(document.getElementById('waste-qty').value));
   if (!prod) return alert('Ürün adını yazın.');
   if (!(qty > 0)) return alert('Geçerli bir miktar girin.');
-  wastes.unshift({ id: newId('W'), date: validDate(document.getElementById('waste-date').value), prod, unit, qty, note: document.getElementById('waste-note').value.trim() });
+  wastes.unshift({ id: newId('W'), date: validDate(document.getElementById('waste-date').value), prod: prodName(prod), unit, qty, note: document.getElementById('waste-note').value.trim() });
   saveAll(); closeModal('waste-modal'); applyFilters();
 }
 function deleteWaste(id) {

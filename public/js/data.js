@@ -2,9 +2,11 @@ function normMove(x) {
   return { id: safeId(x.id, 'M'), date: validDate(x.date), amount: num(x.amount), note: String(x.note || ''), ...(x.via === 'banka' ? { via: 'banka' } : {}) };
 }
 // ================= VERİ NORMALLEŞTİRME =================
+// Ürün adı: "marul" tek başına yazılırsa "Düz marul" sayılır (eski kayıtlar, yazım, ses)
+const prodName = x => { const n = String(x || ''); return n.trim().toLocaleLowerCase('tr-TR') === 'marul' ? 'Düz marul' : n; };
 function normItems(items) {
   return (Array.isArray(items) ? items : []).filter(it => it && typeof it === 'object').map(it => ({
-    prod: String(it.prod || ''),
+    prod: prodName(it.prod),
     qty: num(it.qty),
     unit: String(it.unit || 'kg'),
     price: num(it.price),
@@ -122,7 +124,7 @@ function normCardPay(x) {
 }
 // Fire: qty stoktan düşen miktar (sayımda fazla çıkarsa eksi olabilir)
 function normWaste(x) {
-  return { id: safeId(x.id, 'W'), date: validDate(x.date), prod: String(x.prod || '').trim(), unit: String(x.unit || 'kg'), qty: num(x.qty), note: String(x.note || '') };
+  return { id: safeId(x.id, 'W'), date: validDate(x.date), prod: prodName(x.prod).trim(), unit: String(x.unit || 'kg'), qty: num(x.qty), note: String(x.note || '') };
 }
 // Toplam ödenen tutarı hedefe getir (fark, tarihli bir hareket olarak yazılır)
 function setPaidTo(rec, target, date, note) {
@@ -192,3 +194,15 @@ function payFifo(open, total, mk) {
   open.forEach(r => { if (left <= 0.005) return; const p = round2(Math.min(left, r.total - (r.paid || 0))); if (p <= 0) return; r.payments.push(mk(p)); r.paid = sumPay(r.payments); left = round2(left - p); });
   return round2(total - left);
 }
+
+// Tek seferlik: "marul" → "Düz marul" (cihazdaki listeler, özel fiyat ve günün fiyatı anahtarları; bulut eşitleme farkı gönderir)
+(function () {
+  try {
+    if (['tp_sales', 'tp_purchases', 'tp_wastes'].some(k => /"prod":"\s*marul\s*"/i.test(localStorage.getItem(k) || ''))) writeLists();
+    const c = JSON.parse(localStorage.getItem('tp_cust') || 'null'); let ch = false;
+    if (c) Object.values(c).forEach(v => { if (v && v.prices && v.prices.marul !== undefined) { if (v.prices['düz marul'] === undefined) v.prices['düz marul'] = v.prices.marul; delete v.prices.marul; ch = true; } });
+    if (ch) localStorage.setItem('tp_cust', JSON.stringify(c));
+    const d = JSON.parse(localStorage.getItem('tp_dayp') || 'null');
+    if (d && d.prices && d.prices.marul) { if (!d.prices['düz marul']) d.prices['düz marul'] = Object.assign({}, d.prices.marul, { name: 'Düz marul' }); delete d.prices.marul; localStorage.setItem('tp_dayp', JSON.stringify(d)); }
+  } catch (e) {}
+})();

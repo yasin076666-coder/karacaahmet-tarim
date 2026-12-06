@@ -183,7 +183,7 @@ function readItems(containerId) {
   const items = [];
   let total = 0;
   document.getElementById(containerId).querySelectorAll('.item-row').forEach(r => {
-    const prod = r.querySelector('.row-prod').value.trim();
+    const prod = prodName(r.querySelector('.row-prod').value.trim());
     const qty = parseFloat(r.querySelector('.row-qty').value) || 0;
     const unit = r.querySelector('.row-unit').value;
     if (r.querySelector('.row-gift')?.checked) { // maliyet satış anında yazılır: sonra değişen fiyatlar eski raporu bozmaz

@@ -551,7 +551,7 @@ function renderStmtCust() {
 function stmtAddPrice() {
   const n = stmtName(), p = document.getElementById('stmt-pprod'), v = document.getElementById('stmt-pval');
   if (!n || !p.value.trim() || !(num(v.value) > 0)) return alert('Ürün adını ve fiyatı yazın.');
-  setCustInfo(n, { prices: Object.assign({}, custInfo(n).prices, { [fk(p.value)]: round2(num(v.value)) }) });
+  setCustInfo(n, { prices: Object.assign({}, custInfo(n).prices, { [fk(prodName(p.value))]: round2(num(v.value)) }) });
   p.value = ''; v.value = ''; renderStmtCust();
 }
 function stmtAddBranch() {
@@ -564,6 +564,7 @@ const branchOf = r => r.branch ? ` (${r.branch} şubesi)` : '';
 function stmtDelPrice(k) { const n = stmtName(); if (!n) return; const pr = Object.assign({}, custInfo(n).prices); delete pr[k]; setCustInfo(n, { prices: pr }); renderStmtCust(); }
 // Satış formunda önerilecek fiyat: müşterinin özel fiyatı → o müşteriye son satış fiyatı → aynı gruba (pazarcı / diğer) son satış fiyatı → genel son satış fiyatı
 function custPrice(cust, prod) {
+  prod = prodName(prod);
   const sp = (custInfo(cust).prices || {})[fk(prod)]; if (sp > 0) return sp;
   if (!isMarket(cust)) { const dp = dayPrice(prod); if (dp > 0) return dp; }   // sabah girilen günün fiyatı
   if (cust) { const own = lastPrice(prod, sales.filter(x => fk(x.customer) === fk(cust))); if (own) return own; }
@@ -795,12 +796,12 @@ function sendMonthEnd(i) {
 function getDayPrices() { try { const d = JSON.parse(localStorage.getItem('tp_dayp') || 'null'); if (d && typeof d === 'object') return d; } catch (e) {} return {}; }
 function saveDayPrices(d) { try { localStorage.setItem('tp_dayp', JSON.stringify(d)); } catch (e) {} }
 // shortcut: fiyat ürün adına göre (birimden bağımsız); aynı ürün farklı birimlerle satılıyorsa birime göre anahtar gerekir
-function dayPrice(prod) { const d = getDayPrices(); return d.date === getTodayString() && d.prices && d.prices[fk(prod)] ? d.prices[fk(prod)].price : 0; }
+function dayPrice(prod) { const d = getDayPrices(), k = fk(prodName(prod)); return d.date === getTodayString() && d.prices && d.prices[k] ? d.prices[k].price : 0; }
 function openDayPrices() {
   const d = getDayPrices(), cur = d.date === getTodayString() ? d.prices || {} : {}, since = new Date(); since.setDate(since.getDate() - 45);
   const m = new Map(), from = toDateStr(since);
   sales.filter(s => s.date >= from && !isMarket(s.customer)).sort((a, b) => b.date.localeCompare(a.date))
-    .forEach(s => s.items.forEach(i => { const k = fk(i.prod); if (!i.gift && k && !m.has(k)) m.set(k, { name: i.prod.trim(), unit: i.unit, last: i.price }); }));
+    .forEach(s => s.items.forEach(i => { const n = prodName(i.prod).trim(), k = fk(n); if (!i.gift && k && !m.has(k)) m.set(k, { name: n, unit: i.unit, last: i.price }); }));
   Object.entries(cur).forEach(([k, v]) => { if (!m.has(k)) m.set(k, { name: v.name, unit: v.unit, last: 0 }); });
   document.getElementById('dayp-list').innerHTML = [...m].map(([k, v]) => `<label class="dp-row"><span><b>${esc(v.name)}</b><small>${esc(v.unit || '')}${v.last ? ' · son ' + formatMoney(v.last) : ''}</small></span>
     <input type="number" min="0" step="any" inputmode="decimal" data-k="${esc(k)}" data-n="${esc(v.name)}" data-u="${esc(v.unit || '')}" value="${cur[k] ? cur[k].price : ''}" placeholder="${v.last || 'Fiyat'}"> ₺</label>`).join('') || '<p class="text-slate-400">Son 45 günde satış yok.</p>';

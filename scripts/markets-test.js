@@ -246,9 +246,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(wa.includes('Fifo Lokanta') && wa.includes('Toplam') && await p.evaluate(() => JSON.parse(localStorage.getItem(meKey()))[fk('Fifo Lokanta')] === 1), 'ay sonu ekstresi WhatsApp ile gönderildi ve işaretlendi');
   await p.evaluate(() => closeModal('monthend-modal'));
   await p.evaluate(() => { switchTab('tab-orders', true); openDayPrices(); });
-  await p.fill('#dayp-list input[data-k="marul"]', '777'); await p.click('#dayp-modal button[type=submit]');
+  await p.fill('#dayp-list input[data-k="düz marul"]', '777'); await p.click('#dayp-modal button[type=submit]');
   check(await p.evaluate(() => custPrice('Fifo Lokanta', 'Marul') === 777 && getDayPrices().date === getTodayString() && custPrice('Pazar Hasan', 'Marul') !== 777), 'bugünün fiyatı yeni satışta öneriliyor (pazarcıya değil)');
-  check(await p.evaluate(() => JSON.parse(JSON.stringify(window.__ktGetData())).dayp.prices.marul.price === 777), 'bugünün fiyatı eşitlenen veride');
+  check(await p.evaluate(() => JSON.parse(JSON.stringify(window.__ktGetData())).dayp.prices['düz marul'].price === 777), 'bugünün fiyatı eşitlenen veride');
   const k0 = await p.evaluate(() => { const r = purchases.find(x => x.items.length === 1) || purchases[0]; return { id: r.id, prod: r.items[0].prod }; });
   const cost = () => p.evaluate(n => { currentFilterMode = 'all'; const h = buildProducts(); const d = document.createElement('div'); d.innerHTML = h; const row = [...d.querySelectorAll('tr')].find(tr => tr.innerText.startsWith(n)); return row ? row.children[3].innerText : ''; }, k0.prod);
   const c1 = await cost();
@@ -324,6 +324,10 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.locator('#sale-form').evaluate(f => f.requestSubmit());
   check(await p.evaluate(() => { const s = sales.find(x => x.customer === 'Banka Müşteri'); return s && s.payments.length === 1 && s.payments[0].via === 'banka'; }), 'satış formunda peşinat bankaya yazıldı');
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); });
+  console.log('16) marul = Düz marul');
+  check(await p.evaluate(() => { const s = sales.find(x => x.customer === 'Banka Müşteri'); return s.items[0].prod === 'Düz marul'; }), 'formda "Marul" yazılınca "Düz marul" kaydedildi');
+  check(await p.evaluate(() => normSale({ id: 'x', date: '2026-01-01', customer: 'a', items: [{ prod: ' marul ', qty: 1, unit: 'kg', price: 1, total: 1 }, { prod: 'Kıvırcık marul', qty: 1, unit: 'kg', price: 1, total: 1 }] }).items.map(i => i.prod).join('|') === 'Düz marul|Kıvırcık marul'), 'eski kayıtta "marul" → "Düz marul", diğer marullar değişmedi');
+  check(await p.evaluate(() => custPrice('Fifo Lokanta', 'marul') === custPrice('Fifo Lokanta', 'Düz marul')), 'fiyat önerisi iki yazımda aynı');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });
