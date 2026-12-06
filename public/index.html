@@ -74,64 +74,54 @@
     <!-- Uyarılar -->
     <button type="button" id="order-banner" onclick="switchTab('tab-orders', true)" class="or-banner hidden"></button>
     <div id="today-card" class="td-card hidden"></div>
-    <div id="card-banner" class="hidden bg-violet-50 border border-violet-200 text-violet-900 rounded-2xl px-3.5 py-3 text-sm"></div>
     <div id="backup-banner" class="hidden bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-3.5 py-3 text-sm flex items-center justify-between gap-2">
       <span id="backup-banner-text"></span>
       <button onclick="exportData()" class="bg-amber-600 text-white px-3 py-2 rounded-xl font-semibold whitespace-nowrap">Yedek al</button>
     </div>
 
     <!-- Hızlı kayıt -->
-    <div class="grid grid-cols-3 gap-2">
-      <button onclick="openModal('sale-modal')" class="h-[72px] bg-emerald-600 active:bg-emerald-700 text-white rounded-2xl flex flex-col items-center justify-center gap-1">
-        <i class="fa-solid fa-arrow-trend-up text-lg"></i><span class="text-sm font-semibold">Satış</span>
-      </button>
-      <button onclick="openModal('purchase-modal')" class="h-[72px] bg-amber-500 active:bg-amber-600 text-white rounded-2xl flex flex-col items-center justify-center gap-1">
-        <i class="fa-solid fa-truck text-lg"></i><span class="text-sm font-semibold">Alış</span>
-      </button>
-      <button onclick="openModal('expense-modal')" class="h-[72px] bg-rose-600 active:bg-rose-700 text-white rounded-2xl flex flex-col items-center justify-center gap-1">
-        <i class="fa-solid fa-receipt text-lg"></i><span class="text-sm font-semibold">Gider</span>
-      </button>
+    <div class="qa" role="group" aria-label="Yeni kayıt">
+      <button type="button" class="qa-b qa-s" onclick="openModal('sale-modal')"><span class="qa-ic" aria-hidden="true"><i class="fa-solid fa-arrow-trend-up"></i></span>Satış ekle</button>
+      <button type="button" class="qa-b qa-a" onclick="openModal('purchase-modal')"><span class="qa-ic" aria-hidden="true"><i class="fa-solid fa-truck"></i></span>Alış ekle</button>
+      <button type="button" class="qa-b qa-g" onclick="openModal('expense-modal')"><span class="qa-ic" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>Gider ekle</button>
     </div>
 
     <!-- Dönem ve arama -->
-    <div class="space-y-2">
-      <div class="grid grid-cols-4 bg-slate-200/70 p-1 rounded-2xl text-sm font-medium text-center">
-        <button onclick="setQuickDate('today')" id="btn-today" class="date-filter-btn py-2 rounded-xl transition text-slate-600">Bugün</button>
-        <button onclick="setQuickDate('week')" id="btn-week" class="date-filter-btn py-2 rounded-xl transition text-slate-600">Hafta</button>
-        <button onclick="setQuickDate('month')" id="btn-month" class="date-filter-btn py-2 rounded-xl transition text-slate-600">Ay</button>
-        <button onclick="setQuickDate('all')" id="btn-all" class="date-filter-btn py-2 rounded-xl transition bg-white text-slate-900 shadow-sm">Tümü</button>
+    <div class="hm-filter">
+      <div class="seg" role="group" aria-label="Dönem">
+        <button type="button" id="btn-today" class="date-filter-btn on" data-mode="today" aria-pressed="true" onclick="setQuickDate('today')">Bugün</button>
+        <button type="button" id="btn-week" class="date-filter-btn" data-mode="week" aria-pressed="false" onclick="setQuickDate('week')">Hafta</button>
+        <button type="button" id="btn-month" class="date-filter-btn" data-mode="month" aria-pressed="false" onclick="setQuickDate('month')">Ay</button>
+        <button type="button" id="btn-all" class="date-filter-btn" data-mode="all" aria-pressed="false" onclick="setQuickDate('all')">Tümü</button>
+        <button type="button" id="btn-range" onclick="toggleRange()" aria-expanded="false" aria-controls="date-range"><i class="fa-regular fa-calendar" aria-hidden="true"></i>Aralık</button>
       </div>
-      <div class="flex gap-2">
-        <div class="relative flex-1 min-w-0">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-          <input type="search" id="filter-search" placeholder="Müşteri, ürün veya gider ara" oninput="applyFilters()" class="w-full bg-white border border-slate-200 rounded-2xl pl-10 pr-3 py-2.5 text-sm">
-        </div>
-        <button onclick="resetFilters()" class="text-sm text-slate-500 px-2 whitespace-nowrap">Sıfırla</button>
+      <div id="date-range" class="hm-range" hidden>
+        <label><span>Başlangıç</span><input type="date" id="filter-start" onchange="onCustomDateChange()" class="pn-input"></label>
+        <label><span>Bitiş</span><input type="date" id="filter-end" onchange="onCustomDateChange()" class="pn-input"></label>
       </div>
-      <details class="text-sm">
-        <summary class="text-slate-500 cursor-pointer select-none px-1">Tarih aralığı seç</summary>
-        <div class="flex gap-2 mt-2">
-          <input type="date" id="filter-start" onchange="onCustomDateChange()" aria-label="Başlangıç tarihi" class="w-1/2 bg-white border border-slate-200 rounded-2xl px-3 py-2 text-sm">
-          <input type="date" id="filter-end" onchange="onCustomDateChange()" aria-label="Bitiş tarihi" class="w-1/2 bg-white border border-slate-200 rounded-2xl px-3 py-2 text-sm">
-        </div>
-      </details>
+      <div class="cr-tools">
+        <label class="cr-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="filter-search" autocomplete="off" placeholder="Müşteri, ürün veya gider ara" aria-label="Kayıtlarda ara" oninput="applyFilters()"></label>
+        <button type="button" id="filter-reset" class="pn-btn hm-reset hidden" onclick="resetFilters()"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Sıfırla</button>
+      </div>
     </div>
 
-    <!-- Dönem özeti: defter satırları -->
-    <section class="bg-white rounded-3xl border border-slate-200 px-4 py-2" aria-label="Dönem özeti">
-      <div class="grid sm:grid-cols-2 sm:gap-x-8">
+    <!-- Dönem özeti: satıştan düşülenler, net kâr, açık hesaplar -->
+    <section class="pn ds" aria-labelledby="ds-title">
+      <div class="ds-h"><b id="ds-title">Dönem özeti</b><span id="ds-period"></span></div>
+      <div class="ds-grid">
         <div>
-          <div class="ledger-row"><span class="text-sm text-slate-600"><i class="fa-solid fa-circle text-[8px] text-emerald-500 mr-2 align-middle"></i>Satış</span><span id="stat-sales" class="text-base font-semibold text-slate-900">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600"><i class="fa-solid fa-circle text-[8px] text-amber-500 mr-2 align-middle"></i>Mal alışı</span><span id="stat-purchases" class="text-base font-semibold text-slate-900">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600"><i class="fa-solid fa-circle text-[8px] text-rose-500 mr-2 align-middle"></i>Giderler</span><span id="stat-expenses" class="text-base font-semibold text-slate-900">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600"><i class="fa-solid fa-circle text-[8px] text-amber-400 mr-2 align-middle"></i>Kesinti ve iskonto</span><span id="stat-discounts" class="text-base font-semibold text-slate-900">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600"><i class="fa-solid fa-gift text-[10px] text-emerald-500 mr-2 align-middle"></i>Hediye ürün maliyeti</span><span id="stat-gifts" class="text-base font-semibold text-slate-900">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm font-semibold text-slate-900">Net kâr</span><span id="stat-net-profit" class="text-lg font-bold text-emerald-700">₺0</span></div>
+          <div class="ds-row"><span>Satış</span><b id="stat-sales">₺0</b></div>
+          <div class="ds-row ds-minus"><span>Mal alışı</span><b id="stat-purchases">₺0</b></div>
+          <div class="ds-row ds-minus"><span>Giderler</span><b id="stat-expenses">₺0</b></div>
+          <div class="ds-row ds-minus" id="ds-disc" hidden><span>Kesinti ve iskonto</span><b id="stat-discounts">₺0</b></div>
+          <div class="ds-row ds-minus" id="ds-gift" hidden><span>Hediye ürün maliyeti</span><b id="stat-gifts">₺0</b></div>
+          <div class="ds-net" id="ds-net"><span>Net kâr<small id="ds-margin"></small></span><b id="stat-net-profit">₺0</b></div>
         </div>
-        <div class="border-t-2 border-slate-100 sm:border-t-0">
-          <div class="ledger-row"><span class="text-sm text-slate-600">Bize borçlu müşteriler</span><span id="stat-receivables" class="text-base font-semibold text-indigo-700">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600">Tedarikçilere borcumuz</span><span id="stat-debts" class="text-base font-semibold text-orange-700">₺0</span></div>
-          <div class="ledger-row"><span class="text-sm text-slate-600">Kart borcu</span><span id="stat-card-debt" class="text-base font-semibold text-violet-700">₺0</span></div>
+        <div>
+          <p class="ds-sub">Açık hesaplar</p>
+          <button type="button" class="ds-link" onclick="switchTab('tab-reports', true); crSetSeg('customer')"><span>Bize borçlu müşteriler</span><b id="stat-receivables" class="ds-rec">₺0</b><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          <button type="button" class="ds-link" onclick="switchTab('tab-reports', true); crSetSeg('supplier')"><span>Tedarikçilere borcumuz</span><b id="stat-debts" class="ds-debt">₺0</b><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          <button type="button" class="ds-link" onclick="switchTab('tab-cards', true)"><span>Kart borcu</span><b id="stat-card-debt" class="ds-card">₺0</b><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
         </div>
       </div>
     </section>
@@ -151,10 +141,8 @@
 
     <!-- SEKME 1: SATIŞLAR -->
     <div id="tab-sales" class="tab-content space-y-3">
-      <div id="sales-list" class="space-y-2.5"></div>
-      <div id="sales-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden">
-        Bu dönemde kayıtlı satış bulunmuyor.
-      </div>
+      <div id="sales-list" class="rc-list"></div>
+      <div id="sales-empty" class="rc-empty hidden"><span class="pn-ic pn-ic-g" aria-hidden="true"><i class="fa-solid fa-arrow-trend-up"></i></span><p>Bu dönemde satış yok.</p><button type="button" class="pn-btn pn-btn-main" onclick="openModal('sale-modal')">Satış ekle</button></div>
     </div>
 
     <!-- SEKME: SİPARİŞLER (Yeşil Hat Antalya sitesinden gelen talepler) -->
@@ -180,24 +168,18 @@
 
     <!-- SEKME 2: ALIŞLAR -->
     <div id="tab-purchases" class="tab-content space-y-3 hidden">
-      <div id="purchases-list" class="space-y-2.5"></div>
-      <div id="purchases-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden">
-        Bu dönemde kayıtlı ürün alışı bulunmuyor.
-      </div>
+      <div id="purchases-list" class="rc-list"></div>
+      <div id="purchases-empty" class="rc-empty hidden"><span class="pn-ic pn-ic-a" aria-hidden="true"><i class="fa-solid fa-truck"></i></span><p>Bu dönemde alış yok.</p><button type="button" class="pn-btn pn-btn-main" onclick="openModal('purchase-modal')">Alış ekle</button></div>
     </div>
 
     <!-- SEKME 3: GİDERLER -->
     <div id="tab-expenses" class="tab-content space-y-3 hidden">
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-        <h3 class="text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
-          <i class="fa-solid fa-pie-chart text-rose-500"></i> Gider Dağılımı
-        </h3>
-        <div id="expense-category-badges" class="flex flex-wrap gap-1.5 text-xs"></div>
-      </div>
-      <div id="expenses-list" class="space-y-2"></div>
-      <div id="expenses-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden">
-        Bu dönemde kaydedilmiş gider bulunmuyor.
-      </div>
+      <section id="exp-dist" class="pn" aria-label="Gider dağılımı">
+        <div class="pn-h"><span class="pn-ic pn-ic-r" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span><span class="pn-tt"><b>Gider dağılımı</b><small id="exp-dist-sub"></small></span><b id="exp-dist-total" class="ed-tot"></b></div>
+        <div id="expense-category-badges" class="pn-body"></div>
+      </section>
+      <div id="expenses-list" class="rc-list"></div>
+      <div id="expenses-empty" class="rc-empty hidden"><span class="pn-ic pn-ic-r" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span><p>Bu dönemde gider yok.</p><button type="button" class="pn-btn pn-btn-main" onclick="openModal('expense-modal')">Gider ekle</button></div>
     </div>
 
     <!-- SEKME: DETAYLI TABLOLAR -->

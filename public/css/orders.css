@@ -359,3 +359,98 @@ rect.ch-s{fill:var(--k-sales)}rect.ch-c{fill:var(--k-cost)}
 .mv-m small{font-size:12.5px;color:var(--k-muted)}
 .mv-amt{font-size:14px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:2px}
 @media (max-width:350px){.seg button{font-size:12px}.seg button b{display:none}}
+/* Ana ekran: hızlı kayıt, dönem ve arama, dönem özeti */
+:root{--k-buy:#B7791F;--k-act-bg:#DFF0CB;--k-pop:rgba(33,53,41,.28)}
+.qa{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.qa-b{min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 4px;border-radius:18px;background:var(--k-surface);border:1px solid var(--k-line);box-shadow:0 1px 2px var(--k-lift);font-size:14px;font-weight:600;color:var(--k-ink);white-space:nowrap;transition:transform .12s ease-out}
+.qa-b:active{transform:scale(.97)}
+.qa-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:16px;color:#fff;background:var(--k-sales)}
+.qa-a .qa-ic{background:var(--k-buy)}
+.qa-g .qa-ic{background:var(--k-neg)}
+.hm-filter{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#btn-range{gap:5px}
+#btn-range[aria-expanded=true]:not(.on){color:var(--k-ink);font-weight:600}
+.hm-range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.hm-range label{display:grid;gap:4px;min-width:0;font-size:12.5px;color:var(--k-muted)}
+.hm-range input{width:100%;min-width:0;background:var(--k-surface);-webkit-appearance:none;appearance:none}
+.hm-range input::-webkit-date-and-time-value{text-align:left}
+.hm-reset{background:var(--k-surface);border:1px solid var(--k-line);color:var(--k-muted)}
+.ds{padding:14px 16px 8px}
+.ds-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding-bottom:4px}
+.ds-h b{font-size:15.5px;font-weight:700;color:var(--k-ink)}
+.ds-h span{font-size:13px;color:var(--k-muted);text-align:right}
+.ds-grid{display:grid}
+.ds-row,.ds-link{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 0;border-bottom:1px solid var(--k-line2);font-size:14.5px;color:var(--k-text)}
+.ds-row>span,.ds-link>span{flex:1;min-width:0}
+.ds-row b,.ds-link b{font-size:15px;font-weight:600;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ds-minus b::before{content:"−";margin-right:2px;color:var(--k-muted);font-weight:500}
+.ds-z b::before{content:none}
+.hm-range[hidden],.ds-row[hidden],.pn[hidden]{display:none}
+.ds-net{display:flex;align-items:center;gap:12px;margin:8px -8px 0;padding:10px 8px;border-radius:14px;background:var(--k-pos-bg)}
+.ds-net>span{flex:1;display:grid;gap:1px;font-size:15px;font-weight:700;color:var(--k-ink)}
+.ds-net small{font-size:12.5px;font-weight:500;color:var(--k-pos)}
+.ds-net b{font-size:19px;font-weight:700;color:var(--k-pos);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.2px}
+.ds-net.neg{background:var(--k-neg-bg)}
+.ds-net.neg b,.ds-net.neg small{color:var(--k-neg)}
+.ds-sub{margin:16px 0 0;font-size:13px;font-weight:600;color:var(--k-muted)}
+.ds-link{width:100%;text-align:left}
+.ds-link:last-child{border-bottom:0}
+.ds-link:active{background:var(--k-soft)}
+.ds-link i{font-size:11px;color:var(--k-faint)}
+.ds-link b.ds-rec{color:var(--k-rec)}.ds-link b.ds-debt{color:var(--k-debt)}.ds-link b.ds-card{color:var(--k-card)}
+@media (min-width:640px){.ds-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 32px}.ds-sub{margin-top:8px}}
+/* Satış, alış, gider kayıtları: güne göre gruplu kartlar */
+.rc-list{display:grid;gap:8px}
+.rc-day{display:flex;align-items:baseline;gap:8px;margin:12px 4px 0;font-size:14px;font-weight:700;color:var(--k-ink)}
+.rc-day:first-child{margin-top:0}
+.rc-day small{font-size:12.5px;font-weight:500;color:var(--k-muted)}
+.rc-day b{margin-left:auto;font-size:13.5px;font-weight:600;color:var(--k-text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc{background:var(--k-surface);border:1px solid var(--k-line);border-radius:18px;color:var(--k-text)}
+.rc-main{width:100%;display:grid;gap:3px;padding:12px 14px 10px;text-align:left;border-radius:17px 17px 0 0}
+.rc-main:active{background:var(--k-soft)}
+.rc-top{display:flex;align-items:baseline;gap:10px}
+.rc-name{flex:1;min-width:0;font-size:15px;font-weight:600;color:var(--k-ink);overflow-wrap:anywhere}
+.rc-name small{font-size:13.5px;font-weight:500;color:var(--k-muted)}
+.rc-amt{font-size:15.5px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-sub{font-size:13px;line-height:1.4;color:var(--k-muted);overflow-wrap:anywhere}
+.rc-inst{font-size:12.5px;color:var(--k-card)}
+.rc-tag{display:inline-flex;align-items:center;gap:4px;vertical-align:1px;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:11.5px;font-weight:600;background:var(--k-rec-bg);color:var(--k-rec)}
+.rc-tag-card{background:var(--k-card-bg);color:var(--k-card)}
+.rc-foot{display:flex;align-items:center;gap:6px;min-height:52px;padding:6px 8px 6px 14px;border-top:1px solid var(--k-line2)}
+.rc-state{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.rc-st{display:inline-flex;align-items:center;gap:5px;font-size:13.5px;font-weight:500;white-space:nowrap}
+.rc-st b{font-weight:700;font-variant-numeric:tabular-nums}
+.rc-st-rec{color:var(--k-rec)}.rc-st-debt{color:var(--k-debt)}.rc-st-ok{color:var(--k-pos)}.rc-st-warn{color:var(--k-warn)}
+.rc-paid{font-size:12.5px;color:var(--k-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-pay{flex-shrink:0;height:40px;padding:0 14px;border-radius:12px;background:var(--k-act-bg);color:var(--k-pos);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.rc-pay:active{filter:brightness(.95)}
+.rc-more{position:relative;flex-shrink:0}
+.rc-more>summary{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--k-muted);list-style:none;cursor:pointer}
+.rc-more>summary::-webkit-details-marker{display:none}
+.rc-more[open]>summary{background:var(--k-bg);color:var(--k-ink)}
+.rc-menu{position:absolute;right:0;bottom:calc(100% + 6px);z-index:30;min-width:200px;display:grid;padding:6px;background:var(--k-surface);border:1px solid var(--k-line);border-radius:14px;box-shadow:0 14px 32px -12px var(--k-pop)}
+.rc-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;font-size:14px;color:var(--k-text);text-align:left;white-space:nowrap}
+.rc-menu button:active{background:var(--k-soft)}
+.rc-menu i{width:16px;text-align:center;color:var(--k-muted)}
+.rc-menu .rc-del,.rc-menu .rc-del i{color:var(--k-neg)}
+.rc-line{display:flex;align-items:center;padding-right:6px}
+.rc-line .rc-main{flex:1;min-width:0;border-radius:17px;padding:11px 8px 11px 14px}
+.rc-done{border-top:0;min-height:44px;margin-top:-8px;padding:0 8px 4px 14px}
+.rc-empty{display:grid;justify-items:center;gap:10px;padding:28px 16px;text-align:center;background:var(--k-surface);border:1px solid var(--k-line);border-radius:20px}
+.rc-empty.hidden{display:none}
+.rc-empty p{margin:0;font-size:14px;color:var(--k-muted)}
+/* Gider dağılımı */
+.ed-tot{font-size:16px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ed-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px 12px;padding:7px 0}
+.ed-l{font-size:14px;color:var(--k-text);overflow-wrap:anywhere}
+.ed-v{display:flex;align-items:baseline;gap:8px}
+.ed-v b{font-size:14.5px;font-weight:600;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ed-v small{min-width:36px;text-align:right;font-size:12.5px;color:var(--k-muted);font-variant-numeric:tabular-nums}
+.ed-bar{grid-column:1/-1;height:6px;border-radius:99px;background:var(--k-line2);overflow:hidden}
+.ed-bar i{display:block;height:100%;border-radius:99px;background:var(--k-neg)}
+.ed-pay{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding-top:12px;border-top:1px solid var(--k-line2)}
+.ed-pay:empty{display:none}
+.ed-pay span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--k-soft);border:1px solid var(--k-line2);font-size:13px;color:var(--k-muted)}
+.ed-pay b{font-weight:600;color:var(--k-ink);font-variant-numeric:tabular-nums}
+.ed-pay i{color:var(--k-faint)}
+.qa-b:focus-visible,.rc-main:focus-visible,.rc-pay:focus-visible,.rc-more>summary:focus-visible,.rc-menu button:focus-visible,.ds-link:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}

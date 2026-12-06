@@ -19,7 +19,24 @@ check(String(got)===String(want), `Kıvırcık seçilince son satış fiyatı do
 await p.evaluate(()=>closeModal('sale-modal'));
 // 2) Grafik ayrıntısı: verisi olan son ay
 await p.evaluate(()=>switchTab('tab-tables'));
-const tip=await p.locator('#chart-tip').innerText(); check(/Ekim 2026/.test(tip), 'grafik ayrıntısı verisi olan son ayı gösteriyor: '+tip.split('·')[0].trim());
+const tip=await p.locator('#chart-tip').innerText(); check(/Ekim 2026/.test(tip), 'grafik ayrıntısı verisi olan son ayı gösteriyor: '+tip.split('\n')[0].trim());
+// 2b) Ana ekran: dönem seçici, tarih aralığı, Sıfırla, dönem özeti; kayıtlar güne göre gruplu kartlar
+await p.evaluate(()=>{switchTab('tab-sales'); setQuickDate('all');});
+const g=await p.evaluate(()=>{const d=[...sales].sort(byDateDesc)[0].date, n=sales.filter(x=>x.date===d).length, h=document.querySelector('#sales-list .rc-day'); return {ok:h.textContent.includes(dayTitle(d))&&h.textContent.includes(n+' satış'), cards:document.querySelectorAll('#sales-list .rc').length, all:sales.length, t:h.textContent};});
+check(g.ok && g.cards===g.all, `satışlar güne göre gruplu (${g.t}; ${g.cards} kart)`);
+check(await p.evaluate(()=>document.getElementById('btn-all').classList.contains('on')) && await p.locator('#date-range').isHidden() && await p.locator('#filter-reset').isHidden(), 'Tümü seçili, tarih kutuları ve Sıfırla gizli');
+check(await p.evaluate(()=>{const z=t=>t==='₺0,00', n=document.getElementById('stat-net-profit').textContent; return document.getElementById('ds-disc').hidden===z(document.getElementById('stat-discounts').textContent) && document.getElementById('ds-gift').hidden===z(document.getElementById('stat-gifts').textContent) && /^[+−]₺/.test(n) && document.getElementById('ds-net').classList.contains('neg')===n.startsWith('−');}), 'dönem özeti: sıfır kesinti/hediye satırı gizli, net kâr işaretli');
+await p.click('#btn-range'); check(await p.locator('#date-range').isVisible(), '"Aralık" tarih kutularını açıyor');
+await p.fill('#filter-start','2026-10-20'); await p.fill('#filter-end','2026-10-23');
+const r2=await p.evaluate(()=>({range:document.getElementById('btn-range').classList.contains('on'), all:document.getElementById('btn-all').classList.contains('on'), per:document.getElementById('ds-period').textContent, n:document.querySelectorAll('#sales-list .rc').length, want:sales.filter(x=>x.date>='2026-10-20'&&x.date<='2026-10-23').length}));
+check(r2.range && !r2.all && r2.per==='20.10.2026 - 23.10.2026' && r2.n===r2.want && r2.n>0, `aralık seçilince liste ve özet o tarihlere göre (${r2.per}, ${r2.n} satış)`);
+check(await p.locator('#filter-reset').isVisible(), 'aralık seçiliyken Sıfırla görünüyor');
+await p.click('#filter-reset');
+check(await p.evaluate(()=>!document.getElementById('filter-start').value && document.getElementById('btn-all').classList.contains('on')) && await p.locator('#date-range').isHidden() && await p.locator('#filter-reset').isHidden(), 'Sıfırla aralığı temizledi, Tümü seçili');
+const card=p.locator('#sales-list .rc').first(); await card.locator('summary').click();
+check(await card.locator('text=Bugüne kopyala').isVisible() && await card.locator('.rc-del').isVisible(), 'kart menüsü açılıyor (Düzenle, Bugüne kopyala, Sil)');
+await p.locator('.ds-h').click();
+check(await card.locator('.rc-menu').isHidden(), 'dışarı dokununca kart menüsü kapanıyor');
 // 3) Yedek uyarısı bulut açıkken gizli
 await p.evaluate(()=>{window.__ktCloudOk=true;updateBackupBanner();});
 check(await p.locator('#backup-banner').isHidden(), 'bulut eşitlemesi açıkken yedek uyarısı gizli');

@@ -193,15 +193,12 @@ function renderTables() {
   document.getElementById('chart-monthly').innerHTML = buildChart();
   chartTip(Math.max(0, window.__chartData.map(d => d.s + d.c > 0).lastIndexOf(true))); // verisi olan son ay
   document.getElementById('tbl-period').textContent = periodLabel();
-  const custom = document.getElementById('filter-start').value || document.getElementById('filter-end').value;
-  document.querySelectorAll('.tb-seg [data-mode]').forEach(b => { const on = !custom && b.dataset.mode === currentFilterMode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   document.getElementById('tbl-monthly').innerHTML = buildMonthly();
   renderStock();
   document.getElementById('tbl-products').innerHTML = buildProducts();
   document.getElementById('tbl-customers').innerHTML = buildParties(sales, 'customer', 'customer');
   document.getElementById('tbl-suppliers').innerHTML = buildParties(purchases, 'supplier', 'supplier');
-  const mv = buildMoves(), today = getTodayString(); let day = '';
-  const dayTitle = d => d === today ? 'Bugün' : `${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+  const mv = buildMoves(); let day = '';
   document.getElementById('tbl-moves').innerHTML = (mv.slice(0, 60).map(x => {
     const head = x.date !== day ? `<div class="mv-day">${dayTitle(x.date)}</div>` : ''; day = x.date;
     const sub = x.prod ? `${esc(x.prod)} ${esc(x.qty)} ${esc(x.unit)} × ${formatMoney(x.price)}` : esc(x.method === 'Nakit' ? x.note : [x.method, x.note].filter(Boolean).join(', '));

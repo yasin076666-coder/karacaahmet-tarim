@@ -104,12 +104,15 @@ function renderExtras(fExp, fSal, fPur) {
   // Net kâr tek yerde: taksitli giderler + kesinti (tahsilat tarihine göre) + hediye maliyeti (satış tarihine göre)
   const disc = round2(sales.flatMap(discountsOf).filter(x => dateFilterPass(x.date)).reduce((a, x) => a + x.amount, 0));
   const gifts = round2(fSal.reduce((a, s) => a + giftCost(s), 0));
-  const net = round2(fSal.reduce((a, x) => a + x.total, 0) - fPur.reduce((a, x) => a + x.total, 0) - expTotal - disc - gifts);
+  const sTot = fSal.reduce((a, x) => a + x.total, 0), net = round2(sTot - fPur.reduce((a, x) => a + x.total, 0) - expTotal - disc - gifts);
   document.getElementById('stat-expenses').textContent = formatMoney(expTotal);
+  document.getElementById('stat-expenses').parentElement.classList.toggle('ds-z', !expTotal);
   document.getElementById('stat-discounts').textContent = formatMoney(disc);
   document.getElementById('stat-gifts').textContent = formatMoney(gifts);
-  document.getElementById('stat-net-profit').textContent = (net >= 0 ? '+' : '') + formatMoney(net);
-  document.getElementById('stat-net-profit').className = `text-lg font-bold ${net >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+  document.getElementById('ds-disc').hidden = !disc; document.getElementById('ds-gift').hidden = !gifts; // sıfırsa satır gizli
+  document.getElementById('stat-net-profit').textContent = (net >= 0 ? '+' : '−') + formatMoney(Math.abs(net));
+  document.getElementById('ds-net').classList.toggle('neg', net < 0);
+  document.getElementById('ds-margin').textContent = sTot > 0 ? `Kâr marjı %${net < 0 ? '−' : ''}${Math.abs(Math.round(net / sTot * 100))}` : '';
   document.getElementById('stat-card-debt').textContent = formatMoney(cards.reduce((a, c) => a + Math.max(0, cardBal(c.id)), 0));
   renderCardsSum();
   const alerts = cardAlerts();
@@ -143,9 +146,6 @@ function renderExtras(fExp, fSal, fPur) {
           </div></details>
       </div></div>`;
   }).join('') : '<div class="kc-empty"><i class="fa-regular fa-credit-card"></i><b>Henüz kart yok</b><span>"+ Kart Ekle" ile kredi kartınızı ekleyin; ödeme günü yaklaşınca uyarı verir.</span></div>';
-  const bn = document.getElementById('card-banner'), warn = alerts.filter(x => x.k !== 'fee');
-  bn.innerHTML = warn.length ? '💳 <b>Kart ödemeleri:</b><br>' + warn.map(x => esc(x.text)).join('<br>') : '';
-  bn.classList.toggle('hidden', !warn.length);
 
   // Cari satırı: ad, en eski açık kaydın yaşı, pazar/sipariş günleri, şube sayısı, bakiye
   const crRow = (kind, x, i) => {
@@ -198,9 +198,16 @@ function renderExtras(fExp, fSal, fPur) {
   const cats = {};
   ent.forEach(x => { cats[x.e.category] = (cats[x.e.category] || 0) + x.amount; });
   const cash = ent.filter(x => x.e.method === 'cash').reduce((a, x) => a + x.amount, 0), bank = ent.filter(x => x.e.method === 'bank').reduce((a, x) => a + x.amount, 0), card = expTotal - cash - bank;
-  document.getElementById('expense-category-badges').innerHTML =
-    (Object.keys(cats).map(k => `<span class="bg-rose-50 border border-rose-100 text-rose-800 px-2 py-1 rounded-lg font-medium text-[11px]">${esc(k)}: <strong>${formatMoney(cats[k])}</strong></span>`).join('') || '<span class="text-slate-400 text-xs">Kayıtlı gider yok</span>')
-    + `<span class="w-full text-[11px] text-slate-500 mt-1">💵 Nakit: <b>${formatMoney(cash)}</b>${bank ? ` · 🏦 Banka: <b>${formatMoney(bank)}</b>` : ''} · 💳 Kart: <b>${formatMoney(card)}</b></span>`;
+  // Gider dağılımı: büyükten küçüğe kategori, pay çubuğu; altta nakit/banka/kart
+  const keys = Object.keys(cats).sort((a, b) => cats[b] - cats[a]);
+  const pay = (l, ic, v) => v > 0.005 ? `<span><i class="fa-solid ${ic}" aria-hidden="true"></i>${l} <b>${formatMoney(v)}</b></span>` : '';
+  document.getElementById('exp-dist').hidden = !keys.length;
+  document.getElementById('exp-dist-sub').textContent = periodLabel();
+  document.getElementById('exp-dist-total').textContent = formatMoney(expTotal);
+  document.getElementById('expense-category-badges').innerHTML = keys.map(k => {
+    const pc = expTotal > 0 ? cats[k] / expTotal * 100 : 0;
+    return `<div class="ed-row"><span class="ed-l">${esc(k)}</span><span class="ed-v"><b>${formatMoney(cats[k])}</b><small>%${Math.round(pc)}</small></span><span class="ed-bar" aria-hidden="true"><i style="width:${pc.toFixed(1)}%"></i></span></div>`;
+  }).join('') + `<div class="ed-pay">${pay('Nakit', 'fa-money-bill-wave', cash)}${pay('Banka', 'fa-building-columns', bank)}${pay('Kart', 'fa-credit-card', card)}</div>`;
 }
 const _render = render;
 render = function (a, b, c) { _render(a, b, c); renderExtras(c, a, b); renderCash(); renderTables(); };
@@ -930,7 +937,7 @@ function cpFill(k) {
 }
 function cpNote(t) { document.getElementById('cp-note').value = t; }
 // Kart menüsü dışına dokununca kapanır
-document.addEventListener('click', e => document.querySelectorAll('.kc-more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+document.addEventListener('click', e => document.querySelectorAll('.kc-more[open],.rc-more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 function cardExpense(id) { openModal('expense-modal'); setExpMethod('card'); fillCardSelect(id); }
 
 // Son ödeme günü geçmiş ve o dönemin ekstresi tam ödenmemişse gecikmiş tutar.

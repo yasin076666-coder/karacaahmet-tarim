@@ -1,38 +1,25 @@
 // ================= FİLTRELER =================
-function highlightFilterBtn(mode) {
-  document.querySelectorAll('.date-filter-btn').forEach(btn => {
-    btn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
-    btn.classList.add('text-slate-600');
-  });
-  const b = document.getElementById('btn-' + mode);
-  if (b) {
-    b.classList.remove('text-slate-600');
-    b.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
-  }
+// Dönem düğmeleri (ana ekran ve Tablolar): seçili olan "on"; tarih aralığı seçiliyse "Aralık"
+function highlightFilterBtn() {
+  const custom = !!(document.getElementById('filter-start').value || document.getElementById('filter-end').value);
+  document.querySelectorAll('.seg [data-mode]').forEach(b => { const on = !custom && b.dataset.mode === currentFilterMode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  document.getElementById('btn-range').classList.toggle('on', custom);
 }
 
 function setQuickDate(mode) {
   currentFilterMode = mode;
-  highlightFilterBtn(mode);
   document.getElementById('filter-start').value = '';
   document.getElementById('filter-end').value = '';
+  toggleRange(false);
   applyFilters();
 }
 
-// Özel tarih seçilirse hızlı filtre vurgusu kalkar
-function onCustomDateChange() {
-  const s = document.getElementById('filter-start').value;
-  const e = document.getElementById('filter-end').value;
-  if (s || e) {
-    document.querySelectorAll('.date-filter-btn').forEach(btn => {
-      btn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
-      btn.classList.add('text-slate-600');
-    });
-  } else {
-    highlightFilterBtn(currentFilterMode);
-  }
-  applyFilters();
+function toggleRange(open) {
+  const r = document.getElementById('date-range'); r.hidden = !(open ?? r.hidden);
+  document.getElementById('btn-range').setAttribute('aria-expanded', String(!r.hidden));
 }
+
+function onCustomDateChange() { applyFilters(); }
 
 function resetFilters() {
   document.getElementById('filter-search').value = '';
@@ -106,11 +93,42 @@ function applyFilters() {
 }
 
 // ================= ÇİZİM =================
+const WEEKDAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+// Gün başlığı: Bugün, Dün, "23 Ekim Cuma" (başka yılsa yıl da yazılır)
+function dayTitle(d) {
+  const t = getTodayString(), y = new Date(); y.setDate(y.getDate() - 1);
+  if (d === t) return 'Bugün';
+  if (d === toDateStr(y)) return 'Dün';
+  const dt = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  return `${dt.getDate()} ${MONTHS[dt.getMonth()]}${d.slice(0, 4) === t.slice(0, 4) ? '' : ' ' + d.slice(0, 4)} ${WEEKDAYS[dt.getDay()]}`;
+}
+// Kayıtlar güne göre: başlıkta gün, kayıt sayısı ve günün toplamı
+function dayGroups(list, noun, card) {
+  const t = {}; let day = null;
+  list.forEach(r => { const o = t[r.date] || (t[r.date] = { n: 0, s: 0 }); o.n++; o.s += r.total ?? r.amount; });
+  return list.map(r => (r.date !== day ? `<h3 class="rc-day"><span>${dayTitle(day = r.date)}</span><small>${t[r.date].n} ${noun}</small><b>${formatMoney(t[r.date].s)}</b></h3>` : '') + card(r)).join('');
+}
+// Kayıt kartındaki "⋯" menüsü
+function recMenu(kind, id, payLabel) {
+  const b = (fn, ic, t, cls = '') => `<button type="button"${cls} onclick="this.closest('details').open=false;${fn}('${kind}','${id}')"><i class="${ic}" aria-hidden="true"></i>${t}</button>`;
+  return `<details class="rc-more"><summary aria-label="Diğer işlemler"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary><div class="rc-menu">`
+    + b('editRecord', 'fa-regular fa-pen-to-square', 'Düzenle') + (payLabel ? b('openPaymentModal', 'fa-solid fa-coins', payLabel) : '')
+    + b('copyRecord', 'fa-regular fa-copy', 'Bugüne kopyala') + b('deleteRecord', 'fa-regular fa-trash-can', 'Sil', ' class="rc-del"') + '</div></details>';
+}
+// Satış/alış kartı: cari ve tutar (dokununca düzenle), altta durum ve menü; açık kayıtta ödeme düğmesi
+function recCard(kind, r, name, items) {
+  const rem = round2(Math.max(0, r.total - (r.paid || 0))), paid = r.paid || 0, id = esc(r.id), sale = kind === 'sale';
+  const st = rem > 0 ? `<span class="rc-st ${sale ? 'rc-st-rec' : 'rc-st-debt'}">${sale ? 'Kalan' : 'Borç'} <b>${formatMoney(rem)}</b></span>${paid > 0 ? `<small class="rc-paid">${formatMoney(paid)} ${sale ? 'alındı' : 'ödendi'}</small>` : ''}`
+    : paid > r.total + 0.005 ? `<span class="rc-st rc-st-warn">${formatMoney(paid - r.total)} fazla ${sale ? 'alındı' : 'ödendi'}</span>`
+    : `<span class="rc-st rc-st-ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>${sale ? 'Tahsil edildi' : 'Ödendi'}</span>`;
+  const main = () => `<button type="button" class="rc-main" onclick="editRecord('${kind}','${id}')"><span class="rc-top"><span class="rc-name">${name}</span><b class="rc-amt">${formatMoney(r.total)}</b></span><span class="rc-sub">${items}</span></button>`;
+  if (rem <= 0) return `<article class="rc">${main()}<div class="rc-foot rc-done"><span class="rc-state">${st}</span>${recMenu(kind, id, sale ? 'Tahsilatı düzenle' : 'Ödemeyi düzenle')}</div></article>`;
+  return `<article class="rc">${main()}<div class="rc-foot"><span class="rc-state">${st}</span>${recMenu(kind, id)}<button type="button" class="rc-pay" onclick="openPaymentModal('${kind}','${id}')"><i class="fa-solid fa-plus" aria-hidden="true"></i>${sale ? 'Tahsilat' : 'Ödeme'}</button></div></article>`;
+}
+
 function render(fSales, fPurchases, fExpenses) {
   let totalSales = 0, totalPurchases = 0;
   let totalReceivable = 0, totalDebt = 0;
-
-  const expenseCats = {};
 
   fSales.forEach(s => {
     totalSales += s.total;
@@ -124,13 +142,13 @@ function render(fSales, fPurchases, fExpenses) {
     totalDebt += rem;
   });
 
-  fExpenses.forEach(e => {
-    expenseCats[e.category] = (expenseCats[e.category] || 0) + e.amount;
-  });
-
-
+  highlightFilterBtn();
+  const custom = document.getElementById('filter-start').value || document.getElementById('filter-end').value;
+  document.getElementById('filter-reset').classList.toggle('hidden', !custom && !document.getElementById('filter-search').value.trim());
+  document.getElementById('ds-period').textContent = periodLabel();
   document.getElementById('stat-sales').textContent = formatMoney(totalSales);
   document.getElementById('stat-purchases').textContent = formatMoney(totalPurchases);
+  document.getElementById('stat-purchases').parentElement.classList.toggle('ds-z', !totalPurchases); // sıfırda eksi işareti yok
   // Giderler, kesinti, hediye ve net kâr renderExtras'ta (taksitli giderlerle birlikte) yazılır
   document.getElementById('stat-receivables').textContent = formatMoney(totalReceivable);
   document.getElementById('stat-debts').textContent = formatMoney(totalDebt);
@@ -139,142 +157,19 @@ function render(fSales, fPurchases, fExpenses) {
   document.getElementById('count-purchases').textContent = fPurchases.length;
   document.getElementById('count-expenses').textContent = fExpenses.length;
 
-  // 1. SATIŞLAR
-  const salesList = document.getElementById('sales-list');
-  if (fSales.length === 0) {
-    salesList.innerHTML = '';
-    document.getElementById('sales-empty').classList.remove('hidden');
-  } else {
-    document.getElementById('sales-empty').classList.add('hidden');
-    salesList.innerHTML = fSales.map(s => {
-      const rem = Math.max(0, s.total - (s.paid || 0));
-      const isDone = rem <= 0;
-      const over = (s.paid || 0) > s.total ? ` (fazla: ${formatMoney(s.paid - s.total)})` : '';
-      const itemsDesc = s.items.map(it => esc(itemLabel(it))).join(', ');
-      const sid = esc(s.id);
-      return `
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <div class="flex justify-between items-start gap-2">
-            <div class="min-w-0">
-              <span class="text-[10px] text-slate-400 block">${formatDate(s.date)}</span>
-              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(s.customer)}${s.branch ? ` <span class="text-slate-500 font-semibold">· ${esc(s.branch)}</span>` : ''}${custChip(s.customer)}</h4>
-              <p class="text-xs text-slate-500 mt-0.5 break-words">${itemsDesc}</p>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="text-right">
-                <span class="text-xs font-bold text-emerald-700 block">${formatMoney(s.total)}</span>
-                <span class="text-[10px] ${isDone ? 'text-emerald-600' : 'text-indigo-600 font-semibold'}">
-                  ${isDone ? '✓ Tamamı Alındı' : `Kalan: ${formatMoney(rem)}`}
-                </span>
-              </div>
-              <button onclick="copyRecord('sale', '${sid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
-              <button onclick="editRecord('sale', '${sid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
-                <i class="fa-regular fa-pen-to-square"></i>
-              </button>
-              <button onclick="deleteRecord('sale', '${sid}')" title="Sil" class="text-slate-300 hover:text-rose-500 text-xs px-1">
-                <i class="fa-regular fa-trash-can"></i>
-              </button>
-            </div>
-          </div>
-          <div class="pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
-            <span class="text-[11px] text-slate-500">Tahsil: ${formatMoney(s.paid || 0)}${over}</span>
-            <button onclick="openPaymentModal('sale', '${sid}')" class="text-xs px-2.5 py-1 rounded-lg font-semibold ${isDone ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'}">
-              ${isDone ? 'Tahsilat Düzenle' : '+ Tahsilat Ekle'}
-            </button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  // 2. ALIŞLAR
-  const purchasesList = document.getElementById('purchases-list');
-  if (fPurchases.length === 0) {
-    purchasesList.innerHTML = '';
-    document.getElementById('purchases-empty').classList.remove('hidden');
-  } else {
-    document.getElementById('purchases-empty').classList.add('hidden');
-    purchasesList.innerHTML = fPurchases.map(p => {
-      const rem = Math.max(0, p.total - (p.paid || 0));
-      const isDone = rem <= 0;
-      const over = (p.paid || 0) > p.total ? ` (fazla: ${formatMoney(p.paid - p.total)})` : '';
-      const itemsDesc = p.items.map(it => `${esc(it.prod)} (${esc(it.qty)} ${esc(it.unit)} × ${esc(it.price)}₺)`).join(', ');
-      const pid = esc(p.id);
-      return `
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-          <div class="flex justify-between items-start gap-2">
-            <div class="min-w-0">
-              <span class="text-[10px] text-slate-400 block">${formatDate(p.date)}</span>
-              <h4 class="font-bold text-sm text-slate-800 break-words">${esc(p.supplier)}</h4>
-              <p class="text-xs text-slate-500 mt-0.5 break-words">${itemsDesc}</p>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <div class="text-right">
-                <span class="text-xs font-bold text-amber-700 block">${formatMoney(p.total)}</span>
-                <span class="text-[10px] ${isDone ? 'text-slate-500' : 'text-orange-600 font-semibold'}">
-                  ${isDone ? '✓ Ödendi' : `Borç: ${formatMoney(rem)}`}
-                </span>
-              </div>
-              <button onclick="copyRecord('purchase', '${pid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
-              <button onclick="editRecord('purchase', '${pid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
-                <i class="fa-regular fa-pen-to-square"></i>
-              </button>
-              <button onclick="deleteRecord('purchase', '${pid}')" title="Sil" class="text-slate-300 hover:text-rose-500 text-xs px-1">
-                <i class="fa-regular fa-trash-can"></i>
-              </button>
-            </div>
-          </div>
-          <div class="pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
-            <span class="text-[11px] text-slate-500">Ödenen: ${formatMoney(p.paid || 0)}${over}</span>
-            <button onclick="openPaymentModal('purchase', '${pid}')" class="text-xs px-2.5 py-1 rounded-lg font-semibold ${isDone ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'}">
-              ${isDone ? 'Ödeme Düzenle' : '+ Borç Öde'}
-            </button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  // 3. GİDERLER
-  const expensesList = document.getElementById('expenses-list');
-  if (fExpenses.length === 0) {
-    expensesList.innerHTML = '';
-    document.getElementById('expenses-empty').classList.remove('hidden');
-  } else {
-    document.getElementById('expenses-empty').classList.add('hidden');
-    expensesList.innerHTML = fExpenses.map(e => {
-      const eid = esc(e.id);
-      return `
-        <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex justify-between items-center gap-2">
-          <div class="min-w-0">
-            <span class="text-[10px] text-slate-400 block">${formatDate(e.date)}</span>
-            <span class="text-xs font-bold text-slate-800">${esc(e.category)}</span>${e.method === 'card' ? ` <span class="text-[10px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded">💳 ${esc(cardName(e.cardId))}</span>` : e.method === 'bank' ? ' <span class="text-[10px] bg-sky-100 text-sky-700 px-1.5 py-0.5 rounded">🏦 Banka</span>' : ''}
-            ${e.inst > 1 ? `<span class="text-[10px] text-violet-700 block">${e.inst} taksit · aylık ${formatMoney(expEntries(e)[0].amount)} · ${expEntries(e).filter(x => x.date <= getTodayString()).length}/${e.inst} işlendi</span>` : ''}
-            ${e.desc ? `<span class="text-xs text-slate-500 block break-words">${esc(e.desc)}</span>` : ''}
-          </div>
-          <div class="flex items-center gap-3 shrink-0">
-            <span class="text-xs font-bold text-rose-600">-${formatMoney(e.amount)}</span>
-            <button onclick="copyRecord('expense', '${eid}')" title="Kopyala (bugün)" aria-label="Kopyala" class="text-slate-300 hover:text-emerald-600 text-xs px-1"><i class="fa-regular fa-copy"></i></button>
-              <button onclick="editRecord('expense', '${eid}')" title="Düzenle" class="text-slate-300 hover:text-indigo-500 text-xs px-1">
-              <i class="fa-regular fa-pen-to-square"></i>
-            </button>
-            <button onclick="deleteRecord('expense', '${eid}')" title="Sil" class="text-slate-300 hover:text-rose-500 text-xs px-1">
-              <i class="fa-regular fa-trash-can"></i>
-            </button>
-          </div>
-        </div>`;
-    }).join('');
-  }
-
-  // Gider kategori rozetleri
-  const catBadgeContainer = document.getElementById('expense-category-badges');
-  const catKeys = Object.keys(expenseCats);
-  if (catKeys.length === 0) {
-    catBadgeContainer.innerHTML = '<span class="text-slate-400 text-xs">Kayıtlı gider yok</span>';
-  } else {
-    catBadgeContainer.innerHTML = catKeys.map(k => `
-      <span class="bg-rose-50 border border-rose-100 text-rose-800 px-2 py-1 rounded-lg font-medium text-[11px]">
-        ${esc(k)}: <strong>${formatMoney(expenseCats[k])}</strong>
-      </span>`).join('');
-  }
+  const list = (id, rows, html) => { document.getElementById(id + '-list').innerHTML = rows.length ? html() : ''; document.getElementById(id + '-empty').classList.toggle('hidden', rows.length > 0); };
+  list('sales', fSales, () => dayGroups(fSales, 'satış', s => recCard('sale', s,
+    esc(s.customer) + (s.branch ? ` <small>· ${esc(s.branch)}</small>` : '') + custChip(s.customer), s.items.map(it => esc(itemLabel(it))).join(', '))));
+  list('purchases', fPurchases, () => dayGroups(fPurchases, 'alış', p => recCard('purchase', p,
+    esc(p.supplier), p.items.map(it => `${esc(it.prod)} (${esc(it.qty)} ${esc(it.unit)} × ${esc(it.price)}₺)`).join(', '))));
+  list('expenses', fExpenses, () => dayGroups(fExpenses, 'gider', e => {
+    const eid = esc(e.id), en = e.inst > 1 ? expEntries(e) : null;
+    const tag = e.method === 'card' ? `<span class="rc-tag rc-tag-card"><i class="fa-regular fa-credit-card" aria-hidden="true"></i>${esc(cardName(e.cardId))}</span>` : e.method === 'bank' ? '<span class="rc-tag"><i class="fa-solid fa-building-columns" aria-hidden="true"></i>Banka</span>' : '';
+    return `<article class="rc rc-line"><button type="button" class="rc-main" onclick="editRecord('expense','${eid}')"><span class="rc-top"><span class="rc-name">${esc(e.category)}${tag}</span><b class="rc-amt">${formatMoney(e.amount)}</b></span>`
+      + (e.desc ? `<span class="rc-sub">${esc(e.desc)}</span>` : '')
+      + (en ? `<span class="rc-inst">${e.inst} taksit, aylık ${formatMoney(en[0].amount)}, ${en.filter(x => x.date <= getTodayString()).length}/${e.inst} işlendi</span>` : '')
+      + `</button>${recMenu('expense', eid)}</article>`;
+  }));
 }
 
 // ================= BİÇİMLENDİRME =================
