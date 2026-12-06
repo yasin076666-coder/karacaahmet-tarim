@@ -82,7 +82,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   });
   const row = await p.$$eval('#tbl-products tbody tr', rs => rs.map(r => [...r.children].map(td => td.textContent.trim())).find(c => c[0].startsWith('Testmarul')));
   // kâr = 80 × (15 − 10) − fire 10 × 10 − hediye 50 = 400 − 100 − 50 = 250; birim 250/80 = 3,125; % = 250/1200 ≈ 21
-  check(row && row[4].includes('10') && row[4].includes('100,00') && row[5].includes('3,13') && row[6].includes('250,00') && row[6].includes('%21'), 'kâr 250 ₺ = 400 − fire 100 − hediye 50; birim 3,13 ₺; %21 → ' + (row || []).join(' | '));
+  check(row && row[7].includes('10') && row[7].includes('100,00') && row[6].includes('3,13') && row[1].includes('250,00') && row[1].includes('%21'), 'kâr 250 ₺ = 400 − fire 100 − hediye 50; birim 3,13 ₺; %21 → ' + (row || []).join(' | '));
   console.log('5) Alış fiyatı uyarısı ve Bugün yapılacaklar');
   await p.evaluate(() => {
     const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return toDateStr(x); };

@@ -147,6 +147,14 @@ function renderExtras(fExp, fSal, fPur) {
   bn.innerHTML = warn.length ? '💳 <b>Kart ödemeleri:</b><br>' + warn.map(x => esc(x.text)).join('<br>') : '';
   bn.classList.toggle('hidden', !warn.length);
 
+  // Cari satırı: ad, en eski açık kaydın yaşı, pazar/sipariş günleri, şube sayısı, bakiye
+  const crRow = (kind, x, i) => {
+    const bal = round2(x.tot - x.paid), open = bal > 0.005, info = custInfo(x.name), meta = [];
+    meta.push(open && x.old ? `${ageBadge(daysSince(x.old))}<span>bekliyor</span>` : `<span>${bal < -0.005 ? 'Fazla ödeme' : 'Hesap kapalı'}</span>`);
+    if (kind === 'customer' && (info.days || []).length) meta.push(`<span>${info.days.map(d => DAYS_SHORT[d]).join(', ')} ${info.type === 'pazarci' ? 'pazarı' : 'sipariş'}</span>`);
+    if (kind === 'customer' && (info.branches || []).length) meta.push(`<span>${info.branches.length} şube</span>`);
+    return `<button type="button" class="cr-row${open ? '' : ' cr-zero'}" data-n="${esc(foldTr(x.name))}" onclick="openStatement('${kind}',${i})"><span class="cr-main"><b>${esc(x.name)}</b><small>${meta.join('')}</small></span><span class="cr-amt">${formatMoney(bal)}</span><i class="fa-solid fa-chevron-right cr-chev" aria-hidden="true"></i></button>`;
+  };
   const agg = (list, key, kind) => {
     const m = {};
     list.forEach(r => {
@@ -156,23 +164,36 @@ function renderExtras(fExp, fSal, fPur) {
     });
     const arr = Object.values(m).sort((a, b) => (b.tot - b.paid) - (a.tot - a.paid));
     partyNames[kind] = arr.map(x => x.name); partyBal[kind] = arr.map(x => x.tot - x.paid);
-    return arr.map((x, i) => `<button onclick="openStatement('${kind}',${i})" class="w-full flex justify-between items-center py-1.5 border-b border-slate-50 text-left gap-2"><span class="font-medium text-slate-700 break-words">${esc(x.name)}${x.old && x.tot - x.paid > 0.005 ? ageBadge(daysSince(x.old)) : ''}</span><span class="font-bold ${x.tot - x.paid > 0.005 ? 'text-indigo-600' : 'text-slate-400'}">${formatMoney(x.tot - x.paid)}</span></button>`).join('') || '<span class="text-slate-400">Kayıt yok</span>';
+    return arr.map((x, i) => ({ html: crRow(kind, x, i), bal: x.tot - x.paid, name: x.name, late: x.tot - x.paid > 0.005 && x.old && daysSince(x.old) > RISK_DAYS }));
   };
+  // Liste: borçlular üstte, "Borcu olmayanlar" ayracı, altta toplam
+  const listHtml = (rows, label) => {
+    if (!rows.length) return '';
+    const h = rows.map(r => r.html), z = rows.findIndex(r => r.bal <= 0.005);
+    if (z > 0) h.splice(z, 0, '<div class="cr-div">Borcu olmayanlar</div>');
+    const tot = round2(rows.reduce((a, r) => a + r.bal, 0));
+    return h.join('') + `<div class="cr-total"><span>${label}</span><b>${formatMoney(tot)}</b></div>`;
+  };
+  const empty = t => `<p class="cr-empty">${t}</p>`;
   // Müşteriler türe göre: Pazarcılar, Yemek şirketleri, Diğer (türü işaretli ya da "Cari ekle"yle eklenmiş, satışı olmayanlar da listelenir)
   const ct = getCust(), extra = Object.keys(ct).filter(k => (ct[k].type || ct[k].added) && ct[k].type !== 'tedarikci' && !sales.some(s => fk(s.customer) === k)).map(k => ({ customer: ct[k].name, total: 0, paid: 0, date: '' }));
-  const custHtml = agg(sales.concat(extra), 'customer', 'customer').split('</button>');
-  const rows = partyNames.customer.map((n, i) => [custType(n), custHtml[i] + '</button>', partyBal.customer[i]]);
-  // Bölümün altında toplam alacak (borç)
-  const sumRow = (bal, label) => `<div class="flex justify-between items-center pt-2 font-bold text-slate-800"><span>${label}</span><span class="${bal > 0.005 ? 'text-indigo-700' : 'text-slate-400'}">${formatMoney(round2(bal))}</span></div>`;
-  const part = t => { const r = rows.filter(x => (x[0] === 'tedarikci' ? '' : x[0]) === t); return r.length ? r.map(x => x[1]).join('') + sumRow(r.reduce((a, x) => a + x[2], 0), 'Toplam alacak') : ''; };
-  document.getElementById('all-markets').innerHTML = part('pazarci') || '<span class="text-slate-400">Henüz pazarcı yok. Müşterinin ekstresinden türünü “Pazarcı” seçin ya da “+ Pazarcı ekle”ye basın.</span>';
-  document.getElementById('all-caterers').innerHTML = part('yemek') || '<span class="text-slate-400">Henüz yemek şirketi yok. Ekstreden türünü “Yemek şirketi” seçin ya da “+ Yemek şirketi ekle”ye basın.</span>';
-  document.getElementById('all-customers').innerHTML = part('') || '<span class="text-slate-400">Kayıt yok</span>';
+  const custRows = agg(sales.concat(extra), 'customer', 'customer');
+  const part = t => custRows.filter(r => { const ty = custType(r.name); return (ty === 'tedarikci' ? '' : ty) === t; });
+  document.getElementById('all-markets').innerHTML = listHtml(part('pazarci'), 'Toplam alacak') || empty('Henüz pazarcı yok. “Cari ekle”den türünü “Pazarcı” seçin ya da müşterinin ekstresinden değiştirin.');
+  document.getElementById('all-caterers').innerHTML = listHtml(part('yemek'), 'Toplam alacak') || empty('Henüz yemek şirketi yok. “Cari ekle”den türünü “Yemek şirketi” seçin ya da müşterinin ekstresinden değiştirin.');
+  document.getElementById('all-customers').innerHTML = listHtml(part(''), 'Toplam alacak') || empty('Henüz müşteri yok. Satış girince ya da “Cari ekle”yle burada görünür.');
   renderTrash();
   // "Cari ekle"yle eklenen, henüz alışı olmayan tedarikçiler de listelenir
   const supExtra = Object.keys(ct).filter(k => ct[k].type === 'tedarikci' && !purchases.some(x => fk(x.supplier) === k)).map(k => ({ supplier: ct[k].name, total: 0, paid: 0, date: '' }));
-  const supHtml = agg(purchases.concat(supExtra), 'supplier', 'supplier');
-  document.getElementById('all-suppliers').innerHTML = supHtml + (partyBal.supplier.length ? sumRow(partyBal.supplier.reduce((a, b) => a + b, 0), 'Toplam borç') : '');
+  const supRows = agg(purchases.concat(supExtra), 'supplier', 'supplier');
+  document.getElementById('all-suppliers').innerHTML = listHtml(supRows, 'Toplam borç') || empty('Henüz tedarikçi yok. Alış girince ya da “Cari ekle”den türünü “Tedarikçi” seçince burada görünür.');
+  // Üstte özet: tüm zamanlar açık alacak ve borç
+  const openC = custRows.filter(r => r.bal > 0.005), openS = supRows.filter(r => r.bal > 0.005), lateN = openC.filter(r => r.late).length;
+  document.getElementById('cr-rec').textContent = formatMoney(round2(openC.reduce((a, r) => a + r.bal, 0)));
+  document.getElementById('cr-rec-n').innerHTML = openC.length ? `${openC.length} açık hesap` + (lateN ? `<em>${lateN} hesap ${RISK_DAYS} günü geçti</em>` : '') : 'Açık hesap yok';
+  document.getElementById('cr-debt').textContent = formatMoney(round2(openS.reduce((a, r) => a + r.bal, 0)));
+  document.getElementById('cr-debt-n').textContent = openS.length ? `${openS.length} açık hesap` : 'Borç yok';
+  crApply();
 
   const cats = {};
   ent.forEach(x => { cats[x.e.category] = (cats[x.e.category] || 0) + x.amount; });
@@ -420,7 +441,7 @@ function stLine(r) {
 function itemsHtml(items) {
   return '<div class="mt-1 space-y-0.5">' + items.map(i => `<div class="flex justify-between gap-2"><span>${esc(i.prod)} <span class="text-slate-400">${esc(i.qty)} ${esc(i.unit)} ${i.gift ? '· hediye' : '× ' + formatMoney(i.price)}</span></span><span class="font-semibold text-slate-600 whitespace-nowrap">${formatMoney(i.total || round2(i.qty * i.price))}</span></div>`).join('') + '</div>';
 }
-const ageBadge = n => `<span class="ml-1 text-[10px] font-semibold ${n > 30 ? 'text-rose-600' : n > 14 ? 'text-amber-600' : 'text-slate-400'}">${n} gün</span>`;
+const ageBadge = n => `<span class="cr-age${n > 30 ? ' cr-age-hi' : n > 14 ? ' cr-age-mid' : ''}">${n} gün</span>`;
 function getPhones() { try { return JSON.parse(localStorage.getItem('tp_phones') || '{}') || {}; } catch (e) { return {}; } }
 // Telefonu kaydeder ve ayarları buluta gönderir (saveCust eşitlemeyi tetikler)
 function setPhone(name, tel) {
@@ -623,10 +644,33 @@ function offerMarketWhatsApp(id) {
 
 // ---------- Çöp kutusu ----------
 const TRASH_LISTS = () => ({ sales, purchases, expenses, cashMoves, wastes, orders });
+// ===== Cari sekmesi: bölüm (Müşteri/Pazarcı/Yemek/Tedarikçi) ve arama =====
+let crSeg = 'customer';
+const CR_SEGS = { customer: 'all-customers', pazarci: 'all-markets', yemek: 'all-caterers', supplier: 'all-suppliers' };
+function crSetSeg(s) { crSeg = s; crApply(); }
+function crAdd() { openCustModal({ customer: '', pazarci: 'pazarci', yemek: 'yemek', supplier: 'tedarikci' }[crSeg]); }
+// Arama tüm bölümlere uygulanır; bölüm düğmelerindeki sayı eşleşenleri gösterir
+function crApply() {
+  const inp = document.getElementById('cr-q'); if (!inp) return;
+  const q = foldTr(inp.value.trim()); let none = false;
+  Object.entries(CR_SEGS).forEach(([sg, id]) => {
+    const el = document.getElementById(id), rows = [...el.querySelectorAll('.cr-row')];
+    rows.forEach(r => { r.hidden = !!q && !r.dataset.n.includes(q); });
+    const vis = rows.filter(r => !r.hidden);
+    el.querySelectorAll('.cr-div').forEach(d => { d.hidden = !vis.some(r => r.classList.contains('cr-zero')) || !vis.some(r => !r.classList.contains('cr-zero')); });
+    el.querySelectorAll('.cr-total').forEach(t => { t.hidden = !!q; });
+    el.hidden = sg !== crSeg;
+    if (sg === crSeg) none = !!q && rows.length > 0 && !vis.length;
+    const b = document.querySelector(`.cr-seg [data-seg="${sg}"]`);
+    b.classList.toggle('on', sg === crSeg); b.setAttribute('aria-selected', String(sg === crSeg));
+    b.querySelector('b').textContent = vis.length;
+  });
+  document.getElementById('cr-none').hidden = !none;
+}
 function renderTrash() {
   const el = document.getElementById('trash-list'); if (!el) return;
   el.innerHTML = trash.map(t => `<div class="tr-row"><div><b>${esc(t.label)}</b><small>${formatDate(t.at)} silindi · ${Math.max(0, TRASH_DAYS - daysSince(t.at))} gün sonra kalıcı silinir</small></div>
-    <button type="button" class="or-btn" onclick="restoreTrash('${esc(t.id)}')">Geri al</button></div>`).join('') || '<p class="text-slate-400">Çöp kutusu boş.</p>';
+    <button type="button" class="or-btn" onclick="restoreTrash('${esc(t.id)}')">Geri al</button></div>`).join('') || '<p class="pn-empty">Çöp kutusu boş.</p>';
   const btn = document.getElementById('trash-empty'); if (btn) btn.classList.toggle('hidden', !trash.length);
 }
 function emptyTrash() {

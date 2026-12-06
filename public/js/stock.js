@@ -41,14 +41,12 @@ function renderStock() {
   let total = 0;
   const rows = Object.values(m).map(o => { const v = unitValue(o.name, o.unit), amt = round2(o.q * v.p); total += amt; return { ...o, amt, bySale: v.bySale }; })
     .sort((a, b) => b.amt - a.amt)
-    .map(o => [esc(o.name), fmtQty(o.q, o.unit), o.amt ? formatMoney(o.amt) + (o.bySale ? ' <span class="text-slate-400">(satış fiyatıyla)</span>' : '') : '-']);
+    .map(o => [esc(o.name), fmtQty(o.q, o.unit), o.amt ? formatMoney(o.amt) + (o.bySale ? ' <small class="tb-sub tb-block">(satış fiyatıyla)</small>' : '') : '-']);
   el.innerHTML = tbl(['Ürün', 'Fire', 'Tahmini değer'], rows, ['Toplam', '', formatMoney(total)]);
   const recent = [...wastes].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   document.getElementById('waste-list').innerHTML = recent.length ? recent.map(w => `
-    <div class="flex justify-between items-center py-1 border-b border-slate-50 gap-2">
-      <span>${formatDate(w.date)} · <b>${esc(w.prod)}</b> ${fmtQty(w.qty, w.unit)}${w.note ? ` <span class="text-slate-400">${esc(w.note)}</span>` : ''}</span>
-      <button onclick="deleteWaste('${w.id}')" title="Sil" class="text-slate-300 hover:text-rose-500 px-1"><i class="fa-regular fa-trash-can"></i></button>
-    </div>`).join('') : '<span class="text-slate-400">Henüz fire kaydı yok.</span>';
+    <div class="tb-li"><span class="tb-li-m"><b>${esc(w.prod)} <span>${fmtQty(w.qty, w.unit)}</span></b><small><span>${formatDate(w.date)}</span>${w.note ? `<span>${esc(w.note)}</span>` : ''}</small></span>
+      <button type="button" onclick="deleteWaste('${w.id}')" title="Sil" aria-label="${esc(w.prod)} fire kaydını sil" class="tb-del"><i class="fa-regular fa-trash-can"></i></button></div>`).join('') : '<p class="cr-empty">Henüz fire kaydı yok.</p>';
 }
 
 function openWasteModal() {

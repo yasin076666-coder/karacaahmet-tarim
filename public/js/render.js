@@ -110,31 +110,18 @@ function render(fSales, fPurchases, fExpenses) {
   let totalSales = 0, totalPurchases = 0;
   let totalReceivable = 0, totalDebt = 0;
 
-  const customerBalances = {};
-  const supplierBalances = {};
-  const productSummary = {};
   const expenseCats = {};
 
   fSales.forEach(s => {
     totalSales += s.total;
     const rem = Math.max(0, s.total - (s.paid || 0));
     totalReceivable += rem; // kayıt bazında, fazla tahsilat diğer kayıtları eksiltmez
-    if (rem > 0) customerBalances[s.customer] = (customerBalances[s.customer] || 0) + rem;
-
-    s.items.forEach(it => {
-      if (!Object.prototype.hasOwnProperty.call(productSummary, it.prod)) {
-        productSummary[it.prod] = { qty: 0, unit: it.unit, total: 0 };
-      }
-      productSummary[it.prod].qty += it.qty;
-      productSummary[it.prod].total += it.total;
-    });
   });
 
   fPurchases.forEach(p => {
     totalPurchases += p.total;
     const rem = Math.max(0, p.total - (p.paid || 0));
     totalDebt += rem;
-    if (rem > 0) supplierBalances[p.supplier] = (supplierBalances[p.supplier] || 0) + rem;
   });
 
   fExpenses.forEach(e => {
@@ -287,39 +274,6 @@ function render(fSales, fPurchases, fExpenses) {
       <span class="bg-rose-50 border border-rose-100 text-rose-800 px-2 py-1 rounded-lg font-medium text-[11px]">
         ${esc(k)}: <strong>${formatMoney(expenseCats[k])}</strong>
       </span>`).join('');
-  }
-
-  // 4. RAPORLAR
-  renderBalanceList('report-customer-balances', customerBalances, 'text-indigo-600', 'Tüm alacaklar tahsil edildi');
-  renderBalanceList('report-supplier-balances', supplierBalances, 'text-orange-600', 'Ödenmemiş borç yok');
-
-  const pContainer = document.getElementById('report-products');
-  const pKeys = Object.keys(productSummary);
-  if (pKeys.length === 0) {
-    pContainer.innerHTML = '<span class="text-slate-400">Satış verisi yok</span>';
-  } else {
-    pContainer.innerHTML = pKeys.map(k => {
-      const item = productSummary[k];
-      return `
-        <div class="flex justify-between items-center py-1 border-b border-slate-50 last:border-0 gap-2">
-          <span class="break-words">${esc(k)}</span>
-          <span class="font-bold text-slate-800 text-right">${esc(round2(item.qty))} ${esc(item.unit)} (${formatMoney(item.total)})</span>
-        </div>`;
-    }).join('');
-  }
-}
-
-function renderBalanceList(elemId, map, colorClass, emptyMsg) {
-  const el = document.getElementById(elemId);
-  const keys = Object.keys(map).filter(k => map[k] > 0);
-  if (keys.length === 0) {
-    el.innerHTML = `<span class="text-slate-400 text-xs">${esc(emptyMsg)}</span>`;
-  } else {
-    el.innerHTML = keys.map(k => `
-      <div class="flex justify-between items-center py-1 border-b border-slate-50 last:border-0 gap-2">
-        <span class="text-slate-700 font-medium break-words">${esc(k)}</span>
-        <span class="font-bold ${colorClass}">${formatMoney(map[k])}</span>
-      </div>`).join('');
   }
 }
 

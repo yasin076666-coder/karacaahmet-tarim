@@ -1,7 +1,7 @@
 // ================= ÖNERİ (OTOMATİK TAMAMLAMA) =================
 // Müşteri, tedarikçi ve ürün adı yazarken, daha önce girilen adlardan öneri çıkar
 (function () {
-  const fold = s => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
+  const fold = foldTr;
   const box = document.createElement('div');
   box.className = 'fixed z-[70] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden hidden';
   document.body.appendChild(box);
@@ -67,10 +67,13 @@
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const fk = x => String(x).toLocaleLowerCase('tr-TR').trim();
 const colr = n => `<span class="font-bold ${n >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${n >= 0 ? '' : '-'}${formatMoney(Math.abs(n))}</span>`;
-function tbl(head, rows, foot) {
-  return `<div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse"><thead><tr class="text-[10px] uppercase text-slate-400 border-b border-slate-300 text-left">${head.map((h, i) => `<th class="py-1.5 pr-2 whitespace-nowrap ${i ? 'text-right' : ''}">${h}</th>`).join('')}</tr></thead><tbody>`
-    + (rows.map(r => `<tr class="border-b border-slate-100">${r.map((c, i) => `<td class="py-1.5 pr-2 ${i ? 'text-right whitespace-nowrap' : 'break-words'}">${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}" class="py-4 text-center text-slate-400">Kayıt yok</td></tr>`)
-    + `</tbody>${foot ? `<tfoot><tr class="font-bold border-t-2 border-slate-700">${foot.map((c, i) => `<td class="py-2 pr-2 ${i ? 'text-right whitespace-nowrap' : ''}">${c}</td>`).join('')}</tr></tfoot>` : ''}</table></div>`;
+// Tablo: ilk sütun yatay kaydırmada sabit kalır; ilk `txt` sütun yazı, kalanı sağa yaslı sayı
+function tbl(head, rows, foot, empty = 'Bu dönemde kayıt yok', txt = 1) {
+  if (!rows.length) return `<p class="pn-empty">${empty}</p>`;   // boş tabloda başlık satırı da gösterilmez
+  const cell = (tag, c, i) => `<${tag}${i >= txt ? ' class="num"' : i ? ' class="txt"' : ''}>${c}</${tag}>`;
+  return `<div class="tb-wrap"><table class="tb"><thead><tr>${head.map((h, i) => cell('th', h, i)).join('')}</tr></thead><tbody>`
+    + rows.map(r => `<tr>${r.map((c, i) => cell('td', c, i)).join('')}</tr>`).join('')
+    + `</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => cell('td', c, i)).join('')}</tr></tfoot>` : ''}</table></div>`;
 }
 function periodLabel() {
   const a = document.getElementById('filter-start').value, b = document.getElementById('filter-end').value;
@@ -85,9 +88,9 @@ function buildMonthly() {
   const keys = Object.keys(mo).sort().reverse(), T = { s: 0, p: 0, g: 0, t: 0 };
   const rows = keys.map(k => {
     const o = mo[k]; ['s', 'p', 'g', 't'].forEach(f => { T[f] += o[f]; });
-    return [`${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`, formatMoney(o.s), formatMoney(o.p), formatMoney(o.g), colr(o.s - o.p - o.g), formatMoney(o.t)];
+    return [`${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`, formatMoney(o.s), colr(o.s - o.p - o.g), formatMoney(o.p), formatMoney(o.g), formatMoney(o.t)];
   });
-  return tbl(['Ay', 'Satış', 'Alış', 'Gider', 'Net Kâr', 'Tahsilat'], rows, ['Toplam', formatMoney(T.s), formatMoney(T.p), formatMoney(T.g), colr(T.s - T.p - T.g), formatMoney(T.t)]);
+  return tbl(['Ay', 'Satış', 'Net kâr', 'Alış', 'Gider', 'Tahsilat'], rows, ['Toplam', formatMoney(T.s), colr(T.s - T.p - T.g), formatMoney(T.p), formatMoney(T.g), formatMoney(T.t)], 'Henüz kayıt yok');
 }
 // Ürün bazlı kâr: satılan × (ort. satış − ort. alış) − fire maliyeti − hediye maliyeti (seçili dönem)
 // Alışa bağlanan giderler (nakliye, hamaliye) o alışın kalemlerine tutarları oranında maliyet olarak eklenir
@@ -105,10 +108,11 @@ function buildProducts() {
     const kar = o.sq && o.bq ? round2(o.sq * (sell - buy) - fire - o.gc) : null;
     ts += o.st; tw += fire; if (kar !== null) tk += kar;
     const unitK = kar !== null && o.sq ? kar / o.sq : null, pct = kar !== null && o.st ? Math.round(kar / o.st * 100) : null;
-    return [esc(o.name) + ` <span class="text-slate-400">(${esc(o.unit)})</span>`, o.sq ? round2(o.sq) : '-', o.sq ? formatMoney(sell) : '-', o.bq ? formatMoney(buy) : '-',
-      o.wq ? `${round2(o.wq)} <span class="text-slate-400">${fire ? formatMoney(fire) : ''}</span>` : '-', unitK === null ? '-' : colr(round2(unitK)), kar === null ? '-' : colr(kar) + (pct === null ? '' : ` <span class="text-slate-400">%${pct}</span>`)];
+    return [esc(o.name) + ` <small class="tb-sub">(${esc(o.unit)})</small>`, kar === null ? '-' : colr(kar) + (pct === null ? '' : ` <small class="tb-sub">%${pct}</small>`), o.st ? formatMoney(o.st) : '-',
+      o.sq ? round2(o.sq) : '-', o.sq ? formatMoney(sell) : '-', o.bq ? formatMoney(buy) : '-', unitK === null ? '-' : colr(round2(unitK)),
+      o.wq ? `${round2(o.wq)}${fire ? ` <small class="tb-sub">${formatMoney(fire)}</small>` : ''}` : '-'];
   });
-  return tbl(['Ürün', 'Satılan', 'Ort. Satış', 'Ort. Alış', 'Fire', 'Birim Kâr', 'Kâr'], rows, ['Toplam', '', formatMoney(ts), '', tw ? formatMoney(tw) : '', '', colr(round2(tk))]);
+  return tbl(['Ürün', 'Kâr', 'Satış', 'Satılan', 'Ort. satış', 'Ort. alış', 'Birim kâr', 'Fire'], rows, ['Toplam', colr(round2(tk)), formatMoney(ts), '', '', '', '', tw ? formatMoney(tw) : '']);
 }
 function buildParties(list, key, kind) {
   const m = {};
@@ -117,10 +121,10 @@ function buildParties(list, key, kind) {
   const rows = arr.map(o => {
     const rem = Math.max(0, round2(o.t - o.p)); T += o.t; Pd += o.p; K += rem;
     const idx = partyNames[kind].findIndex(n => fk(n) === fk(o.name));
-    return [idx >= 0 ? `<button onclick="openStatement('${kind}',${idx})" class="text-left text-indigo-700 underline">${esc(o.name)}</button>` : esc(o.name), o.n, formatMoney(o.t), formatMoney(o.p), `<b class="${rem > 0.005 ? 'text-rose-600' : 'text-slate-400'}">${formatMoney(rem)}</b>`];
+    return [idx >= 0 ? `<button type="button" onclick="openStatement('${kind}',${idx})" class="tb-link">${esc(o.name)}</button>` : esc(o.name), formatMoney(o.t), `<b class="${rem > 0.005 ? (kind === 'customer' ? 'tb-rec' : 'tb-debt') : 'tb-zero'}">${formatMoney(rem)}</b>`, formatMoney(o.p), o.n];
   });
   const c = kind === 'customer';
-  return tbl([c ? 'Müşteri' : 'Tedarikçi', 'Adet', c ? 'Satış' : 'Alış', c ? 'Tahsilat' : 'Ödenen', 'Kalan'], rows, ['Toplam', arr.reduce((a, o) => a + o.n, 0), formatMoney(T), formatMoney(Pd), formatMoney(K)]);
+  return tbl([c ? 'Müşteri' : 'Tedarikçi', c ? 'Satış' : 'Alış', 'Kalan', c ? 'Tahsilat' : 'Ödenen', 'Kayıt'], rows, ['Toplam', formatMoney(T), formatMoney(K), formatMoney(Pd), arr.reduce((a, o) => a + o.n, 0)]);
 }
 // Tüm hareketler: ekranda ve CSV'de aynı kaynak
 function buildMoves() {
@@ -152,23 +156,25 @@ function buildChart() {
   const step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step; // yuvarlak üst sınır
   const yy = v => T + (H - T - B) * (1 - v / top), gw = (W - L) / data.length, bw = Math.min(16, gw / 3);
   let g = '';
-  [0, 0.5, 1].forEach(f => { const v = top * f; g += `<line x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}" stroke="#e2e8f0" stroke-width="1"/><text x="${L - 4}" y="${yy(v) + 3}" text-anchor="end" font-size="9" fill="#94a3b8">${shortMoney(v)}</text>`; });
+  data.forEach((d, i) => { g += `<rect class="ch-bg" x="${L + gw * i + 2}" y="0" width="${gw - 4}" height="${H - B + 4}" rx="8"/>`; });   // seçili ayın zemini
+  [0, 0.5, 1].forEach(f => { const v = top * f; g += `<line class="ch-grid" x1="${L}" x2="${W}" y1="${yy(v)}" y2="${yy(v)}"/><text class="ch-ax" x="${L - 4}" y="${yy(v) + 3}" text-anchor="end">${shortMoney(v)}</text>`; });
   data.forEach((d, i) => {
     const cx = L + gw * i + gw / 2;
-    const bar = (v, x, col) => v > 0 ? `<rect x="${x}" y="${yy(v)}" width="${bw}" height="${Math.max(1, yy(0) - yy(v))}" rx="3" fill="${col}"/>` : '';
-    g += bar(d.s, cx - bw - 1, '#4A8427') + bar(d.c, cx + 1, '#D19A33')
-      + `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#64748b">${d.label}</text>`
-      + `<rect x="${cx - gw / 2}" y="0" width="${gw}" height="${H}" fill="transparent" style="cursor:pointer" onclick="chartTip(${i})" onmouseenter="chartTip(${i})"/>`;
+    const bar = (v, x, cls) => v > 0 ? `<rect class="${cls}" x="${x}" y="${yy(v)}" width="${bw}" height="${Math.max(1, yy(0) - yy(v))}" rx="3"/>` : '';
+    g += bar(d.s, cx - bw - 1, 'ch-s') + bar(d.c, cx + 1, 'ch-c')
+      + `<text class="ch-mo" x="${cx}" y="${H - 6}" text-anchor="middle">${d.label}</text>`
+      + `<rect class="ch-hit" x="${cx - gw / 2}" y="0" width="${gw}" height="${H}" onclick="chartTip(${i})" onmouseenter="chartTip(${i})"><title>${MONTHS[+d.k.slice(5, 7) - 1]} ${d.k.slice(0, 4)}</title></rect>`;
   });
   window.__chartData = data;
-  return `<div class="flex gap-3 text-[11px] text-slate-600 mb-1"><span class="flex items-center gap-1"><i class="inline-block w-2.5 h-2.5 rounded-sm" style="background:#4A8427"></i>Satış</span><span class="flex items-center gap-1"><i class="inline-block w-2.5 h-2.5 rounded-sm" style="background:#D19A33"></i>Alış + Gider</span></div>`
-    + `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Son 6 ay satış ve maliyet grafiği">${g}</svg>`
-    + `<div id="chart-tip" class="text-[11px] text-slate-700 bg-slate-50 rounded-xl px-2.5 py-1.5 mt-1"></div>`;
+  return `<div class="ch-legend"><span><i class="ch-key ch-s"></i>Satış</span><span><i class="ch-key ch-c"></i>Alış + gider</span></div>`
+    + `<svg viewBox="0 0 ${W} ${H}" class="ch-svg" role="img" aria-label="Son 6 ay satış ve maliyet grafiği">${g}</svg>`
+    + `<div id="chart-tip" class="ch-tip" aria-live="polite"></div>`;
 }
 function chartTip(i) {
   const d = (window.__chartData || [])[i], el = document.getElementById('chart-tip'); if (!d || !el) return;
-  const k = round2(d.s - d.c);
-  el.innerHTML = `<b>${MONTHS[+d.k.slice(5, 7) - 1]} ${d.k.slice(0, 4)}</b> · Satış ${formatMoney(d.s)} · Alış+Gider ${formatMoney(d.c)} · Net kâr <b>${(k >= 0 ? '+' : '−') + formatMoney(Math.abs(k))}</b>`;
+  document.querySelectorAll('#chart-monthly .ch-bg').forEach((r, j) => r.classList.toggle('on', j === i));
+  const k = round2(d.s - d.c), box = (l, v, cls = '') => `<div><small>${l}</small><b class="${cls}">${v}</b></div>`;
+  el.innerHTML = `<h5>${MONTHS[+d.k.slice(5, 7) - 1]} ${d.k.slice(0, 4)}</h5><div class="ch-tip-g">${box('Satış', formatMoney(d.s))}${box('Alış + gider', formatMoney(d.c))}${box('Net kâr', (k >= 0 ? '+' : '−') + formatMoney(Math.abs(k)), k >= 0 ? 'tb-pos' : 'tb-due')}</div>`;
 }
 // Hangi müşteriye ne kadar hediye ve kesinti (seçili dönem)
 function buildGifts() {
@@ -178,23 +184,30 @@ function buildGifts() {
     discountsOf(r).filter(p => dateFilterPass(p.date)).forEach(p => { C(r.customer).d += p.amount; });
   });
   const arr = Object.values(m).sort((a, b) => (b.g + b.d) - (a.g + a.d)); let G = 0, D = 0;
-  const rows = arr.map(o => { G += o.g; D += o.d; return [esc(o.name) + (o.items.length ? `<div class="text-[10px] text-slate-400">${esc(o.items.join(', '))}</div>` : ''), o.g ? formatMoney(o.g) : '-', o.d ? formatMoney(o.d) : '-']; });
+  const rows = arr.map(o => { G += o.g; D += o.d; return [esc(o.name) + (o.items.length ? `<small class="tb-sub tb-block">${esc(o.items.join(', '))}</small>` : ''), o.g ? formatMoney(o.g) : '-', o.d ? formatMoney(o.d) : '-']; });
   return tbl(['Müşteri', 'Hediye (maliyet)', 'Kesinti'], rows, ['Toplam', formatMoney(G), formatMoney(D)]);
 }
+const MOVE_T = { 'Satış': 's', 'Tahsilat': 't', 'Alış': 'a', 'Ödeme': 'o', 'Gider': 'g', 'Kart Ödemesi': 'k', 'Kart İadesi': 'k' };
 function renderTables() {
   document.getElementById('tbl-gifts').innerHTML = buildGifts();
   document.getElementById('chart-monthly').innerHTML = buildChart();
   chartTip(Math.max(0, window.__chartData.map(d => d.s + d.c > 0).lastIndexOf(true))); // verisi olan son ay
   document.getElementById('tbl-period').textContent = periodLabel();
+  const custom = document.getElementById('filter-start').value || document.getElementById('filter-end').value;
+  document.querySelectorAll('.tb-seg [data-mode]').forEach(b => { const on = !custom && b.dataset.mode === currentFilterMode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   document.getElementById('tbl-monthly').innerHTML = buildMonthly();
   renderStock();
   document.getElementById('tbl-products').innerHTML = buildProducts();
   document.getElementById('tbl-customers').innerHTML = buildParties(sales, 'customer', 'customer');
   document.getElementById('tbl-suppliers').innerHTML = buildParties(purchases, 'supplier', 'supplier');
-  const mv = buildMoves();
-  document.getElementById('tbl-moves').innerHTML = tbl(['Tarih', 'Tür', 'Cari / Açıklama', 'Tutar'],
-    mv.slice(0, 60).map(x => [formatDate(x.date), esc(x.type), esc(x.who) + (x.prod ? ` <span class="text-slate-400">${esc(x.prod)} ${esc(x.qty)} ${esc(x.unit)} × ${formatMoney(x.price)}</span>` : ''), formatMoney(x.amt)]), null)
-    + `<p class="text-[10px] text-slate-400 mt-2">${mv.length} hareket${mv.length > 60 ? ' (ekranda ilk 60 gösteriliyor, tamamı Excel dosyasında)' : ''}.</p>`;
+  const mv = buildMoves(), today = getTodayString(); let day = '';
+  const dayTitle = d => d === today ? 'Bugün' : `${+d.slice(8)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+  document.getElementById('tbl-moves').innerHTML = (mv.slice(0, 60).map(x => {
+    const head = x.date !== day ? `<div class="mv-day">${dayTitle(x.date)}</div>` : ''; day = x.date;
+    const sub = x.prod ? `${esc(x.prod)} ${esc(x.qty)} ${esc(x.unit)} × ${formatMoney(x.price)}` : esc(x.method === 'Nakit' ? x.note : [x.method, x.note].filter(Boolean).join(', '));
+    return head + `<div class="mv-row"><div class="mv-m"><div class="mv-l"><span class="tb-type tb-t-${MOVE_T[x.type] || 'x'}">${esc(x.type)}</span><b>${esc(x.who)}</b></div>${sub ? `<small>${sub}</small>` : ''}</div><span class="mv-amt">${formatMoney(x.amt)}</span></div>`;
+  }).join('') || '<p class="pn-empty">Bu dönemde hareket yok.</p>')
+    + (mv.length ? `<p class="tb-foot">${mv.length} hareket${mv.length > 60 ? '. Ekranda son 60 gösteriliyor, tamamı Excel dosyasında.' : '.'}</p>` : '');
 }
 function movesCsv() {
   const q = v => { v = String(v == null ? '' : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };

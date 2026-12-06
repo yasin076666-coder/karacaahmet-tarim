@@ -202,25 +202,53 @@
 
     <!-- SEKME: DETAYLI TABLOLAR -->
     <div id="tab-tables" class="tab-content space-y-3 hidden">
-      <p class="text-[11px] text-slate-500 px-1">Tablolar yukarıdaki tarih filtresine göre hazırlanır (<b id="tbl-period"></b>). Aylık özet her zaman tüm ayları gösterir.</p>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-slate-700 mb-2">📈 Son 6 Ay</h3><div id="chart-monthly"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-        <div class="flex justify-between items-center gap-2 mb-1"><h3 class="text-xs font-bold text-slate-700">🗑️ Fire</h3>
-          <div class="flex gap-1.5"><button onclick="openWasteModal()" class="bg-rose-600 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-bold">Fire Ekle</button></div></div>
-        <p class="text-[10px] text-slate-400 mb-2">Seçili döneme göre. Değer: alınan üründe ortalama alış fiyatı, kendi ürününüzde ortalama satış fiyatı.</p>
-        <div id="tbl-stock"></div>
-        <div class="text-[11px] font-bold text-slate-600 mt-3 mb-1">Son fire kayıtları</div><div id="waste-list" class="text-[11px]"></div>
+      <div class="tb-per">
+        <div class="seg tb-seg" role="group" aria-label="Dönem">
+          <button type="button" data-mode="today" onclick="setQuickDate('today')">Bugün</button>
+          <button type="button" data-mode="week" onclick="setQuickDate('week')">Hafta</button>
+          <button type="button" data-mode="month" onclick="setQuickDate('month')">Ay</button>
+          <button type="button" data-mode="all" onclick="setQuickDate('all')">Tümü</button>
+        </div>
+        <p class="tb-note">Tablolar seçili döneme göre: <b id="tbl-period"></b>. Grafik ve aylık özet tüm ayları gösterir.</p>
       </div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-slate-700 mb-0.5">🎁 Hediye ve kesintiler</h3><p class="text-[10px] text-slate-400 mb-2">Seçili döneme göre; ikisi de kârdan düşer.</p><div id="tbl-gifts"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-slate-700 mb-2">📅 Aylık Özet</h3><div id="tbl-monthly"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-slate-700 mb-0.5">🥬 Ürün Bazlı</h3><p class="text-[10px] text-slate-400 mb-2">Kâr = satılan × (ort. satış − ort. alış) − fire maliyeti − hediye maliyeti. % satış tutarına oranı. Alış kaydı olmayan ürünlerde gösterilmez.</p><div id="tbl-products"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-indigo-700 mb-2">👥 Müşteri Bazlı</h3><div id="tbl-customers"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-xs font-bold text-orange-700 mb-2">🏢 Tedarikçi Bazlı</h3><div id="tbl-suppliers"></div></div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-        <div class="flex justify-between items-center mb-2 gap-2"><h3 class="text-xs font-bold text-slate-700">🧾 Tüm Hareketler</h3>
-          <button onclick="exportMovesCsv()" class="bg-emerald-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg whitespace-nowrap">Excel (CSV) Aktar</button></div>
-        <div id="tbl-moves"></div>
-      </div>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-g" aria-hidden="true"><i class="fa-solid fa-chart-column"></i></span><span class="pn-tt"><b>Son 6 ay</b><small>Bir aya dokunun, ayrıntısı altta çıkar</small></span></div>
+        <div id="chart-monthly" class="pn-body"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic" aria-hidden="true"><i class="fa-regular fa-calendar"></i></span><span class="pn-tt"><b>Aylık özet</b><small>Tüm aylar, yeniden eskiye</small></span></div>
+        <div id="tbl-monthly" class="pn-body"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-g" aria-hidden="true"><i class="fa-solid fa-seedling"></i></span><span class="pn-tt"><b>Ürün bazlı kâr</b><small>Fire ve hediye düşülmüş</small></span></div>
+        <div id="tbl-products" class="pn-body"></div>
+        <details class="pn-help"><summary>Nasıl hesaplanır?</summary><p>Kâr = satılan × (ort. satış − ort. alış) − fire maliyeti − hediye maliyeti. Yüzde, satış tutarına oranıdır. Alış kaydı olmayan üründe kâr gösterilmez.</p></details>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-t" aria-hidden="true"><i class="fa-solid fa-users"></i></span><span class="pn-tt"><b>Müşteri bazlı</b><small>İsme dokunun, ekstresi açılır</small></span></div>
+        <div id="tbl-customers" class="pn-body"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-o" aria-hidden="true"><i class="fa-solid fa-truck"></i></span><span class="pn-tt"><b>Tedarikçi bazlı</b><small>İsme dokunun, ekstresi açılır</small></span></div>
+        <div id="tbl-suppliers" class="pn-body"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-r" aria-hidden="true"><i class="fa-solid fa-recycle"></i></span><span class="pn-tt"><b>Fire</b><small>Seçili dönemin fireleri ve tahmini değeri</small></span>
+          <button type="button" onclick="openWasteModal()" class="pn-btn pn-btn-main"><i class="fa-solid fa-plus"></i> Fire Ekle</button></div>
+        <div id="tbl-stock" class="pn-body"></div>
+        <details class="pn-help"><summary>Değer nasıl hesaplanır?</summary><p>Alınan üründe ortalama alış fiyatıyla, kendi ürününüzde ortalama satış fiyatıyla.</p></details>
+        <h4 class="pn-sub">Son fire kayıtları</h4>
+        <div id="waste-list"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic pn-ic-a" aria-hidden="true"><i class="fa-solid fa-gift"></i></span><span class="pn-tt"><b>Hediye ve kesintiler</b><small>İkisi de kârdan düşer</small></span></div>
+        <div id="tbl-gifts" class="pn-body"></div>
+      </section>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic" aria-hidden="true"><i class="fa-solid fa-list-ul"></i></span><span class="pn-tt"><b>Tüm hareketler</b><small>Tamamı Excel dosyasında</small></span>
+          <button type="button" onclick="exportMovesCsv()" class="pn-btn"><i class="fa-solid fa-file-export"></i> Excel</button></div>
+        <div id="tbl-moves" class="pn-body"></div>
+      </section>
     </div>
 
     <!-- SEKME: KARTLAR -->
@@ -230,55 +258,42 @@
       <div id="cards-list" class="kc-list"></div>
     </div>
 
-    <!-- SEKME 4: CARİ & RAPORLAR -->
+    <!-- SEKME 4: CARİ -->
     <div id="tab-reports" class="tab-content space-y-3 hidden">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 class="text-xs font-bold text-indigo-700 mb-2 flex items-center gap-1.5">
-            <i class="fa-solid fa-users text-indigo-500"></i> Müşteri Alacakları
-          </h3>
-          <div id="report-customer-balances" class="space-y-1.5 text-xs"></div>
-        </div>
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 class="text-xs font-bold text-orange-700 mb-2 flex items-center gap-1.5">
-            <i class="fa-solid fa-building text-orange-500"></i> Tedarikçi Borçları
-          </h3>
-          <div id="report-supplier-balances" class="space-y-1.5 text-xs"></div>
-        </div>
-        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-          <h3 class="text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
-            <i class="fa-solid fa-boxes-stacked text-slate-400"></i> Satılan Ürün Hacmi
-          </h3>
-          <div id="report-products" class="space-y-1.5 text-xs text-slate-600"></div>
-        </div>
+      <section class="cr-sum" aria-label="Cari özeti">
+        <button type="button" class="cr-box" onclick="crSetSeg('customer')"><small>Alacak</small><strong id="cr-rec">₺0,00</strong><span id="cr-rec-n"></span></button>
+        <button type="button" class="cr-box cr-box-debt" onclick="crSetSeg('supplier')"><small>Borç</small><strong id="cr-debt">₺0,00</strong><span id="cr-debt-n"></span></button>
+      </section>
+      <div class="cr-tools">
+        <label class="cr-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="cr-q" type="search" autocomplete="off" placeholder="Cari ara" aria-label="Cari ara" oninput="crApply()"></label>
+        <button type="button" class="pn-btn pn-btn-main" onclick="crAdd()"><i class="fa-solid fa-user-plus"></i> Cari ekle</button>
       </div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
-        <div class="flex justify-between items-start gap-2 mb-2">
-          <div><h3 class="text-xs font-bold text-slate-700 mb-0.5">📒 Cari Hesaplar (Tüm Zamanlar)</h3>
-            <p class="text-[10px] text-slate-400">Ekstre için bir isme dokunun.</p></div>
-          <div class="flex flex-col gap-1.5 items-end"><button type="button" onclick="openCustModal()" class="nc-add"><i class="fa-solid fa-user-plus"></i> Cari ekle</button>
-            <button type="button" onclick="openMonthEnd()" class="nc-add"><i class="fa-brands fa-whatsapp"></i> Ay sonu ekstreleri</button></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div class="sm:col-span-2"><div class="flex justify-between items-center mb-1"><span class="font-bold text-emerald-700"><i class="fa-solid fa-store"></i> Pazarcılar</span><button type="button" onclick="openCustModal('pazarci')" class="px-2.5 py-1 rounded-lg font-semibold bg-emerald-50 text-emerald-800">+ Pazarcı ekle</button></div><div id="all-markets"></div></div>
-          <div class="sm:col-span-2"><div class="flex justify-between items-center mb-1"><span class="font-bold text-teal-700"><i class="fa-solid fa-utensils"></i> Yemek şirketleri</span><button type="button" onclick="openCustModal('yemek')" class="px-2.5 py-1 rounded-lg font-semibold bg-teal-50 text-teal-800">+ Yemek şirketi ekle</button></div><div id="all-caterers"></div></div>
-          <div><div class="font-bold text-indigo-700 mb-1">Diğer müşteriler (Alacak)</div><div id="all-customers"></div></div>
-          <div><div class="font-bold text-orange-700 mb-1">Tedarikçiler (Borç)</div><div id="all-suppliers"></div></div>
-        </div>
+      <div class="seg cr-seg" role="tablist" aria-label="Cari türü">
+        <button type="button" role="tab" data-seg="customer" onclick="crSetSeg('customer')">Müşteri <b></b></button>
+        <button type="button" role="tab" data-seg="pazarci" onclick="crSetSeg('pazarci')">Pazarcı <b></b></button>
+        <button type="button" role="tab" data-seg="yemek" onclick="crSetSeg('yemek')">Yemek <b></b></button>
+        <button type="button" role="tab" data-seg="supplier" onclick="crSetSeg('supplier')">Tedarikçi <b></b></button>
       </div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-        <div class="flex justify-between items-center gap-2"><h3 class="text-xs font-bold text-slate-700">🗑️ Çöp kutusu <span class="font-normal text-slate-400">(silinen kayıtlar 15 gün durur)</span></h3>
-          <button type="button" id="trash-empty" onclick="emptyTrash()" class="hidden shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700">Boşalt</button></div>
-        <div id="trash-list" class="space-y-1.5 text-xs"></div>
-      </div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
-        <h3 class="text-xs font-bold text-slate-700">🗄️ Arşivle (Eski Kayıtları Kapat)</h3>
-        <p class="text-[11px] text-slate-500">Seçtiğin tarihe kadar olan, borcu kalmamış satış/alış ve nakit giderler tam yedeğe alınıp programdan çıkarılır. Açık bakiyeli kayıtlar, kart hareketleri ve kasadaki nakit tutarı aynen kalır.</p>
-        <div class="flex gap-2">
-          <input type="date" id="archive-date" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs">
-          <button onclick="archiveRecords()" class="bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-bold">Arşivle</button>
+      <section class="pn cr-list">
+        <div id="all-customers" data-seg="customer"></div>
+        <div id="all-markets" data-seg="pazarci" hidden></div>
+        <div id="all-caterers" data-seg="yemek" hidden></div>
+        <div id="all-suppliers" data-seg="supplier" hidden></div>
+        <p id="cr-none" class="cr-empty" hidden>Aramaya uyan cari yok.</p>
+      </section>
+      <button type="button" class="pn pn-link" onclick="openMonthEnd()"><span class="pn-ic pn-ic-wa" aria-hidden="true"><i class="fa-brands fa-whatsapp"></i></span><span class="pn-tt"><b>Ay sonu ekstreleri</b><small>Borcu olan müşterilere sırayla WhatsApp'tan gönderin</small></span><i class="fa-solid fa-chevron-right pn-chev" aria-hidden="true"></i></button>
+      <section class="pn">
+        <div class="pn-h"><span class="pn-ic" aria-hidden="true"><i class="fa-regular fa-trash-can"></i></span><span class="pn-tt"><b>Çöp kutusu</b><small>Silinen kayıtlar 15 gün durur</small></span>
+          <button type="button" id="trash-empty" onclick="emptyTrash()" class="hidden pn-btn pn-btn-del">Boşalt</button></div>
+        <div id="trash-list" class="pn-body tr-list"></div>
+      </section>
+      <details class="pn pn-fold">
+        <summary class="pn-h"><span class="pn-ic" aria-hidden="true"><i class="fa-solid fa-box-archive"></i></span><span class="pn-tt"><b>Eski kayıtları arşivle</b><small>Kapanmış kayıtları yedeğe alıp listeden çıkarır</small></span><i class="fa-solid fa-chevron-down pn-chev" aria-hidden="true"></i></summary>
+        <div class="pn-body">
+          <p class="pn-p">Seçtiğiniz tarihe kadar olan, borcu kalmamış satış/alış ve nakit giderler tam yedeğe alınıp programdan çıkarılır. Açık bakiyeli kayıtlar, kart hareketleri ve kasadaki nakit tutarı aynen kalır.</p>
+          <div class="pn-row"><input type="date" id="archive-date" aria-label="Arşiv tarihi" class="pn-input"><button type="button" onclick="archiveRecords()" class="pn-btn pn-btn-main">Arşivle</button></div>
         </div>
-      </div>
+      </details>
     </div>
 
   </main>

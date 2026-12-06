@@ -48,4 +48,6 @@ function openWhatsApp(num, text) {
   if (standalone) location.href = 'whatsapp://send?phone=' + num + '&text=' + encodeURIComponent(text);
   else window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank');
 }
+// Türkçe harfleri sadeleştirip küçült (aramada "sukru" = "Şükrü")
+const foldTr = s => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
 function daysSince(date) { return Math.round((Date.parse(getTodayString()) - Date.parse(date)) / 864e5); }

@@ -25,10 +25,17 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(n => !!window.__ktGetData().markets[fk(n)], NAME), 'pazarcı işareti eşitleme verisinde (iki telefona gider)');
 
   console.log('2) Yeni pazarcı ekleme');
-  await p.click('text=+ Pazarcı ekle');
-  check(await p.locator('#cust-modal').isVisible() && await p.locator('#nc-types [data-t="pazarci"].on').count() === 1, '"+ Pazarcı ekle" yeni cari penceresini Pazarcı seçili açıyor');
+  await p.click('.cr-seg [data-seg="pazarci"]');
+  check(await p.locator('#all-markets').isVisible() && await p.locator('#all-customers').isHidden(), 'Pazarcı bölümüne geçildi (müşteri listesi gizli)');
+  await p.click('text=Cari ekle');
+  check(await p.locator('#cust-modal').isVisible() && await p.locator('#nc-types [data-t="pazarci"].on').count() === 1, 'Pazarcı bölümündeyken "Cari ekle" pencereyi Pazarcı seçili açıyor');
   await p.fill('#nc-name', 'Ahmet Pazar'); await p.fill('#nc-phone', '0532 444 55 66'); await p.click('#cust-form button[type=submit]');
-  check((await p.locator('#all-markets').innerText()).includes('Ahmet Pazar'), 'satışı olmayan yeni pazarcı listede');
+  check((await p.locator('#all-markets').innerText()).includes('Ahmet Pazar') && await p.locator('#all-markets .cr-row', { hasText: 'Ahmet Pazar' }).isVisible(), 'satışı olmayan yeni pazarcı listede');
+  await p.fill('#cr-q', 'ahmet paz');
+  const segN = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.cr-seg [data-seg]')].map(b => [b.dataset.seg, +b.querySelector('b').textContent])));
+  check(segN.pazarci === 1 && segN.customer === 0 && await p.locator('#all-markets .cr-row:visible').count() === 1, 'cari arama: "ahmet paz" yalnız Ahmet Pazar, bölüm sayıları eşleşenler → ' + JSON.stringify(segN));
+  await p.fill('#cr-q', 'şükrü yok'); check(await p.locator('#cr-none').isVisible() && await p.locator('#all-markets .cr-total').isHidden(), 'aramaya uyan yoksa "Aramaya uyan cari yok", toplam satırı gizli');
+  await p.fill('#cr-q', ''); await p.click('.cr-seg [data-seg="customer"]');
   check(await p.evaluate(() => getPhones()[fk('Ahmet Pazar')] === '0532 444 55 66'), 'telefonu kaydedildi');
 
   console.log('3) Pazarcıya satış → WhatsApp önerisi');
@@ -250,7 +257,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(() => custPrice('Fifo Lokanta', 'Marul') === 777 && getDayPrices().date === getTodayString() && custPrice('Pazar Hasan', 'Marul') !== 777), 'bugünün fiyatı yeni satışta öneriliyor (pazarcıya değil)');
   check(await p.evaluate(() => JSON.parse(JSON.stringify(window.__ktGetData())).dayp.prices['düz marul'].price === 777), 'bugünün fiyatı eşitlenen veride');
   const k0 = await p.evaluate(() => { const r = purchases.find(x => x.items.length === 1) || purchases[0]; return { id: r.id, prod: r.items[0].prod }; });
-  const cost = () => p.evaluate(n => { currentFilterMode = 'all'; const h = buildProducts(); const d = document.createElement('div'); d.innerHTML = h; const row = [...d.querySelectorAll('tr')].find(tr => tr.innerText.startsWith(n)); return row ? row.children[3].innerText : ''; }, k0.prod);
+  const cost = () => p.evaluate(n => { currentFilterMode = 'all'; const h = buildProducts(); const d = document.createElement('div'); d.innerHTML = h; const row = [...d.querySelectorAll('tr')].find(tr => tr.innerText.startsWith(n)); return row ? row.children[5].innerText : ''; }, k0.prod);   // 5 = Ort. alış
   const c1 = await cost();
   await p.evaluate(() => { switchTab('tab-expenses', true); openModal('expense-modal'); });
   await p.fill('#expense-amount', '500'); await p.selectOption('#expense-purchase', k0.id); await p.click('#expense-form button[type=submit]');
