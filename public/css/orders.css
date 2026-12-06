@@ -65,7 +65,9 @@
 .sc-ok{color:#3B6A21;font-weight:700}
 .sc-err{color:#A84432;font-weight:700}
 .sc-row{display:flex;align-items:center;gap:10px;border:1px solid #D8E0D2;border-radius:14px;padding:8px}
-.sc-off{opacity:.6}
+.sc-off .sc-img,.sc-off .sc-info{opacity:.6}
+.sc-acts{display:grid;gap:6px;justify-items:end}
+.sc-acts .or-btn{white-space:nowrap}
 .sc-img{flex:none;width:52px;height:52px;border-radius:10px;background:#EAEFE6;display:grid;place-items:center;overflow:hidden;color:#5F9E2F}
 .sc-img img{width:100%;height:100%;object-fit:cover}
 .sc-info{flex:1;min-width:0;display:grid;gap:2px}

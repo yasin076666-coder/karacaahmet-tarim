@@ -153,6 +153,14 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check((await p.locator('[data-product="roka"] img').getAttribute('src')).startsWith('data:image/'), 'yeni ürün fotoğrafıyla sitede');
   check((await p.locator('[data-product="roka"] [data-price]').textContent()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
   await p.context().close();
+  await dp.click('[data-toggle="roka"]'); await dp.waitForFunction(() => /listede/.test(document.getElementById('site-msg').textContent));
+  check(await dp.locator('[data-toggle="roka"]').textContent() === 'Sitede yayınla', 'ürün kartında: Sitede yayınla düğmesine döndü');
+  p = await site(); await p.waitForTimeout(800);
+  check(await p.locator('[data-product="roka"]').count() === 0, 'karttan kaldırılan ürün sitede yok');
+  await p.context().close();
+  await dp.click('[data-toggle="roka"]'); await dp.waitForFunction(() => /sitede yayınlandı/.test(document.getElementById('site-msg').textContent));
+  p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"]'));
+  check(true, 'karttan yeniden yayınlanan ürün sitede'); await p.context().close();
   await dp.evaluate(() => siteEditProduct('roka')); await dp.click('#site-del'); await dp.waitForSelector('#site-msg.sc-ok');
   p = await site(); await p.waitForTimeout(800);
   check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');

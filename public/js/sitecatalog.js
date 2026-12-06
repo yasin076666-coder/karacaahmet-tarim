@@ -43,8 +43,9 @@ function renderSiteCatalog() {
       <div class="sc-info"><b>${esc(p.name)}</b><small>${esc(p.unit)}${p.active ? '' : ' · sitede gizli'}</small>
         <label class="sc-price"><input type="number" inputmode="decimal" min="0" step="any" data-price="${esc(p.id)}" value="${p.price > 0 ? p.price : ''}" placeholder="Fiyat" oninput="sitePriceInput(this)"> ₺
         <span data-per-of="${esc(p.id)}">${sitePerText(p.price, p.unit)}</span></label></div>
-      <button type="button" class="or-btn" onclick="siteEditProduct('${esc(p.id)}')" aria-label="${esc(p.name)} düzenle"><i class="fa-solid fa-pen"></i></button>
-    </div>`).join('') || '<p class="sc-empty">Sitede ürün yok. Aşağıdan ürün ekleyin.</p>';
+      <div class="sc-acts"><button type="button" class="or-btn" onclick="siteEditProduct('${esc(p.id)}')" aria-label="${esc(p.name)} düzenle"><i class="fa-solid fa-pen"></i></button>
+      <button type="button" class="or-btn${p.active ? '' : ' or-btn-main'}" data-toggle="${esc(p.id)}" onclick="siteToggle('${esc(p.id)}')">${p.active ? 'Siteden kaldır' : 'Sitede yayınla'}</button></div>
+    </div>`).join('') || '<p class="sc-empty">Henüz ürün yok. Aşağıdan ürün ekleyin.</p>';
 }
 function sitePerText(price, unit) { const per = sitePer(unit); return price > 0 && per > 1 ? `(adet ${siteTl(round2(price / per))})` : ''; }
 function sitePriceInput(el) {
@@ -70,6 +71,13 @@ async function sitePublish(okText) {
   }
 }
 // Listede yazılan fiyatları ürünlere aktar (yayınlanmamış fiyat başka işlemde kaybolmasın)
+// Ürün listede kalır; yalnızca sitede görünüp görünmeyeceği değişir
+async function siteToggle(id) {
+  siteSyncPrices();
+  const p = siteCat.products.find(x => x.id === id); if (!p) return;
+  p.active = p.active ? 0 : 1;
+  if (!await sitePublish(p.name + (p.active ? ' sitede yayınlandı ✓' : ' siteden kaldırıldı (listede duruyor) ✓'))) { p.active = p.active ? 0 : 1; renderSiteCatalog(); }
+}
 function siteSyncPrices() {
   document.querySelectorAll('[data-price]').forEach(el => { const p = siteCat.products.find(x => x.id === el.dataset.price); if (p) p.price = round2(num(el.value)); });
 }
@@ -151,9 +159,9 @@ async function siteSaveProduct() {
 }
 async function siteDeleteProduct() {
   const p = siteCat.products.find(x => x.id === siteEditId); if (!p) return;
-  if (!confirm(`${p.name} siteden kaldırılsın mı?`)) return;
+  if (!confirm(`${p.name} tamamen silinsin mi? (Yalnızca sitede gizlemek için "Siteden kaldır" düğmesini kullanın.)`)) return;
   siteCat.products = siteCat.products.filter(x => x !== p);
-  if (await sitePublish(p.name + ' siteden kaldırıldı ✓')) siteShowForm(false);
+  if (await sitePublish(p.name + ' silindi ✓')) siteShowForm(false);
 }
 
 // ---------- Site fiyatı satış formunda ----------
