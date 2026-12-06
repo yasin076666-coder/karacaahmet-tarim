@@ -332,7 +332,7 @@ if (orderPage && 'IntersectionObserver' in window) {
 const need = document.querySelector('[data-need]');
 if (need) {
   const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
-  const per = Number((products.get(id)?.unit.match(/(\d+)\s*adet/i) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 8;
+  const per = Number((products.get(id)?.unit.match(/(\d+)\s*adet/i) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 12;
   let n = 0;
   inp.addEventListener('input', () => {
     const daily = Math.min(5000, Math.max(0, Number(inp.value) || 0));

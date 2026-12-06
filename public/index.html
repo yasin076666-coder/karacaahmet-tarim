@@ -225,6 +225,7 @@
 
     <!-- SEKME: KARTLAR -->
     <div id="tab-cards" class="tab-content space-y-3 hidden">
+      <div id="cards-sum" class="hidden bg-white rounded-2xl border border-slate-200 p-3 grid grid-cols-3 gap-2 text-center text-[11px]"></div>
       <button onclick="openCardModal()" class="w-full bg-violet-600 active:bg-violet-700 text-white py-2.5 rounded-2xl text-xs font-bold shadow-sm">+ Kart Ekle</button>
       <div id="cards-list" class="space-y-2.5"></div>
     </div>
@@ -319,6 +320,7 @@
             <button type="button" onclick="fillFullPayment('sale-items-container', 'sale-paid')" class="text-[11px] text-emerald-700 underline font-medium">Tümünü Tahsil Et</button>
           </div>
           <input type="number" step="any" min="0" id="sale-paid" placeholder="0.00" class="w-full bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+          <label class="flex items-center gap-1 text-[11px] font-semibold text-slate-600 mt-1"><input type="checkbox" id="sale-paid-bank"> 🏦 Bankaya / IBAN (işaretsizse nakit)</label>
         </div>
         <div class="flex justify-between items-center bg-slate-900 text-white p-3 rounded-xl text-xs">
           <span class="text-slate-400">Toplam Satış Tutarı:</span>
@@ -365,6 +367,7 @@
             <button type="button" onclick="fillFullPayment('purchase-items-container', 'purchase-paid')" class="text-[11px] text-amber-700 underline font-medium">Tümünü Öde</button>
           </div>
           <input type="number" step="any" min="0" id="purchase-paid" placeholder="0.00" class="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-amber-800">
+          <label class="flex items-center gap-1 text-[11px] font-semibold text-slate-600 mt-1"><input type="checkbox" id="purchase-paid-bank"> 🏦 Bankaya / IBAN (işaretsizse nakit)</label>
         </div>
         <div class="flex justify-between items-center bg-slate-900 text-white p-3 rounded-xl text-xs">
           <span class="text-slate-400">Toplam Alış Maliyeti:</span>
@@ -518,6 +521,12 @@
         <input type="text" id="card-name" placeholder="Örn: Ziraat Bonus" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
       <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Son Ödeme Günü (ayın kaçı)</label>
         <input type="number" min="1" max="31" id="card-due" placeholder="Örn: 15" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Hesap Kesim Günü</label>
+          <input type="number" min="1" max="31" id="card-cut" placeholder="İsteğe bağlı" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
+        <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Kart Limiti (₺)</label>
+          <input type="number" min="0" step="any" inputmode="decimal" id="card-limit" placeholder="İsteğe bağlı" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
+      </div>
       <div class="flex gap-2 pt-1">
         <button type="button" onclick="closeModal('card-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
         <button type="button" onclick="saveCard()" class="w-1/2 py-2 text-white bg-violet-600 rounded-xl font-bold">Kaydet</button>
@@ -532,12 +541,17 @@
       <div class="bg-slate-50 p-3 rounded-xl space-y-1">
         <div class="flex justify-between text-slate-500"><span>Kart:</span><span id="cp-name" class="font-bold text-slate-800"></span></div>
         <div class="flex justify-between text-slate-500"><span>Güncel Borç:</span><span id="cp-debt" class="font-bold text-rose-600"></span></div>
+        <div id="cp-stmt-row" class="flex justify-between text-slate-500"><span>Kesilen ekstre borcu:</span><span id="cp-stmt" class="font-bold text-slate-800"></span></div>
       </div>
       <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Ödenen Tutar (₺)</label>
         <div class="flex gap-2">
           <input type="number" step="any" min="0" id="cp-amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold">
-          <button type="button" onclick="document.getElementById('cp-amount').value = Math.max(0, cardBal(cardPayId))" class="text-[11px] bg-slate-100 px-3 rounded-lg font-medium whitespace-nowrap">Tamamı</button>
-        </div></div>
+          <button type="button" onclick="cpFill('all')" class="text-[11px] bg-slate-100 px-3 rounded-lg font-medium whitespace-nowrap">Tamamı</button>
+        </div>
+        <div id="cp-quick" class="flex flex-wrap gap-1.5 mt-1.5"></div></div>
+      <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Not</label>
+        <input type="text" id="cp-note" maxlength="80" placeholder="Örn: Asgari ödendi" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"></div>
+      <label class="flex items-center gap-2 font-semibold text-slate-700"><input type="checkbox" id="cp-bank"> 🏦 Bankadan ödendi (işaretsizse nakit)</label>
       <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Ödeme Tarihi</label>
         <input type="date" id="cp-date" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"></div>
       <div class="flex gap-2 pt-1">

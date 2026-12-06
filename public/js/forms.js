@@ -63,6 +63,7 @@ function editRecord(type, id) {
     c.innerHTML = '';
     (rec.items.length ? rec.items : [null]).forEach(it => addItemRow('sale-items-container', 'sale', it));
     document.getElementById('sale-paid').value = rec.paid || '';
+    document.getElementById('sale-paid-bank').checked = false;
     calcModalTotal('sale-items-container', 'sale-total-preview');
   } else if (type === 'purchase') {
     const rec = purchases.find(p => p.id === id);
@@ -77,6 +78,7 @@ function editRecord(type, id) {
     c.innerHTML = '';
     (rec.items.length ? rec.items : [null]).forEach(it => addItemRow('purchase-items-container', 'purchase', it));
     document.getElementById('purchase-paid').value = rec.paid || '';
+    document.getElementById('purchase-paid-bank').checked = false;
     calcModalTotal('purchase-items-container', 'purchase-total-preview');
   } else if (type === 'expense') {
     const rec = expenses.find(e => e.id === id);
@@ -211,9 +213,9 @@ function saveSale(e) {
 
   if (editing.sale) {
     const idx = sales.findIndex(s => s.id === editing.sale);
-    if (idx >= 0) { const old = sales[idx]; sales[idx] = { id: old.id, ...data, payments: old.payments }; setPaidTo(sales[idx], paid, getTodayString()); }
+    if (idx >= 0) { const old = sales[idx]; sales[idx] = { id: old.id, ...data, payments: old.payments }; setPaidVia(sales[idx], paid, getTodayString(), undefined, 'sale'); }
   } else {
-    const r = { id: newId('S'), ...data, payments: [] }; setPaidTo(r, paid, data.date, 'Peşinat'); sales.unshift(r);
+    const r = { id: newId('S'), ...data, payments: [] }; setPaidVia(r, paid, data.date, 'Peşinat', 'sale'); sales.unshift(r);
     var fresh = r;
   }
 
@@ -237,9 +239,9 @@ function savePurchase(e) {
 
   if (editing.purchase) {
     const idx = purchases.findIndex(p => p.id === editing.purchase);
-    if (idx >= 0) { const old = purchases[idx]; purchases[idx] = { id: old.id, ...data, payments: old.payments }; setPaidTo(purchases[idx], paid, getTodayString()); }
+    if (idx >= 0) { const old = purchases[idx]; purchases[idx] = { id: old.id, ...data, payments: old.payments }; setPaidVia(purchases[idx], paid, getTodayString(), undefined, 'purchase'); }
   } else {
-    const r = { id: newId('P'), ...data, payments: [] }; setPaidTo(r, paid, data.date, 'Peşinat'); purchases.unshift(r);
+    const r = { id: newId('P'), ...data, payments: [] }; setPaidVia(r, paid, data.date, 'Peşinat', 'purchase'); purchases.unshift(r);
   }
 
   saveAll();
@@ -433,4 +435,11 @@ function copyRecord(type, id) {
   if (type === 'sale') document.getElementById('sale-paid-label').textContent = 'Tahsil Edilen Peşinat (₺):';
   if (type === 'purchase') document.getElementById('purchase-paid-label').textContent = 'Tedarikçiye Ödenen Peşinat (₺):';
   setModalTexts(type, 'Kopya: bugünün kaydı', 'Kaydet');
+}
+
+// Satış/alış formundaki ödeme: "Bankaya" işaretliyse yeni eklenen ödeme banka sayılır
+function setPaidVia(rec, paid, date, note, type) {
+  const n0 = rec.payments.length, cb = document.getElementById(type + '-paid-bank');
+  setPaidTo(rec, paid, date, note);
+  if (cb && cb.checked) rec.payments.slice(n0).forEach(p => { if (p.amount > 0) p.via = 'banka'; });
 }
