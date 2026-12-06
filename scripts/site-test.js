@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, '..');
 const OWNER = '9nEdBlMgTzZsxMF628YBvcPSX072', EMAIL = 'site@ornek.com', PASS = 'test1234';
 const FS = 'http://localhost:8080', DOCS = FS + '/v1/projects/karacaahmet-tarim/databases/(default)/documents';
 let fails = 0; const check = (ok, m) => { console.log((ok ? '  ✔ ' : '  ✘ ') + m); if (!ok) fails++; };
-const T = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+const T = { '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 const serve = (dir, port) => new Promise(r => http.createServer((q, res) => {
   let u = q.url.split('?')[0]; if (u === '/') u = '/index.html'; else if (!path.extname(u)) u += '.html'; // cleanUrls
   const f = path.join(dir, u);
@@ -281,7 +281,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await q.click('[data-product="kivircik-marul"] [data-preset="1"]'); await q.selectOption('[name=district]', 'Kepez');
     const hint = await q.locator('#delivery-hint').innerText(); await q.selectOption('[name=district]', 'Döşemealtı');
     const hint2 = await q.locator('#delivery-hint').innerText();
-    check(note.includes(`Şimdi verirseniz ${want} teslim`) && head.toLocaleLowerCase('tr').startsWith(want) && rules.includes('16.00’ya kadar') && hint.includes(want) && hint2.includes('Döşemealtı’ye sevkiyat gününü'), `${day}.12 ${hhmm}: "${want} teslim" (başlık, not, ilçe ipucu); Döşemealtı'da sevkiyat günü`);
+    check(note.includes(`Şimdi verirseniz ${want} teslim`) && head.toLocaleLowerCase('tr').startsWith(want) && rules.includes('16.00’ya kadar') && hint.includes(want) && hint2.includes('Döşemealtı’na sevkiyat gününü'), `${day}.12 ${hhmm}: "${want} teslim" (başlık, not, ilçe ipucu); Döşemealtı'da sevkiyat günü`);
     await c.close();
   }
   await ctx10.close();
@@ -320,13 +320,18 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check((await p.locator('.op-camp').innerText()).includes('İlk siparişe 1 poşet hediye'), 'sipariş ekranında kampanya bandı');
   await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' }); await p.waitForFunction(() => document.querySelector('.campaign-grid'));
   check((await p.locator('.campaign-grid').innerText()).includes('Yeni müşterilere'), 'ana sayfada kampanya');
-  check(await p.locator('.dmap svg circle.near').count() >= 4 && await p.locator('.dmap svg circle.far').count() >= 2, 'ana sayfada teslimat haritası (4 her gün, 2 sevkiyat günüyle)');
+  await p.locator('.dmap img').scrollIntoViewIfNeeded(); await p.waitForFunction(() => document.querySelector('.dmap img').complete);
+  check(await p.locator('.dmap img').evaluate(i => i.naturalWidth > 0) && await p.locator('.dmap .dm-key').count() === 2 && (await p.locator('.dmap').innerText()).includes('OpenStreetMap'), 'ana sayfada teslimat haritası (görsel yüklendi, açıklama ve OSM atfı var)');
   await dp.evaluate(() => siteToggleCampaign(0)); await dp.waitForTimeout(800);
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await p.waitForTimeout(900);
   check(await p.locator('.op-camp').count() === 0, 'gizlenen kampanya sitede görünmüyor');
   // Siparişlerim
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await p.waitForFunction(() => document.querySelector('.feat [data-price]'));
   check((await p.locator('#order-form .fine a[href="/kvkk"]').count()) === 1, 'sipariş formunda KVKK aydınlatma metni bağlantısı');
+  check(await p.locator('#urunler').count() === 1, 'sipariş ekranında "Ürün seçin" bağlantısının hedefi var');
+  { const pub = f => fs.readFileSync(path.join(ROOT, 'site/public', f), 'utf8');
+    check(pub('404.html').includes('Sayfa bulunamadı') && pub('siparislerim.html').includes('noindex') && ['teslimat-bolgeleri.html', 'kvkk.html', 'siparis.html'].every(f => pub(f).includes('og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg')) && fs.existsSync(path.join(ROOT, 'site/public/img/paylasim.jpg')),
+      '404 sayfası, Siparişlerim Google dışı, sayfalarda paylaşım görseli'); }
   const id12 = await placeOrder(p, 'kivircik-marul');
   check(await p.locator('.receipt-mine[href="/siparislerim"]').count() === 1, 'onay sayfasında "Siparişlerim" bağlantısı');
   await p.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' }); await p.waitForSelector('.mo-card .mo-state');

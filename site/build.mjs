@@ -12,8 +12,8 @@ const bundle = `const YH_DEFAULT_CATALOG = ${JSON.stringify(defaultCatalog)};\n$
 const v = crypto.createHash('sha1').update(bundle + fs.readFileSync(dir + 'public/style.css')).digest('hex').slice(0, 8);
 // Sayfaları sunucuda üretmek için pages.js'i tarayıcısız çalıştır
 const ctx = { URLSearchParams }; vm.createContext(ctx);
-vm.runInContext(read('pages.js') + '\nthis.api = { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage, renderDeliveryAreas, renderDonerPage, renderRestaurantPage };', ctx);
-const { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage, renderDeliveryAreas, renderDonerPage, renderRestaurantPage } = ctx.api;
+vm.runInContext(read('pages.js') + '\nthis.api = { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage, renderDeliveryAreas, renderDonerPage, renderRestaurantPage, renderNotFound };', ctx);
+const { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage, renderDeliveryAreas, renderDonerPage, renderRestaurantPage, renderNotFound } = ctx.api;
 const cats = new Map(defaultCatalog.categories.map(c => [c.id, c.name]));
 const home = renderStorefront({ categories: defaultCatalog.categories, products: defaultCatalog.products.map(p => ({ ...p, category: cats.get(p.category_id) })),
   campaigns: [], canManage: false, chat: whatsapp(null, contactMessage) });
@@ -24,6 +24,7 @@ out('kvkk.html', renderKvkk());
 out('teslimat-bolgeleri.html', renderDeliveryAreas());
 out('donerciler-icin-kivircik-marul.html', renderDonerPage());
 out('restoran-kafe-toptan-marul.html', renderRestaurantPage());
+out('404.html', renderNotFound());   // Firebase bulunamayan adreste bunu gösterir
 // Google: arama motoru dosyaları
 const SITE = 'https://yesilhatantalya.com.tr';
 fs.writeFileSync(dir + 'public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);

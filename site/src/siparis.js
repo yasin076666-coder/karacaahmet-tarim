@@ -41,8 +41,8 @@ const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCa
 const referrer = document.referrer ? new URL(document.referrer).hostname : '';
 if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
 else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
-else if (source === 'brosur') sourceInput.value = 'Broşür';
-else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet  // basılı broşürdeki QR: /b → /?utm_source=brosur
+else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /siparis?utm_source=brosur
+else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet
 else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
 
 try {
@@ -217,13 +217,14 @@ if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperC
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
+const FAR_DISTRICT = { Korkuteli: 'Korkuteli’ye', Döşemealtı: 'Döşemealtı’na' };   // sevkiyat günlü ilçeler (ek ilçeye göre değişir)
 function syncDistrict() {
   const other = districtInput.value === 'Diğer ilçe';
   document.querySelector('#other-label').hidden = !other;
   const hint = document.querySelector('#delivery-hint');
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
-    : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? districtInput.value + '’ye sevkiyat gününü size ayrıca bildireceğiz.'
+    : FAR_DISTRICT[districtInput.value] ? FAR_DISTRICT[districtInput.value] + ' sevkiyat gününü size ayrıca bildireceğiz.'
     : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir.';
   otherDistrict.required = other;
   otherDistrict.disabled = !other;

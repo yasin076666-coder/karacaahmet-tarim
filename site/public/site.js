@@ -57,10 +57,11 @@ function page(title, content, { admin = false, storefront = false, path = '', de
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=e1df7ef0">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=4c8b74f1">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
-${storefront ? '<meta property="og:type" content="website"><meta property="og:title" content="Yeşil Hat Antalya | İşletmelere Toptan Tedarik"><meta property="og:description" content="' + description + '"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/sef.webp"><script src="/site.js?v=e1df7ef0" defer></script>' : ''}
+${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
+${storefront ? '<script src="/site.js?v=4c8b74f1" defer></script>' : ''}
 </head><body>${content}</body></html>`;
 }
 
@@ -163,7 +164,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
 <header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <span class="op-when">${icon('box')} <span data-when>Bugün akşam teslim</span></span></div></header>
 <main id="icerik" class="order-app op-wrap" data-page="siparis">
-  <h1>Kaç poşet <em>istersiniz?</em></h1>
+  <h1 id="urunler">Kaç poşet <em>istersiniz?</em></h1>
   <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button> · <a class="link" href="/siparislerim">Siparişlerim</a></p>
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
   ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
@@ -177,8 +178,8 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
 </main>
 <a class="checkout-bar" href="#siparis" data-cart-link><span class="cb-text"><span class="cb-total">Sepet</span><small data-cb-sub></small></span><span class="cb-count" id="cart-count" hidden></span><b data-cb-go>Devam et</b></a>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer class="oa-foot"><div class="op-wrap"><span><a href="/siparislerim">Siparişlerim</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
-`, { storefront: true, path: '/siparis' });
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/siparislerim">Siparişlerim</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
+`, { storefront: true, path: '/siparis', description: 'Yeşil Hat Antalya sipariş ekranı: ürünü ve poşet sayısını seçin, bugünün fiyatını görün, siparişinizi gönderin. 16.00’ya kadar verilen sipariş aynı gün akşam teslim edilir.' });
 }
 
 // /siparislerim: bu telefondan verilen siparişler ve durumları (liste telefonda tutulur, durum Firestore'dan okunur)
@@ -191,8 +192,8 @@ function renderMyOrders({ chat }) {
   <p class="op-sub">Bu telefondan verdiğiniz siparişler. Durum, biz güncelledikçe değişir.</p>
   <div id="my-orders" class="my-orders" aria-live="polite"><p class="muted">Yükleniyor…</p></div>
 </main>
-<footer class="oa-foot"><div class="op-wrap"><span><a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · 0553 575 85 60</span></div></footer>
-`, { storefront: true, path: '/siparislerim' });
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
+`, { storefront: true, admin: true, description: 'Bu telefondan verdiğiniz Yeşil Hat Antalya siparişleri ve durumları.' });
 }
 
 // /kvkk: kişisel verilerin korunması aydınlatma metni
@@ -214,25 +215,16 @@ function renderKvkk() {
   <h2>Saklama süresi</h2>
   <p>Sipariş ve cari hesap kayıtları, ilgili mevzuatın öngördüğü süreler boyunca saklanır; süre dolduğunda silinir veya anonim hale getirilir.</p>
   <h2>Haklarınız</h2>
-  <p>KVKK m. 11 uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme, işlemeye itiraz etme ve zarara uğramanız hâlinde tazminat talep etme haklarına sahipsiniz. Başvurularınızı WhatsApp veya telefon ile <b>0553 575 85 60</b> numarasına iletebilirsiniz.</p>
+  <p>KVKK m. 11 uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme, işlemeye itiraz etme ve zarara uğramanız hâlinde tazminat talep etme haklarına sahipsiniz. Başvurularınızı WhatsApp veya telefon ile <a href="${TEL}"><b>${PHONE}</b></a> numarasına iletebilirsiniz.</p>
   <p class="muted fine">Son güncelleme: Aralık 2026</p>
 </main>
-`, { path: '/kvkk' });
+${siteFooter()}`, { path: '/kvkk', description: 'Yeşil Hat Antalya KVKK aydınlatma metni: sipariş formunda alınan kişisel veriler, işleme amaçları, saklama süresi ve haklarınız.' });
 }
 
-// Teslimat haritası (şematik): ilçe merkezlerinin yaklaşık konumları; deniz güneyde
-const deliveryMap = (() => {
-  // [ad, boylam, enlem, sevkiyat günüyle mi, etiket yönü: r sağ / l sol / b alt]
-  const pts = [['Korkuteli', 30.20, 37.07, 1, 'r'], ['Döşemealtı', 30.60, 37.03, 1, 'r'], ['Kepez', 30.71, 36.94, 0, 'l'], ['Aksu', 30.85, 36.95, 0, 'b'], ['Muratpaşa', 30.73, 36.88, 0, 'b'], ['Konyaaltı', 30.63, 36.87, 0, 'l']];
-  const X = lon => 30 + (lon - 30.1) * 420, Y = lat => 30 + (37.15 - lat) * 640;
-  const dots = pts.map(([n, lon, lat, far, d]) => { const x = X(lon), y = Y(lat);
-    const [tx, ty, an] = d === 'r' ? [x + 13, y + 4, 'start'] : d === 'l' ? [x - 13, y + 4, 'end'] : [x, y + 24, 'middle'];
-    return `<g><circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${far ? 7 : 9}" class="${far ? 'far' : 'near'}"/><text x="${tx.toFixed(0)}" y="${ty.toFixed(0)}" text-anchor="${an}">${n}</text></g>`; }).join('');
-  return `<svg viewBox="30 0 360 260" role="img" aria-label="Teslimat bölgeleri haritası: Aksu, Kepez, Konyaaltı, Muratpaşa her gün; Korkuteli ve Döşemealtı sevkiyat günüyle">
-    <path class="sea" d="M0 230 C60 222 120 226 180 222 C230 219 260 228 300 224 C340 220 370 226 400 222 L400 260 L0 260Z"/>
-    <text class="sea-t" x="320" y="250">Akdeniz</text>${dots}
-    <g class="key"><circle cx="56" cy="18" r="6" class="near"/><text x="67" y="23">Her gün</text><circle cx="150" cy="18" r="5" class="far"/><text x="161" y="23">Sevkiyat günüyle</text></g></svg>`;
-})();
+// Teslimat haritası: gerçek ilçe sınırları (scripts/teslimat-haritasi.py, OpenStreetMap verisi)
+const deliveryMap = `<figure class="dmap"><img src="/img/teslimat-haritasi.svg" width="360" height="317" loading="lazy" decoding="async" alt="Teslimat bölgeleri haritası: Konyaaltı, Muratpaşa, Kepez ve Aksu’ya her gün; Döşemealtı ve Korkuteli’ye sevkiyat günüyle teslimat.">
+  <figcaption><span class="dm-key"><i class="dm-near"></i>Her gün teslimat</span><span class="dm-key"><i class="dm-far"></i>Sevkiyat günüyle</span>
+  <small>İlçe sınırları yaklaşıktır. Harita verisi © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> katkıcıları.</small></figcaption></figure>`;
 
 function renderStorefront({ categories, products, campaigns, canManage, chat }) {
   return page('Yeşil Hat Antalya | İşletmelere Toptan Tedarik', `
@@ -296,7 +288,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   <section class="delivery section" id="teslimat"><div class="wrap delivery-grid">
     <div><p class="eyebrow">${icon('pin')} Antalya</p><h2>Teslimat bölgeleri</h2><p>${deliveryRule} <a href="/teslimat-bolgeleri">Teslimat bölgeleri ›</a></p></div>
-    <figure class="dmap">${deliveryMap}<figcaption>Şematik gösterimdir, ölçekli değildir.</figcaption></figure>
+    ${deliveryMap}
     <div class="routes"><div><h3>Teslimat yapılan ilçeler</h3><ul>${districts.slice(0, 4).map(d => `<li>${d}</li>`).join('')}</ul></div>
     <div><h3>Sevkiyat günü bildirilir</h3><ul>${districts.slice(4).map(d => `<li>${d}</li>`).join('')}</ul></div></div>
   </div></section>
@@ -342,7 +334,7 @@ function renderDeliveryAreas() {
   ${deliveryList()}
   <h2>Teslimat zamanı</h2><p>${deliveryRule}</p>
   <h2>Siparişi nasıl veririm?</h2><p><a href="/siparis">Sipariş ekranında</a> ürünü ve poşet sayısını seçip işletme bilgilerinizi yazmanız yeterli; siparişi WhatsApp’tan onaylarız. Düzenli siparişlerde haftalık planı birlikte yaparız.</p>
-  <figure class="dmap">${deliveryMap}<figcaption>Şematik gösterimdir, ölçekli değildir.</figcaption></figure>`);
+  ${deliveryMap}`);
 }
 function renderDonerPage() {
   return infoPage('/donerciler-icin-kivircik-marul', 'Dönerciler için Toptan Kıvırcık Marul', 'Antalya’daki dönerci ve kebapçılara 10’lu poşetlerle toptan kıvırcık marul. 16.00’ya kadar verilen sipariş aynı gün akşam teslim.', `
@@ -370,6 +362,18 @@ function renderMessage(title, message, href = '/', label = 'Siteye dön') {
     <a class="button" href="${escapeHtml(href)}" target="_top">${escapeHtml(label)}</a></main>`);
 }
 
+function renderNotFound() {
+  return page('Sayfa bulunamadı | Yeşil Hat Antalya', `
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
+<main id="icerik" class="order-app op-wrap legal">
+  <h1>Sayfa bulunamadı</h1>
+  <p>Aradığınız sayfa taşınmış ya da adres yanlış yazılmış olabilir.</p>
+  <div class="info-cta"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="/">Ana sayfaya dön</a></div>
+</main>
+${siteFooter()}`, { admin: true });
+}
+
 function contactPage(env, message, orderId = '') {
   const destination = whatsapp(env, message);
   if (!destination) return renderMessage('İletişim', 'WhatsApp iletişimi şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.');
@@ -394,7 +398,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=e1df7ef0" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=4c8b74f1" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -440,8 +444,8 @@ const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCa
 const referrer = document.referrer ? new URL(document.referrer).hostname : '';
 if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
 else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
-else if (source === 'brosur') sourceInput.value = 'Broşür';
-else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet  // basılı broşürdeki QR: /b → /?utm_source=brosur
+else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /siparis?utm_source=brosur
+else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet
 else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
 
 try {
@@ -616,13 +620,14 @@ if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperC
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
+const FAR_DISTRICT = { Korkuteli: 'Korkuteli’ye', Döşemealtı: 'Döşemealtı’na' };   // sevkiyat günlü ilçeler (ek ilçeye göre değişir)
 function syncDistrict() {
   const other = districtInput.value === 'Diğer ilçe';
   document.querySelector('#other-label').hidden = !other;
   const hint = document.querySelector('#delivery-hint');
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
-    : ['Korkuteli', 'Döşemealtı'].includes(districtInput.value) ? districtInput.value + '’ye sevkiyat gününü size ayrıca bildireceğiz.'
+    : FAR_DISTRICT[districtInput.value] ? FAR_DISTRICT[districtInput.value] + ' sevkiyat gününü size ayrıca bildireceğiz.'
     : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir.';
   otherDistrict.required = other;
   otherDistrict.disabled = !other;
