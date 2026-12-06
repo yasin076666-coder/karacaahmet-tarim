@@ -145,7 +145,7 @@ function renderExtras(fExp, fSal, fPur) {
             <button type="button" class="kc-del" onclick="this.closest('details').open=false;deleteCard('${cid}')"><i class="fa-regular fa-trash-can"></i> Kartı sil</button>
           </div></details>
       </div></div>`;
-  }).join('') : '<div class="kc-empty"><i class="fa-regular fa-credit-card"></i><b>Henüz kart yok</b><span>"+ Kart Ekle" ile kredi kartınızı ekleyin; ödeme günü yaklaşınca uyarı verir.</span></div>';
+  }).join('') : '<div class="kc-empty"><i class="fa-regular fa-credit-card"></i><b>Henüz kart yok</b><span>"Kart ekle" ile kredi kartınızı ekleyin; ödeme günü yaklaşınca uyarı verir.</span></div>';
 
   // Cari satırı: ad, en eski açık kaydın yaşı, pazar/sipariş günleri, şube sayısı, bakiye
   const crRow = (kind, x, i) => {

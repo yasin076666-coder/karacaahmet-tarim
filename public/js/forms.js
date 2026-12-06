@@ -409,7 +409,10 @@ function switchTab(tabId, scroll) {
     activeBtn.classList.add('active');
     activeBtn.classList.remove('text-slate-600');
   }
-  if (scroll) document.getElementById(tabId).scrollIntoView({ behavior: 'smooth', block: 'start' }); // alt menüden: içeriğe git
+  document.body.dataset.tab = tabId;   // kasa yalnız Özet'te (CSS)
+  // Dönem ve arama çubuğu Özet, Satış, Alış ve Gider'de: açık sekmeye taşınır
+  const slot = document.querySelector('#' + tabId + ' .flt-slot'); if (slot) slot.appendChild(document.getElementById('rec-filter'));
+  if (scroll) window.scrollTo(0, 0); // alt menüden: sekmenin başı
 }
 
 // Gider formu: son alışlar (nakliye/hamaliye o alışın ürün maliyetine eklenir)

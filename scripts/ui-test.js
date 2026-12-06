@@ -9,6 +9,12 @@ async function main(){
 const b=await chromium.launch();const c=await b.newContext({viewport:{width:390,height:844}});await c.addInitScript(s=>{if(!sessionStorage.x){for(const k in s)localStorage.setItem(k,s[k]);sessionStorage.x=1;}},seed);
 const p=await c.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
 await p.goto('http://localhost:8830/',{waitUntil:'networkidle'});
+// 0) Özet sekmesi: açılışta kasa, asistan ve dönem özeti; diğer sekmelerde yok, dönem çubuğu açık sekmeye taşınır
+check(await p.locator('#nav-tab-home').evaluate(e=>e.classList.contains('active')) && await p.locator('.hd-kasa').isVisible() && await p.locator('#tab-home .ds').isVisible() && await p.locator('#tab-sales').isHidden(), 'açılışta Özet: kasa ve dönem özeti görünüyor, Satış gizli');
+await p.click('nav button:has-text("Satış")');
+check(await p.locator('.hd-kasa').isHidden() && await p.locator('#tab-sales #rec-filter').isVisible() && await p.locator('#tab-sales .tab-h').innerText().then(t=>t.includes('Satışlar')&&t.includes('Satış ekle')), 'Satış sekmesinde kasa yok; başlık, ekle düğmesi ve dönem çubuğu var');
+await p.click('#nav-tab-home');
+check(await p.locator('.hd-kasa').isVisible() && await p.locator('#tab-home #rec-filter').isVisible(), 'Özet\'e dönünce kasa ve dönem çubuğu yerinde');
 // 1) Son fiyat
 const want=await p.evaluate(()=>{let best=null;sales.forEach(r=>r.items.forEach(i=>{if(i.prod==='Kıvırcık'&&(!best||r.date>best.d))best={d:r.date,p:i.price};}));return best&&best.p;});
 await p.evaluate(()=>openModal('sale-modal'));
@@ -35,7 +41,7 @@ await p.click('#filter-reset');
 check(await p.evaluate(()=>!document.getElementById('filter-start').value && document.getElementById('btn-all').classList.contains('on')) && await p.locator('#date-range').isHidden() && await p.locator('#filter-reset').isHidden(), 'Sıfırla aralığı temizledi, Tümü seçili');
 const card=p.locator('#sales-list .rc').first(); await card.locator('summary').click();
 check(await card.locator('text=Bugüne kopyala').isVisible() && await card.locator('.rc-del').isVisible(), 'kart menüsü açılıyor (Düzenle, Bugüne kopyala, Sil)');
-await p.locator('.ds-h').click();
+await p.locator('#tab-sales .tab-h h2').click();
 check(await card.locator('.rc-menu').isHidden(), 'dışarı dokununca kart menüsü kapanıyor');
 // 3) Yedek uyarısı bulut açıkken gizli
 await p.evaluate(()=>{window.__ktCloudOk=true;updateBackupBanner();});
@@ -48,7 +54,7 @@ await p.reload({waitUntil:'load'}).catch(e=>errs.push('offline reload: '+e.messa
 await p.waitForTimeout(800);
 const n=await p.evaluate(()=>typeof sales!=='undefined'?sales.length:-1).catch(()=>-1);
 check(n===JSON.parse(seed.tp_sales).length, `internet yokken uygulama açıldı ve ${n} satış görünüyor`);
-check(await p.locator('nav button').count()===7, 'internet yokken alt menü yerinde (7 sekme, stil yüklendi)');
+check(await p.locator('nav button').count()===8, 'internet yokken alt menü yerinde (8 sekme, stil yüklendi)');
 await c.setOffline(false);
 // 5) Zayıf internet: ağ cevap vermezse birkaç saniye içinde son çalışan sürümle açılır
 slow=true; const t0=Date.now();

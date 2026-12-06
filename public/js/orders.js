@@ -167,36 +167,43 @@ function saveOrderFromText() {
 
 // ---------- Liste ----------
 function setOrderFilter(f) { orderFilter = f; renderOrders(); }
+// Açık siparişin teslim günü: Bugün / Yarın / gün adı; geçtiyse uyarı; sevkiyat günlü ilçede belirlenecek
+function orderWhen(o) {
+  if (o.state !== 'yeni' && o.state !== 'hazir') return null;
+  const d = deliveryDay(o);
+  if (!d) return PLANNED_DISTRICTS.some(x => fk(x) === fk(o.district)) ? { t: 'Sevkiyat günü belirlenecek' } : null;
+  const day = toDateStr(d.day), t = getTodayString(), tm = new Date(); tm.setDate(tm.getDate() + 1);
+  return day < t ? { t: 'Teslim günü geçti', late: 1 } : { t: (day === t ? 'Bugün' : day === toDateStr(tm) ? 'Yarın' : WEEKDAYS[d.day.getDay()]) + ' teslim' };
+}
 function orderCard(o) {
-  const sale = o.saleId && sales.find(s => s.id === o.saleId);
-  const tel = waPhone(o.phone);
-  const stateCls = { yeni: 'or-s-new', hazir: 'or-s-prep', teslim: 'or-s-done', iptal: 'or-s-cancel' }[o.state];
-  const btn = (label, fn, cls) => `<button type="button" onclick="${fn}" class="or-btn ${cls || ''}">${label}</button>`;
-  const actions = [];
-  if (sale) actions.push(btn('<i class="fa-solid fa-receipt"></i> Satışı aç', `editRecord('sale','${sale.id}')`, 'or-btn-main'));
-  else if (o.state !== 'iptal') actions.push(btn('<i class="fa-solid fa-arrow-trend-up"></i> Satışa çevir', `orderToSale('${o.id}')`, 'or-btn-main'));
-  if (o.state === 'yeni') actions.push(btn('Hazırlanıyor', `setOrderState('${o.id}','hazir')`));
-  if (tel && o.state !== 'iptal') actions.push(btn('<i class="fa-brands fa-whatsapp"></i> Yaz', `orderWhatsApp('${o.id}')`, 'or-btn-wa'));
-  const more = [];
-  if (o.customer) more.push(btn('<i class="fa-solid fa-repeat"></i> Her hafta tekrarla', `openCustModal('', findOrder('${o.id}').customer)`));
-  if (o.state === 'iptal' || o.state === 'teslim') more.push(btn('Yeniden aç', `setOrderState('${o.id}','yeni')`));
-  if (o.state !== 'iptal' && !sale) more.push(btn('İptal et', `setOrderState('${o.id}','iptal')`));
-  if (o.state !== 'teslim' && !sale) more.push(btn('Teslim edildi (satışsız)', `setOrderState('${o.id}','teslim')`));
-  more.push(btn('Sil', `deleteOrder('${o.id}')`, 'or-btn-del'));
-  const saleLine = sale ? `<div class="or-sale">Satış: ${formatMoney(sale.total)} · ${sale.paid >= sale.total ? 'tahsil edildi' : 'kalan ' + formatMoney(round2(sale.total - sale.paid))}</div>` : (o.saleId ? '<div class="or-sale or-warn">Bağlı satış silinmiş</div>' : '');
-  return `<div class="or-card">
-    <div class="or-head"><div class="min-w-0"><div class="or-name">${esc(o.customer || o.business)}</div>
-      <div class="or-meta">${esc([o.btype, o.district, o.contact].filter(Boolean).join(' · '))}</div></div>
-      <span class="or-state ${stateCls}">${ORDER_STATES[o.state]}</span></div>
-    <div class="or-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)} <span>${l.unit ? '(' + esc(l.qty) + ' × ' + esc(l.unit) + ')' : ''}${l.price ? ' · ' + formatMoney(l.price) : ''}</span></div>`; }).join('')}
-      ${orderQuote(o) ? `<div class="or-quote">Talep anındaki tutar: <b>${formatMoney(orderQuote(o))}</b></div>` : ''}</div>
-    ${o.note ? `<div class="or-note"><i class="fa-regular fa-note-sticky"></i> ${esc(o.note)}</div>` : ''}
-    ${(o.state === 'yeni' || o.state === 'hazir') && custRisk(o.customer || o.business) ? `<div class="or-risk">${esc(riskText(custRisk(o.customer || o.business)))}</div>` : ''}
+  const sale = o.saleId && sales.find(s => s.id === o.saleId), tel = waPhone(o.phone), oid = esc(o.id);
+  const btn = (label, fn, cls = '', aria = '') => `<button type="button" onclick="${fn}" class="oc-btn ${cls}"${aria ? ` aria-label="${aria}"` : ''}>${label}</button>`;
+  const acts = [];
+  if (sale) acts.push(btn('<i class="fa-solid fa-receipt" aria-hidden="true"></i>Satışı aç', `editRecord('sale','${esc(sale.id)}')`, 'oc-btn-main'));
+  else if (o.state !== 'iptal') acts.push(btn('<i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>Satışa çevir', `orderToSale('${oid}')`, 'oc-btn-main'));
+  if (o.state === 'yeni') acts.push(btn('Hazırla', `setOrderState('${oid}','hazir')`));   // durum: Hazırlanıyor
+  if (tel && o.state !== 'iptal') acts.push(btn('<i class="fa-brands fa-whatsapp" aria-hidden="true"></i>', `orderWhatsApp('${oid}')`, 'oc-btn-wa', 'WhatsApp\'tan yaz'));
+  // "⋯" menüsü: seyrek işlemler
+  const mi = (fn, ic, t, cls = '') => `<button type="button"${cls} onclick="this.closest('details').open=false;${fn}"><i class="${ic}" aria-hidden="true"></i>${t}</button>`;
+  const more = [o.customer ? mi(`openCustModal('', findOrder('${oid}').customer)`, 'fa-solid fa-repeat', 'Her hafta tekrarla') : '',
+    o.state === 'iptal' || o.state === 'teslim' ? mi(`setOrderState('${oid}','yeni')`, 'fa-solid fa-rotate-left', 'Yeniden aç') : '',
+    o.state !== 'teslim' && !sale ? mi(`setOrderState('${oid}','teslim')`, 'fa-solid fa-check', 'Teslim edildi (satışsız)') : '',
+    o.state !== 'iptal' && !sale ? mi(`setOrderState('${oid}','iptal')`, 'fa-solid fa-ban', 'İptal et') : '',
+    mi(`deleteOrder('${oid}')`, 'fa-regular fa-trash-can', 'Sil', ' class="rc-del"')].join('');
+  const who = o.customer || o.business, w = orderWhen(o), risk = (o.state === 'yeni' || o.state === 'hazir') && custRisk(who);
+  const meta = [o.btype && `<span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(o.btype)}</span>`, o.district && `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${esc(o.district)}</span>`,
+    o.contact && `<span><i class="fa-regular fa-user" aria-hidden="true"></i>${esc(o.contact)}</span>`, w && `<span class="oc-when${w.late ? ' oc-late' : ''}"><i class="fa-solid fa-truck" aria-hidden="true"></i>${w.t}</span>`].filter(Boolean).join('');
+  const saleLine = sale ? `<div class="oc-sale"><i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Satış ${formatMoney(sale.total)}, ${sale.paid >= sale.total ? 'tahsil edildi' : 'kalan ' + formatMoney(round2(sale.total - sale.paid))}</span></div>` : (o.saleId ? '<div class="oc-note">Bağlı satış silinmiş</div>' : '');
+  return `<article class="rc oc"><div class="oc-main">
+    <div class="rc-top"><span class="rc-name">${esc(who)}</span><span class="oc-st oc-st-${o.state}">${ORDER_STATES[o.state]}</span></div>
+    ${meta ? `<div class="oc-meta">${meta}</div>` : ''}
+    <div class="oc-items">${o.lines.map(l => { const it = orderLineToItem(l); return `<div><b>${esc(it.qty)} ${esc(it.unit)}</b> ${esc(it.prod)}${l.unit || l.price ? ` <small>${l.unit ? esc(l.qty) + ' × ' + esc(l.unit) : ''}${l.unit && l.price ? ', ' : ''}${l.price ? formatMoney(l.price) : ''}</small>` : ''}</div>`; }).join('')}
+      ${orderQuote(o) ? `<div class="oc-quote">Talep anındaki tutar: <b>${formatMoney(orderQuote(o))}</b></div>` : ''}</div>
+    ${o.note ? `<div class="oc-note"><i class="fa-regular fa-note-sticky" aria-hidden="true"></i><span>${esc(o.note)}</span></div>` : ''}
+    ${risk ? `<div class="oc-risk"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>${esc(riskText(risk))}</span></div>` : ''}
     ${saleLine}
-    <div class="or-foot">${formatDate(o.date)}${o.source ? ' · ' + esc(o.source) : ''} · Kod ${esc(o.id.slice(0, 8))}</div>
-    <div class="or-actions">${actions.join('')}</div>
-    <details class="or-more"><summary>Diğer</summary><div class="or-actions">${more.join('')}</div></details>
-  </div>`;
+    <div class="oc-foot"><span>${dayTitle(o.date)}${o.time ? ' ' + esc(o.time) : ''}</span>${o.source ? `<span>${esc(o.source)}</span>` : ''}<span>Kod ${esc(o.id.slice(0, 8))}</span></div>
+  </div><div class="oc-acts">${acts.join('')}<details class="rc-more"><summary aria-label="Diğer işlemler"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary><div class="rc-menu">${more}</div></details></div></article>`;
 }
 function renderOrders() {
   const list = document.getElementById('orders-list');
@@ -205,23 +212,27 @@ function renderOrders() {
   if (orderFilter === 'today') return renderToday(list, open);
   document.getElementById('today-load').classList.add('hidden');
   const pass = o => orderFilter === 'all' || (orderFilter === 'open' ? (o.state === 'yeni' || o.state === 'hazir') : orderFilter === 'done' ? o.state === 'teslim' : o.state === 'iptal');
-  const q = fk(document.getElementById('filter-search')?.value || '');
+  const q = fk(document.getElementById('or-q')?.value || '');
   const shown = orders.filter(pass).filter(o => !q || fk([o.customer, o.business, o.district, o.contact, ...o.lines.map(l => l.prod)].join(' ')).includes(q))
     .sort((a, b) => ORDER_RANK[a.state] - ORDER_RANK[b.state] || b.date.localeCompare(a.date));
   list.innerHTML = shown.map(orderCard).join('');
   const empty = document.getElementById('orders-empty');
-  empty.textContent = orders.length ? 'Bu listede sipariş yok.' : 'Henüz sipariş yok. Siteden gelen WhatsApp mesajını yukarıdaki düğmeyle ekleyin.';
+  empty.textContent = !orders.length ? 'Henüz sipariş yok. Siteden gelen WhatsApp mesajını yukarıdaki düğmeyle ekleyin.' : q ? 'Aramaya uyan sipariş yok.' : 'Bu listede sipariş yok.';
   empty.classList.toggle('hidden', shown.length > 0);
   orderChrome(open);
 }
 function orderChrome(open) {
   renderDueCustomers();
   renderTodayCard(open);
-  document.querySelectorAll('[data-of]').forEach(b => b.classList.toggle('on', b.dataset.of === orderFilter));
+  document.querySelectorAll('[data-of]').forEach(b => { const on = b.dataset.of === orderFilter; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const today = getTodayString(), todayN = open.filter(o => { const d = deliveryDay(o); return !d || toDateStr(d.day) <= today; }).length;
+  document.querySelector('[data-of="today"] b').textContent = todayN || '';
+  document.querySelector('[data-of="open"] b').textContent = open.length || '';
+  document.getElementById('or-open-n').textContent = open.length ? `${open.length} açık` : '';
   const badge = document.getElementById('order-badge');
   badge.textContent = open.length; badge.classList.toggle('hidden', !open.length);
   const fresh = orders.filter(o => o.state === 'yeni').length, banner = document.getElementById('order-banner');
-  banner.innerHTML = `<i class="fa-solid fa-bell"></i> ${fresh} yeni sipariş bekliyor <span>Gör ›</span>`;
+  banner.innerHTML = `<span class="pn-ic pn-ic-g" aria-hidden="true"><i class="fa-solid fa-bell"></i></span><span class="pn-tt"><b>${fresh} yeni sipariş bekliyor</b><small>Siparişler sekmesinde açın</small></span><i class="fa-solid fa-chevron-right pn-chev" aria-hidden="true"></i>`;
   banner.classList.toggle('hidden', !fresh);
 }
 
@@ -233,7 +244,7 @@ function renderToday(list, open) {
   const load = {};   // ürün → paket sayısı (yüklenecek)
   [...due, ...planned].forEach(o => o.lines.forEach(l => { const u = unitWord(l) || l.unit || 'adet', k = l.prod + '|' + u; load[k] = (load[k] || 0) + l.qty; }));
   const box = document.getElementById('today-load');
-  box.innerHTML = Object.keys(load).length ? '<b>Yüklenecek</b>' + Object.entries(load).map(([k, n]) => { const [p, u] = k.split('|'); return `<span>${round2(n)} ${esc(u)} ${esc(p)}</span>`; }).join('') : '';
+  box.innerHTML = Object.keys(load).length ? '<div class="tl-h"><i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i><b>Yüklenecek</b></div><div class="tl-chips">' + Object.entries(load).map(([k, n]) => { const [p, u] = k.split('|'); return `<span>${round2(n)} ${esc(u)} ${esc(p)}</span>`; }).join('') + '</div>' : '';
   box.classList.toggle('hidden', !Object.keys(load).length);
   const group = (arr, title) => {
     const by = {}; arr.forEach(o => { (by[o.district || 'İlçe belirtilmemiş'] = by[o.district || 'İlçe belirtilmemiş'] || []).push(o); });
@@ -327,9 +338,9 @@ function renderDueCustomers() {
   const box = document.getElementById('due-customers'); if (!box) return;
   const list = dueCustomers();
   box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary><i class="fa-regular fa-clock"></i> Sipariş zamanı gelenler <b>${list.length}</b></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? (c.pz ? `Pazarcı · yarın ${c.market} pazarı var` : `Düzenli sipariş · yarın ${c.market}`) : `${c.lapsed ? '⚠ Uzun süredir almadı · ' : ''}Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
-    <button type="button" class="or-btn or-btn-wa" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp"></i> Sor</button>
-    <button type="button" class="or-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
+  box.innerHTML = list.length ? `<details${list.length <= 3 ? ' open' : ''}><summary class="pn-h"><span class="pn-ic pn-ic-a" aria-hidden="true"><i class="fa-regular fa-clock"></i></span><span class="pn-tt"><b>Sipariş zamanı gelenler</b><small>WhatsApp'tan ihtiyacını sorun</small></span><b class="due-n">${list.length}</b><i class="fa-solid fa-chevron-down pn-chev" aria-hidden="true"></i></summary>` + list.map(c => `<div class="due-row"><div><b>${esc(c.name)}</b><small>${c.market ? (c.pz ? `Pazarcı · yarın ${c.market} pazarı var` : `Düzenli sipariş · yarın ${c.market}`) : `${c.lapsed ? '<em>Uzun süredir almadı</em> ' : ''}Genelde ${c.every} günde bir alıyor · son alım ${c.since} gün önce`}</small></div>
+    <button type="button" class="oc-btn oc-btn-wa due-ask" onclick="askNeedWhatsApp('${esc(c.key)}')"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Sor</button>
+    <button type="button" class="oc-btn" aria-label="${esc(c.name)} için 3 gün sorma" onclick="snoozeDue('${esc(c.key)}')">Sonra</button></div>`).join('') + '</details>' : '';
 }
 function snoozeDue(key) {
   let s = {}; try { s = JSON.parse(localStorage.getItem('tp_snooze') || '{}'); } catch (e) {}

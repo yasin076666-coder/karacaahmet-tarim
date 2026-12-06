@@ -34,6 +34,19 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check((await p.locator('#order-banner').innerText()).includes('1 yeni sipariş'), 'ana ekranda "1 yeni sipariş" uyarısı');
 
   check(o.date === '2026-11-30' && o.time === '09:12', 'sipariş tarihi ve saati WhatsApp kopyasından okundu (30.11.2026 09:12)');
+  console.log('1a) Sipariş kartı, sayılar, arama');
+  await p.evaluate(() => { switchTab('tab-orders', true); setOrderFilter('open'); });
+  const card = p.locator('#orders-list .oc').first();
+  check((await card.locator('.oc-st').innerText()) === 'Yeni' && (await card.locator('.oc-late').innerText()).includes('Teslim günü geçti'), 'kartta durum "Yeni" ve geçmiş teslim günü uyarısı');
+  check(await p.evaluate(() => document.querySelector('[data-of="open"] b').textContent === '1' && document.getElementById('or-open-n').textContent === '1 açık'), 'açık sipariş sayısı düğmede ve başlıkta: 1');
+  const when = await p.evaluate(id => { const o = orders.find(x => x.id === id), w = patch => (orderWhen({ ...o, ...patch }) || {}).t || null;
+    return { today: w({ date: getTodayString(), time: '09:00' }), sat: new Date().getDay() === 6, planned: w({ district: 'Korkuteli' }), none: w({ time: undefined, district: 'Kepez' }), done: w({ state: 'teslim' }) }; }, o.id);
+  check(when.today === (when.sat ? 'Yarın teslim' : 'Bugün teslim') && when.planned === 'Sevkiyat günü belirlenecek' && when.none === null && when.done === null, `teslim etiketi: "${when.today}"; sevkiyatlı ilçede "belirlenecek"; saatsiz ve teslim edilmişte yok`);
+  await p.fill('#or-q', 'maydanoz');
+  check(await p.locator('#orders-list .oc').count() === 1, 'sipariş aramada ürün adıyla bulunuyor');
+  await p.fill('#or-q', 'zzzz');
+  check(await p.locator('#orders-list .oc').count() === 0 && (await p.locator('#orders-empty').innerText()) === 'Aramaya uyan sipariş yok.', 'eşleşmeyen aramada boş liste mesajı');
+  await p.fill('#or-q', '');
   console.log('1b) Onay mesajı ve teslimat günü');
   const msg = (patch, now) => p.evaluate(([id, patch, now]) => orderConfirmText({ ...orders.find(x => x.id === id), ...patch }, new Date(now)), [o.id, patch, now]);
   let m = await msg({ time: '09:12', district: 'Muratpaşa' }, '2026-11-30T10:00');

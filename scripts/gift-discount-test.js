@@ -65,6 +65,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => closeModal('sale-modal'));
 
   console.log('4) Asistanla kesinti ve hediye');
+  await p.evaluate(() => switchTab('tab-home'));   // asistan Özet sekmesinde
   const ask = async t => { await p.fill('#asst-input', t); await p.locator('#asst-input').press('Enter'); await p.waitForTimeout(150); return p.locator('#asst-out').innerText(); };
   const debtOf = n => p.evaluate(n => round2(sales.filter(r => fk(r.customer) === fk(n)).reduce((a, r) => a + r.total - (r.paid || 0), 0)), n);
   const cust = await p.evaluate(() => { const m = {}; sales.forEach(r => { const k = r.customer.trim(); m[k] = (m[k] || 0) + r.total - (r.paid || 0); }); return Object.entries(m).find(([, v]) => v > 2000)[0]; });

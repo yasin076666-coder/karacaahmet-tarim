@@ -13,11 +13,11 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/orders.css"><!-- ikon stillerinden sonra: Tailwind satır yüksekliği geçerli olsun -->
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen" data-tab="tab-home">
 
   <!-- Üst bölüm: marka + kasa. Ekranın ilk söylediği şey kasadaki para. -->
   <header class="bg-slate-900 text-white">
-    <div class="max-w-5xl mx-auto px-4 pt-3 pb-12">
+    <div class="hd-in max-w-5xl mx-auto px-4 pt-3 pb-12">
       <div class="flex justify-between items-center gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
           <img id="app-logo" alt="Hesap Defterim logosu" src="img/logo.jpg" class="h-11 w-11 shrink-0 bg-white rounded-2xl p-1">
@@ -36,6 +36,7 @@
         </div>
       </div>
 
+      <div class="hd-kasa">
       <div class="mt-6">
         <div class="flex justify-between items-center gap-3">
           <p class="text-sm text-emerald-200">Kasada nakit</p>
@@ -48,19 +49,22 @@
         <p id="cash-bank" class="text-sm text-emerald-100 font-semibold"></p>
         <p id="cash-hint" class="text-xs text-slate-300"></p>
         <div class="flex gap-1.5 mt-2">
-          <button onclick="openCount()" class="h-9 px-3 rounded-xl bg-white/10 text-white text-sm font-semibold">🧮 Gün sonu sayım</button>
-          <button onclick="bankDeposit()" class="h-9 px-3 rounded-xl bg-white/10 text-white text-sm font-semibold">🏦 Bankaya yatır</button>
+          <button onclick="openCount()" class="h-9 px-3 rounded-xl bg-white/10 text-white text-sm font-semibold"><i class="fa-solid fa-calculator mr-1" aria-hidden="true"></i>Gün sonu sayım</button>
+          <button onclick="bankDeposit()" class="h-9 px-3 rounded-xl bg-white/10 text-white text-sm font-semibold"><i class="fa-solid fa-building-columns mr-1" aria-hidden="true"></i>Bankaya yatır</button>
         </div>
       </div>
       <details class="mt-3 text-xs">
         <summary class="text-slate-300 cursor-pointer select-none">Kasa hareketlerini göster</summary>
         <div id="cash-detail" class="mt-2 space-y-2"></div>
       </details>
+      </div>
     </div>
   </header>
 
   <main class="max-w-5xl mx-auto px-3 -mt-8 pb-32 space-y-3">
 
+    <!-- SEKME: ÖZET (açılış ekranı): kasa (üst bölümde), asistan, uyarılar, hızlı kayıt, dönem özeti -->
+    <div id="tab-home" class="tab-content space-y-3">
     <!-- Asistan: yazın ya da söyleyin; form doldurulmuş açılır -->
     <section class="bg-white rounded-3xl shadow-lg shadow-slate-900/10 p-2.5" aria-label="Asistan">
       <form onsubmit="event.preventDefault(); runAssistant()" class="flex items-center gap-2">
@@ -86,8 +90,8 @@
       <button type="button" class="qa-b qa-g" onclick="openModal('expense-modal')"><span class="qa-ic" aria-hidden="true"><i class="fa-solid fa-receipt"></i></span>Gider ekle</button>
     </div>
 
-    <!-- Dönem ve arama -->
-    <div class="hm-filter">
+    <!-- Dönem ve arama: Özet, Satış, Alış, Gider sekmelerinde (açık sekmeye taşınır) -->
+    <div class="flt-slot"><div id="rec-filter" class="hm-filter">
       <div class="seg" role="group" aria-label="Dönem">
         <button type="button" id="btn-today" class="date-filter-btn on" data-mode="today" aria-pressed="true" onclick="setQuickDate('today')">Bugün</button>
         <button type="button" id="btn-week" class="date-filter-btn" data-mode="week" aria-pressed="false" onclick="setQuickDate('week')">Hafta</button>
@@ -103,7 +107,7 @@
         <label class="cr-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="filter-search" autocomplete="off" placeholder="Müşteri, ürün veya gider ara" aria-label="Kayıtlarda ara" oninput="applyFilters()"></label>
         <button type="button" id="filter-reset" class="pn-btn hm-reset hidden" onclick="resetFilters()"><i class="fa-solid fa-xmark" aria-hidden="true"></i>Sıfırla</button>
       </div>
-    </div>
+    </div></div>
 
     <!-- Dönem özeti: satıştan düşülenler, net kâr, açık hesaplar -->
     <section class="pn ds" aria-labelledby="ds-title">
@@ -126,13 +130,16 @@
       </div>
     </section>
 
+    </div>
+
     <!-- Sekme Navigasyonu: telefonda ekranın altında sabit -->
     <nav class="fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-1 pt-1" style="padding-bottom:calc(4px + env(safe-area-inset-bottom))">
-      <div class="max-w-5xl mx-auto grid grid-cols-6 or-nav7 gap-0.5 font-bold">
-      <button onclick="switchTab('tab-sales', true)" id="nav-tab-sales" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight active"><i class="fa-solid fa-arrow-trend-up text-base text-emerald-500"></i><span>Satış <span class="text-slate-400 font-normal">(<span id="count-sales">0</span>)</span></span></button>
-      <button onclick="switchTab('tab-orders', true)" id="nav-tab-orders" class="tab-btn relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-clipboard-list text-base text-lime-600"></i><span>Sipariş</span><b id="order-badge" class="or-badge hidden">0</b></button>
-      <button onclick="switchTab('tab-purchases', true)" id="nav-tab-purchases" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-truck text-base text-amber-500"></i><span>Alış <span class="text-slate-400 font-normal">(<span id="count-purchases">0</span>)</span></span></button>
-      <button onclick="switchTab('tab-expenses', true)" id="nav-tab-expenses" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-gas-pump text-base text-rose-500"></i><span>Gider <span class="text-slate-400 font-normal">(<span id="count-expenses">0</span>)</span></span></button>
+      <div class="max-w-5xl mx-auto grid or-nav8 gap-0.5 font-bold">
+      <button onclick="switchTab('tab-home', true)" id="nav-tab-home" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight active"><i class="fa-solid fa-house text-base text-emerald-600"></i><span>Özet</span></button>
+      <button onclick="switchTab('tab-sales', true)" id="nav-tab-sales" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-arrow-trend-up text-base text-emerald-500"></i><span>Satış</span></button>
+      <button onclick="switchTab('tab-orders', true)" id="nav-tab-orders" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight relative text-slate-600"><i class="fa-solid fa-clipboard-list text-base text-lime-600"></i><span>Sipariş</span><b id="order-badge" class="or-badge hidden">0</b></button>
+      <button onclick="switchTab('tab-purchases', true)" id="nav-tab-purchases" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-truck text-base text-amber-500"></i><span>Alış</span></button>
+      <button onclick="switchTab('tab-expenses', true)" id="nav-tab-expenses" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-gas-pump text-base text-rose-500"></i><span>Gider</span></button>
       <button onclick="switchTab('tab-tables', true)" id="nav-tab-tables" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-chart-column text-base text-indigo-500"></i><span>Tablolar</span></button>
       <button onclick="switchTab('tab-cards', true)" id="nav-tab-cards" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-credit-card text-base text-violet-500"></i><span>Kartlar</span></button>
       <button onclick="switchTab('tab-reports', true)" id="nav-tab-reports" class="tab-btn flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] leading-tight text-slate-600"><i class="fa-solid fa-address-book text-base text-indigo-500"></i><span>Cari</span></button>
@@ -140,40 +147,48 @@
     </nav>
 
     <!-- SEKME 1: SATIŞLAR -->
-    <div id="tab-sales" class="tab-content space-y-3">
+    <div id="tab-sales" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Satışlar</h2><span class="tab-n"><span id="count-sales">0</span> satış</span><button type="button" class="pn-btn pn-btn-main" onclick="openModal('sale-modal')"><i class="fa-solid fa-plus" aria-hidden="true"></i>Satış ekle</button></div>
+      <div class="flt-slot"></div>
       <div id="sales-list" class="rc-list"></div>
       <div id="sales-empty" class="rc-empty hidden"><span class="pn-ic pn-ic-g" aria-hidden="true"><i class="fa-solid fa-arrow-trend-up"></i></span><p>Bu dönemde satış yok.</p><button type="button" class="pn-btn pn-btn-main" onclick="openModal('sale-modal')">Satış ekle</button></div>
     </div>
 
     <!-- SEKME: SİPARİŞLER (Yeşil Hat Antalya sitesinden gelen talepler) -->
     <div id="tab-orders" class="tab-content space-y-3 hidden">
-      <button type="button" onclick="openOrderPaste()" class="or-paste-btn"><i class="fa-brands fa-whatsapp"></i> WhatsApp siparişini yapıştır</button>
+      <div class="tab-h"><h2>Siparişler</h2><span class="tab-n" id="or-open-n"></span></div>
+      <button type="button" onclick="openOrderPaste()" class="or-paste-btn"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp siparişini yapıştır</button>
       <div class="or-tools">
-        <button type="button" onclick="openDayPrices()" class="or-btn or-btn-main"><i class="fa-solid fa-tags"></i> Bugünün fiyatları</button>
-        <button type="button" onclick="openSiteCatalog()" class="or-btn or-btn-main"><i class="fa-solid fa-store"></i> Ürünler ve site fiyatları</button>
-        <button type="button" id="notify-btn" onclick="askOrderNotify()" class="or-btn hidden"><i class="fa-solid fa-bell"></i> Bildirimleri aç</button>
+        <button type="button" onclick="openDayPrices()" class="or-tool"><i class="fa-solid fa-tags" aria-hidden="true"></i>Bugünün fiyatları</button>
+        <button type="button" onclick="openSiteCatalog()" class="or-tool"><i class="fa-solid fa-store" aria-hidden="true"></i>Ürünler ve site fiyatları</button>
+        <button type="button" id="notify-btn" onclick="askOrderNotify()" class="or-tool or-tool-wide hidden"><i class="fa-solid fa-bell" aria-hidden="true"></i>Yeni siparişte bildirim al</button>
       </div>
       <div id="due-customers" class="due-box hidden"></div>
-      <div class="or-filter" role="tablist">
-        <button type="button" data-of="today" onclick="setOrderFilter('today')">Bugün</button>
-        <button type="button" data-of="open" onclick="setOrderFilter('open')" class="on">Açık</button>
-        <button type="button" data-of="done" onclick="setOrderFilter('done')">Teslim edilen</button>
-        <button type="button" data-of="cancel" onclick="setOrderFilter('cancel')">İptal</button>
-        <button type="button" data-of="all" onclick="setOrderFilter('all')">Tümü</button>
+      <div class="seg or-seg" role="group" aria-label="Sipariş durumu">
+        <button type="button" data-of="today" aria-pressed="false" onclick="setOrderFilter('today')">Bugün <b></b></button>
+        <button type="button" data-of="open" aria-pressed="true" onclick="setOrderFilter('open')" class="on">Açık <b></b></button>
+        <button type="button" data-of="done" aria-pressed="false" onclick="setOrderFilter('done')">Teslim</button>
+        <button type="button" data-of="cancel" aria-pressed="false" onclick="setOrderFilter('cancel')">İptal</button>
+        <button type="button" data-of="all" aria-pressed="false" onclick="setOrderFilter('all')">Tümü</button>
       </div>
+      <label class="cr-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input id="or-q" type="search" autocomplete="off" placeholder="Sipariş ara: işletme, ilçe, ürün" aria-label="Sipariş ara" oninput="renderOrders()"></label>
       <div id="today-load" class="today-load hidden"></div>
-      <div id="orders-list" class="space-y-2.5"></div>
-      <div id="orders-empty" class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200 hidden"></div>
+      <div id="orders-list" class="rc-list"></div>
+      <div id="orders-empty" class="rc-empty hidden"></div>
     </div>
 
     <!-- SEKME 2: ALIŞLAR -->
     <div id="tab-purchases" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Alışlar</h2><span class="tab-n"><span id="count-purchases">0</span> alış</span><button type="button" class="pn-btn pn-btn-main" onclick="openModal('purchase-modal')"><i class="fa-solid fa-plus" aria-hidden="true"></i>Alış ekle</button></div>
+      <div class="flt-slot"></div>
       <div id="purchases-list" class="rc-list"></div>
       <div id="purchases-empty" class="rc-empty hidden"><span class="pn-ic pn-ic-a" aria-hidden="true"><i class="fa-solid fa-truck"></i></span><p>Bu dönemde alış yok.</p><button type="button" class="pn-btn pn-btn-main" onclick="openModal('purchase-modal')">Alış ekle</button></div>
     </div>
 
     <!-- SEKME 3: GİDERLER -->
     <div id="tab-expenses" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Giderler</h2><span class="tab-n"><span id="count-expenses">0</span> gider</span><button type="button" class="pn-btn pn-btn-main" onclick="openModal('expense-modal')"><i class="fa-solid fa-plus" aria-hidden="true"></i>Gider ekle</button></div>
+      <div class="flt-slot"></div>
       <section id="exp-dist" class="pn" aria-label="Gider dağılımı">
         <div class="pn-h"><span class="pn-ic pn-ic-r" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span><span class="pn-tt"><b>Gider dağılımı</b><small id="exp-dist-sub"></small></span><b id="exp-dist-total" class="ed-tot"></b></div>
         <div id="expense-category-badges" class="pn-body"></div>
@@ -184,6 +199,7 @@
 
     <!-- SEKME: DETAYLI TABLOLAR -->
     <div id="tab-tables" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Tablolar</h2></div>
       <div class="tb-per">
         <div class="seg tb-seg" role="group" aria-label="Dönem">
           <button type="button" data-mode="today" onclick="setQuickDate('today')">Bugün</button>
@@ -235,13 +251,14 @@
 
     <!-- SEKME: KARTLAR -->
     <div id="tab-cards" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Kartlar</h2><button type="button" class="pn-btn pn-btn-main" onclick="openCardModal()"><i class="fa-solid fa-plus" aria-hidden="true"></i>Kart ekle</button></div>
       <div id="cards-sum" class="hidden ks"></div>
-      <button onclick="openCardModal()" class="kc-add"><i class="fa-solid fa-plus"></i> Kart Ekle</button>
       <div id="cards-list" class="kc-list"></div>
     </div>
 
     <!-- SEKME 4: CARİ -->
     <div id="tab-reports" class="tab-content space-y-3 hidden">
+      <div class="tab-h"><h2>Cari hesaplar</h2></div>
       <section class="cr-sum" aria-label="Cari özeti">
         <button type="button" class="cr-box" onclick="crSetSeg('customer')"><small>Alacak</small><strong id="cr-rec">₺0,00</strong><span id="cr-rec-n"></span></button>
         <button type="button" class="cr-box cr-box-debt" onclick="crSetSeg('supplier')"><small>Borç</small><strong id="cr-debt">₺0,00</strong><span id="cr-debt-n"></span></button>
