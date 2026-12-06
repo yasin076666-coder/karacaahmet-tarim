@@ -8,7 +8,7 @@ function cashRows() {
   sales.forEach(s => s.payments.filter(p => p.kind !== 'kesinti').forEach(p => r.push({ date: p.date, g: 'tah', label: 'Tahsilat: ' + s.customer, amount: p.amount, bank: p.via === 'banka' })));
   purchases.forEach(x => x.payments.forEach(p => r.push({ date: p.date, g: 'alis', label: 'Ödeme: ' + x.supplier, amount: -p.amount, bank: p.via === 'banka' })));
   expenses.filter(e => e.method !== 'card').forEach(e => r.push({ date: e.date, g: 'gider', label: 'Gider: ' + e.category + (e.desc ? ' - ' + e.desc : ''), amount: -e.amount, bank: e.method === 'bank' }));
-  cardPays.forEach(p => r.push({ date: p.date, g: 'kart', label: 'Kart ödemesi: ' + cardName(p.cardId), amount: -p.amount, bank: p.via === 'banka' }));
+  cardPays.filter(p => !p.refund).forEach(p => r.push({ date: p.date, g: 'kart', label: 'Kart ödemesi: ' + cardName(p.cardId), amount: -p.amount, bank: p.via === 'banka' }));
   cashMoves.forEach(m => r.push({ date: m.date, g: m.amount >= 0 ? 'giris' : 'cikis', label: m.note || (m.amount >= 0 ? 'Kasa girişi' : 'Kasa çıkışı'), amount: m.amount, del: m.id, bank: m.via === 'banka' }));
   return r.filter(x => x.date <= t).sort((a, b) => b.date.localeCompare(a.date));
 }

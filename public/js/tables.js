@@ -128,7 +128,7 @@ function buildMoves() {
   sales.forEach(x => { x.items.forEach(i => add(x.date, 'Satış', x.customer, { prod: i.prod, qty: i.qty, unit: i.unit, price: i.price, amt: i.total || round2(i.qty * i.price) })); x.payments.forEach(p => add(p.date, 'Tahsilat', x.customer, { amt: p.amount, note: p.note })); });
   purchases.forEach(x => { x.items.forEach(i => add(x.date, 'Alış', x.supplier, { prod: i.prod, qty: i.qty, unit: i.unit, price: i.price, amt: i.total || round2(i.qty * i.price) })); x.payments.forEach(p => add(p.date, 'Ödeme', x.supplier, { amt: p.amount, note: p.note })); });
   expenses.forEach(e => add(e.date, 'Gider', e.category, { amt: e.amount, method: e.method === 'card' ? 'Kart: ' + cardName(e.cardId) : e.method === 'bank' ? 'Banka' : 'Nakit', note: [e.desc, e.inst > 1 ? e.inst + ' taksit' : ''].filter(Boolean).join(' - ') }));
-  cardPays.forEach(p => add(p.date, 'Kart Ödemesi', cardName(p.cardId), { amt: p.amount, note: p.note }));
+  cardPays.forEach(p => add(p.date, p.refund ? 'Kart İadesi' : 'Kart Ödemesi', cardName(p.cardId), { amt: p.amount, note: p.note }));
   cashMoves.forEach(m => add(m.date, m.amount >= 0 ? 'Kasa Girişi' : 'Kasa Çıkışı', m.note || '', { amt: Math.abs(m.amount) }));
   return r.sort((a, b) => b.date.localeCompare(a.date));
 }

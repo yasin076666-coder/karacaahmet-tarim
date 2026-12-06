@@ -304,7 +304,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(card15.includes('Kesilen ekstre') && card15.includes('kalan') && /Limit/.test(card15), 'kartta kesilen ekstre, bu dönem ve limit çubuğu');
   check(!card15.includes('✎') && !card15.includes('🗑'), 'düzenle/sil düğmelerinde çift simge yok');
   check((await p.locator('#cards-sum').innerText()).includes('Toplam güncel borç'), 'kartlar sekmesi üstünde özet');
-  await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('text=+ Borç Öde').click();
+  await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('.kc-pay').click();
   check(await p.inputValue('#cp-amount') === '1000', 'ödeme penceresi kesilen ekstre borcuyla açılıyor');
   await p.click('#cp-quick button:has-text("Asgari")'); 
   check(await p.inputValue('#cp-amount') === '200' && await p.inputValue('#cp-note') === 'Asgari ödendi', 'asgari (%20) ve not dolduruldu');
@@ -314,9 +314,48 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   const st15 = await p.locator('#stmt-body').innerText();
   check(st15.includes('Gelecek taksitler') && st15.includes('Asgari ödendi'), 'kart ekstresinde gelecek taksitler ve ödeme notu');
   await p.evaluate(() => closeModal('stmt-modal'));
-  await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('text=+ Gider').click();
+  await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('text=+ Harcama').click();
   check(await p.locator('#expense-modal').isVisible() && await p.inputValue('#expense-card') === 'CTEST' && await p.evaluate(() => expMethod === 'card'), 'karttan gider: form bu kartla açılıyor');
   await p.evaluate(() => closeModal('expense-modal'));
+  console.log('15b) Kartlar: gecikme, hatırlatma, iade, karşılaştırma, harcama dağılımı, asgari oranı, aidat');
+  await p.evaluate(() => {
+    const t = getTodayString(), d = n => { const x = new Date(t + 'T12:00'); x.setDate(x.getDate() - n); return toDateStr(x); };
+    const dd = new Date(t + 'T12:00'); dd.setDate(dd.getDate() - 3);   // son ödeme günü 3 gün önceydi
+    const nd = new Date(t + 'T12:00'); nd.setDate(nd.getDate() + 2);   // son ödemeye 2 gün var
+    cards.push({ id: 'CLATE', name: 'Gecikmiş Kart', dueDay: dd.getDate(), feeMonth: new Date(t + 'T12:00').getMonth() + 1 });
+    const cd = new Date(t + 'T12:00'); cd.setDate(cd.getDate() - 2);   // ekstre 2 gün önce kesildi
+    cards.push({ id: 'CSOON', name: 'Yakın Kart', dueDay: nd.getDate(), cutDay: cd.getDate(), minPct: 30 });
+    expenses.push({ id: newId('E'), date: d(45), category: 'Mazot', amount: 800, desc: '', method: 'card', cardId: 'CLATE', inst: 1 });
+    expenses.push({ id: newId('E'), date: d(4), category: 'Diğer', amount: 500, desc: '', method: 'card', cardId: 'CSOON', inst: 1 });
+    expenses.push({ id: newId('E'), date: t, category: 'Mazot', amount: 250, desc: '', method: 'card', cardId: 'CSOON', inst: 1 });
+    saveAll(); applyFilters();
+  });
+  const al = await p.evaluate(() => cardAlerts().map(a => a.c.id + ':' + a.k).join());
+  check(al.includes('CLATE:late') && al.includes('CLATE:fee') && al.includes('CSOON:due') && !al.includes('CSOON:late') && !al.includes('CTEST:late'), 'kart uyarıları: gecikmiş, yaklaşan, aidat → ' + al);
+  const late = await p.locator('#cards-list > div', { hasText: 'Gecikmiş Kart' });
+  check(await late.evaluate(e => e.classList.contains('kc-late')) && (await late.innerText()).includes('ödenmemiş'), 'gecikmiş kart kırmızı ve uyarılı');
+  check(await p.evaluate(() => cardCats('CSOON').some(x => x.cat === 'Mazot' && x.amount === 250)) && (await p.locator('#cards-list > div', { hasText: 'Yakın Kart' }).innerText()).includes('Bu ay'), 'kartta bu ayın harcama dağılımı');
+  await p.evaluate(() => applyFilters());
+  const td15 = await p.locator('#today-card').innerText().catch(() => '');
+  check(td15.includes('Gecikmiş Kart') && td15.includes('Yakın Kart'), 'ana ekranda kart ödeme uyarıları');
+  await p.evaluate(() => { switchTab('tab-cards', true); openCardPay('CSOON'); });
+  await p.click('#cp-quick button:has-text("Asgari")');
+  check(await p.inputValue('#cp-amount') === '150', 'karta özel asgari oranı (%30 × 500 = 150)');
+  await p.evaluate(() => closeModal('cardpay-modal'));
+  const cashBefore = await p.evaluate(() => cashRows().length);
+  await p.locator('#cards-list > div', { hasText: 'Gecikmiş Kart' }).locator('.kc-more summary').click();
+  await p.locator('#cards-list > div', { hasText: 'Gecikmiş Kart' }).locator('text=İade ekle').click();
+  check(await p.locator('#cp-title').innerText() === 'Karta İade Ekle' && !(await p.locator('#cp-bank').isVisible()), 'iade penceresi açıldı');
+  await p.fill('#cp-amount', '800'); await p.evaluate(() => saveCardPay());
+  check(await p.evaluate(() => cardBal('CLATE')) === 0 && await p.evaluate(() => cashRows().length) === cashBefore && !(await p.evaluate(() => cardAlerts().some(a => a.c.id === 'CLATE' && a.k === 'late'))), 'iade borçtan düştü, kasaya yazılmadı, gecikme kalktı');
+  await p.evaluate(() => openStatement('card', 'CLATE'));
+  check((await p.locator('#stmt-body').innerText()).includes('İade'), 'ekstrede iade satırı');
+  await p.evaluate(() => closeModal('stmt-modal'));
+  const cmp = await p.evaluate(() => { const o = [window.prompt, window.alert]; let m = ''; window.prompt = () => '1.000'; window.alert = x => { m = x; }; cardCompare('CTEST'); [window.prompt, window.alert] = o; return m; });
+  check(/Fark: ₺200,00/.test(cmp) && /Bankada daha fazla/.test(cmp), 'bankayla karşılaştırma: banka 1.000, defter 800 → fark 200');
+  await p.evaluate(() => { openCardModal('CSOON'); });
+  check(await p.inputValue('#card-minpct') === '30', 'kart penceresinde asgari oranı');
+  await p.evaluate(() => closeModal('card-modal'));
   await p.evaluate(() => { switchTab('tab-sales', true); openModal('sale-modal'); });
   await p.fill('#sale-customer', 'Banka Müşteri');
   await p.locator('#sale-items-container .row-prod').first().fill('Marul'); await p.locator('#sale-items-container .row-qty').first().fill('2'); await p.locator('#sale-items-container .row-price').first().fill('50');

@@ -293,6 +293,7 @@ function renderTodayCard(open) {
     due ? item('td-warn', 'fa-clock', 'Sipariş zamanı gelen müşteri', due, "switchTab('tab-orders',true)") : '',
     lap ? item('td-risk', 'fa-user-clock', 'Uzun süredir almayan müşteri', lap, "switchTab('tab-orders',true)") : '',
     risky ? item('td-risk', 'fa-triangle-exclamation', `Borcu ${RISK_DAYS} günü ya da limiti geçen müşteri`, risky, "switchTab('tab-reports',true)") : '',
+    ...cardAlerts().filter(a => a.k !== 'fee' || +today.slice(8) <= 7).map(a => item(a.k === 'late' ? 'td-risk' : 'td-warn', a.k === 'fee' ? 'fa-receipt' : 'fa-credit-card', esc(a.text), '', "switchTab('tab-cards',true)")),
     ...alerts.map(a => item('td-warn', 'fa-chart-line', esc(marginText(a)), '', "switchTab('tab-tables',true)"))].filter(Boolean);
   el.innerHTML = rows.length ? '<h3>Bugün yapılacaklar</h3>' + rows.join('') : '';
   el.classList.toggle('hidden', !rows.length);

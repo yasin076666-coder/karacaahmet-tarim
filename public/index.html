@@ -225,9 +225,9 @@
 
     <!-- SEKME: KARTLAR -->
     <div id="tab-cards" class="tab-content space-y-3 hidden">
-      <div id="cards-sum" class="hidden bg-white rounded-2xl border border-slate-200 p-3 grid grid-cols-3 gap-2 text-center text-[11px]"></div>
-      <button onclick="openCardModal()" class="w-full bg-violet-600 active:bg-violet-700 text-white py-2.5 rounded-2xl text-xs font-bold shadow-sm">+ Kart Ekle</button>
-      <div id="cards-list" class="space-y-2.5"></div>
+      <div id="cards-sum" class="hidden ks"></div>
+      <button onclick="openCardModal()" class="kc-add"><i class="fa-solid fa-plus"></i> Kart Ekle</button>
+      <div id="cards-list" class="kc-list"></div>
     </div>
 
     <!-- SEKME 4: CARİ & RAPORLAR -->
@@ -526,6 +526,10 @@
           <input type="number" min="1" max="31" id="card-cut" placeholder="İsteğe bağlı" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
         <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Kart Limiti (₺)</label>
           <input type="number" min="0" step="any" inputmode="decimal" id="card-limit" placeholder="İsteğe bağlı" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
+        <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Asgari Ödeme (%)</label>
+          <input type="number" min="1" max="100" step="any" inputmode="decimal" id="card-minpct" placeholder="Boş: %20 / %40" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"></div>
+        <div><label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Yıllık Aidat Ayı</label>
+          <select id="card-fee" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs"><option value="">Yok</option><option value="1">Ocak</option><option value="2">Şubat</option><option value="3">Mart</option><option value="4">Nisan</option><option value="5">Mayıs</option><option value="6">Haziran</option><option value="7">Temmuz</option><option value="8">Ağustos</option><option value="9">Eylül</option><option value="10">Ekim</option><option value="11">Kasım</option><option value="12">Aralık</option></select></div>
       </div>
       <div class="flex gap-2 pt-1">
         <button type="button" onclick="closeModal('card-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
@@ -537,26 +541,27 @@
   <!-- MODAL: KART ÖDEMESİ -->
   <div id="cardpay-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs">
-      <h3 class="font-bold text-sm text-violet-700">Kart Borcu Öde</h3>
+      <h3 id="cp-title" class="font-bold text-sm text-violet-700">Kart Borcu Öde</h3>
+      <p id="cp-refund-info" class="text-slate-500" style="display:none">Bankanın karta geri yatırdığı tutar. Kart borcundan düşer, kasadan para çıkmaz.</p>
       <div class="bg-slate-50 p-3 rounded-xl space-y-1">
         <div class="flex justify-between text-slate-500"><span>Kart:</span><span id="cp-name" class="font-bold text-slate-800"></span></div>
         <div class="flex justify-between text-slate-500"><span>Güncel Borç:</span><span id="cp-debt" class="font-bold text-rose-600"></span></div>
-        <div id="cp-stmt-row" class="flex justify-between text-slate-500"><span>Kesilen ekstre borcu:</span><span id="cp-stmt" class="font-bold text-slate-800"></span></div>
+        <div id="cp-stmt-row" class="cp-payonly flex justify-between text-slate-500"><span>Kesilen ekstre borcu:</span><span id="cp-stmt" class="font-bold text-slate-800"></span></div>
       </div>
-      <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Ödenen Tutar (₺)</label>
+      <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Tutar (₺)</label>
         <div class="flex gap-2">
           <input type="number" step="any" min="0" id="cp-amount" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold">
-          <button type="button" onclick="cpFill('all')" class="text-[11px] bg-slate-100 px-3 rounded-lg font-medium whitespace-nowrap">Tamamı</button>
+          <button type="button" onclick="cpFill('all')" class="cp-payonly text-[11px] bg-slate-100 px-3 rounded-lg font-medium whitespace-nowrap">Tamamı</button>
         </div>
-        <div id="cp-quick" class="flex flex-wrap gap-1.5 mt-1.5"></div></div>
+        <div id="cp-quick" class="cp-payonly flex flex-wrap gap-1.5 mt-1.5"></div></div>
       <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Not</label>
         <input type="text" id="cp-note" maxlength="80" placeholder="Örn: Asgari ödendi" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"></div>
-      <label class="flex items-center gap-2 font-semibold text-slate-700"><input type="checkbox" id="cp-bank"> 🏦 Bankadan ödendi (işaretsizse nakit)</label>
+      <label class="cp-payonly flex items-center gap-2 font-semibold text-slate-700"><input type="checkbox" id="cp-bank"> 🏦 Bankadan ödendi (işaretsizse nakit)</label>
       <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Ödeme Tarihi</label>
         <input type="date" id="cp-date" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs"></div>
       <div class="flex gap-2 pt-1">
         <button type="button" onclick="closeModal('cardpay-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
-        <button type="button" onclick="saveCardPay()" class="w-1/2 py-2 text-white bg-violet-600 rounded-xl font-bold">Ödemeyi Kaydet</button>
+        <button type="button" onclick="saveCardPay()" class="w-1/2 py-2 text-white bg-violet-600 rounded-xl font-bold">Kaydet</button>
       </div>
     </div>
   </div>

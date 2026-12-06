@@ -41,6 +41,8 @@ function openCardModal(id) {
   document.getElementById('card-due').value = c ? c.dueDay : '';
   document.getElementById('card-cut').value = c && c.cutDay ? c.cutDay : '';
   document.getElementById('card-limit').value = c && c.limit ? c.limit : '';
+  document.getElementById('card-minpct').value = c && c.minPct ? c.minPct : '';
+  document.getElementById('card-fee').value = c && c.feeMonth ? c.feeMonth : '';
   document.getElementById('card-modal-title').textContent = c ? 'Kartı Düzenle' : 'Yeni Kart Ekle';
   document.getElementById('card-modal').style.display = 'flex';
 }
@@ -51,7 +53,9 @@ function saveCard() {
   if (!(due >= 1 && due <= 31)) return alert('Son ödeme gününü 1-31 arası girin.');
   const cut = Math.round(num(document.getElementById('card-cut').value)), lim = round2(num(document.getElementById('card-limit').value));
   if (cut && !(cut >= 1 && cut <= 31)) return alert('Hesap kesim gününü 1-31 arası girin.');
-  const extra = c => { if (cut) c.cutDay = cut; else delete c.cutDay; if (lim > 0) c.limit = lim; else delete c.limit; };
+  const mp = round2(num(document.getElementById('card-minpct').value)), fee = Math.round(num(document.getElementById('card-fee').value));
+  if (mp && !(mp > 0 && mp <= 100)) return alert('Asgari ödeme oranını 1-100 arası girin.');
+  const extra = c => { if (cut) c.cutDay = cut; else delete c.cutDay; if (lim > 0) c.limit = lim; else delete c.limit; if (mp) c.minPct = mp; else delete c.minPct; if (fee) c.feeMonth = fee; else delete c.feeMonth; };
   const cur = document.getElementById('expense-card').value;
   let id = editingCard;
   if (id) { const c = cards.find(x => x.id === id); c.name = name; c.dueDay = due; extra(c); fillCardSelect(cur); }
@@ -63,24 +67,29 @@ function deleteCard(id) {
   if (!confirm('Kart silinsin mi?')) return;
   cards = cards.filter(c => c.id !== id); saveAll(); applyFilters();
 }
-function openCardPay(id) {
-  cardPayId = id;
+let cardRefund = false;
+function openCardPay(id, refund) {
+  cardPayId = id; cardRefund = !!refund;
+  document.getElementById('cp-title').textContent = refund ? 'Karta İade Ekle' : 'Kart Borcu Öde';
+  document.getElementById('cp-refund-info').style.display = refund ? '' : 'none';
+  document.querySelectorAll('.cp-payonly').forEach(x => { x.style.display = refund ? 'none' : ''; });
   document.getElementById('cp-name').textContent = cardName(id);
   document.getElementById('cp-debt').textContent = formatMoney(cardBal(id));
   const c = cards.find(x => x.id === id), sd = cardStmtDebt(c);
   document.getElementById('cp-stmt-row').style.display = sd === null ? 'none' : 'flex';
   if (sd !== null) document.getElementById('cp-stmt').textContent = formatMoney(sd);
-  document.getElementById('cp-amount').value = (sd !== null ? sd : Math.max(0, cardBal(id))) || '';
+  document.getElementById('cp-amount').value = refund ? '' : (sd !== null ? sd : Math.max(0, cardBal(id))) || '';
   document.getElementById('cp-note').value = ''; document.getElementById('cp-bank').checked = false;
   const q = (t, fn) => `<button type="button" onclick="${fn}" class="px-2 py-1 rounded-lg bg-violet-50 text-violet-800 font-semibold">${t}</button>`;
   document.getElementById('cp-quick').innerHTML = (sd !== null && sd > 0.005 ? q('Ekstre borcu', "cpFill('stmt')") + q('Asgari', "cpFill('min')") : '') + q('Not: Asgari ödendi', "cpNote('Asgari ödendi')") + q('Not: Tamamı kapatıldı', "cpNote('Tamamı kapatıldı')");
   document.getElementById('cp-date').value = getTodayString();
   document.getElementById('cardpay-modal').style.display = 'flex';
+  if (refund) document.getElementById('cp-amount').focus();
 }
 function saveCardPay() {
   const amt = parseFloat(document.getElementById('cp-amount').value);
   if (!(amt > 0)) return alert('Geçerli bir tutar girin.');
-  cardPays.push({ id: newId('CP'), cardId: cardPayId, date: validDate(document.getElementById('cp-date').value), amount: round2(amt), note: document.getElementById('cp-note').value.trim(), ...(document.getElementById('cp-bank').checked ? { via: 'banka' } : {}) });
+  cardPays.push({ id: newId('CP'), cardId: cardPayId, date: validDate(document.getElementById('cp-date').value), amount: round2(amt), note: document.getElementById('cp-note').value.trim(), ...(cardRefund ? { refund: 1 } : document.getElementById('cp-bank').checked ? { via: 'banka' } : {}) });
   saveAll(); closeModal('cardpay-modal'); applyFilters();
 }
 
@@ -102,35 +111,41 @@ function renderExtras(fExp, fSal, fPur) {
   document.getElementById('stat-net-profit').textContent = (net >= 0 ? '+' : '') + formatMoney(net);
   document.getElementById('stat-net-profit').className = `text-lg font-bold ${net >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
   document.getElementById('stat-card-debt').textContent = formatMoney(cards.reduce((a, c) => a + Math.max(0, cardBal(c.id)), 0));
-  const due = [];
   renderCardsSum();
-  document.getElementById('cards-list').innerHTML = cards.length ? cards.slice().sort((a, b) => nextDue(a).days - nextDue(b).days).map(c => {
-    const bal = cardBal(c.id), fut = cardCharges(c.id, true), nd = nextDue(c), warn = bal > 0.005 && nd.days <= 3, cid = esc(c.id);
-    if (warn) due.push(`${esc(c.name)}: ${nd.days === 0 ? 'bugün son ödeme günü' : nd.days + ' gün kaldı'} (${formatMoney(bal)})`);
-    return `<div class="bg-white p-3.5 rounded-2xl border ${warn ? 'border-amber-300' : 'border-slate-200'} shadow-sm space-y-2">
-      <div class="flex justify-between items-start gap-2">
-        <div><h4 class="font-bold text-sm text-slate-800 break-words">💳 ${esc(c.name)}</h4>
-          <p class="text-[11px] ${warn ? 'text-amber-700 font-semibold' : 'text-slate-500'}">Son ödeme: ayın ${c.dueDay}. günü · ${nd.days === 0 ? 'bugün' : nd.days + ' gün kaldı'}</p>
-          ${fut > 0.005 ? `<p class="text-[11px] text-violet-700">Bekleyen taksitler: <b>${formatMoney(fut)}</b></p><p class="text-[11px] text-slate-500">${instMonths(c.id).slice(0, 3).map(m => `${m.label}: <b>${formatMoney(m.amount)}</b>`).join(' · ')}</p>` : ''}
-          ${(sd => sd === null ? '' : `<p class="text-[11px] text-slate-600">Kesilen ekstre: <b>${formatMoney(sd)}</b> · Bu dönem: <b>${formatMoney(round2(Math.max(0, bal) - sd))}</b></p>`)(cardStmtDebt(c))}</div>
-        <div class="text-right shrink-0"><span class="text-[10px] text-slate-400 block">Güncel Borç</span>
-          <span class="text-base font-bold ${bal > 0.005 ? 'text-violet-700' : 'text-slate-400'}">${formatMoney(bal)}</span></div>
+  const alerts = cardAlerts();
+  document.getElementById('cards-list').innerHTML = cards.length ? cards.slice().sort((a, b) => nextDue(a).days - nextDue(b).days).map((c, i) => {
+    const bal = cardBal(c.id), fut = cardCharges(c.id, true), nd = nextDue(c), sd = cardStmtDebt(c), cid = esc(c.id);
+    const my = alerts.filter(x => x.c === c), late = my.find(x => x.k === 'late'), soon = my.find(x => x.k === 'due');
+    const u = round2(Math.max(0, bal) + fut), pct = c.limit ? Math.min(100, Math.max(0, u / c.limit * 100)) : 0;
+    const kv = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
+    const cats = cardCats(c.id), months = instMonths(c.id);
+    return `<div class="kc${late ? ' kc-late' : soon ? ' kc-soon' : ''}">
+      <div class="kc-face kc-c${i % 4}">
+        <div class="kc-row"><b class="kc-name">${esc(c.name)}</b><span class="kc-chip">${nd.days === 0 ? 'Bugün son gün' : formatDate(toDateStr(nd.date)) + ' · ' + nd.days + ' gün'}</span></div>
+        <div class="kc-debt"><small>Güncel borç</small><strong>${formatMoney(bal)}</strong></div>
+        ${c.limit ? `<div class="kc-bar"><i class="${pct > 90 ? 'kc-bar-hot' : ''}" style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="kc-lim">Limit ${formatMoney(c.limit)} · kalan <b>${formatMoney(round2(c.limit - u))}</b></div>` : ''}
       </div>
-      ${c.limit ? (u => `<div><div class="h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${u / c.limit > 0.9 ? 'bg-rose-500' : 'bg-violet-500'}" style="width:${Math.min(100, Math.max(0, u / c.limit * 100)).toFixed(1)}%"></div></div>
-        <p class="text-[11px] text-slate-500 mt-0.5">Limit ${formatMoney(c.limit)} · kullanılan ${formatMoney(u)} · <b class="${c.limit - u < 0 ? 'text-rose-600' : 'text-emerald-700'}">kalan ${formatMoney(round2(c.limit - u))}</b></p></div>`)(round2(Math.max(0, bal) + fut)) : ''}
-      <div class="pt-2 border-t border-slate-100 flex justify-between items-center text-xs">
-        <div class="flex gap-1">
-          <button onclick="openStatement('card','${cid}')" class="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-700">Ekstre</button>
-          <button onclick="cardExpense('${cid}')" class="px-2.5 py-1 rounded-lg font-semibold bg-violet-50 text-violet-800">+ Gider</button>
-          <button onclick="openCardModal('${cid}')" aria-label="Kartı düzenle" class="text-slate-400 hover:text-indigo-500 px-2"><i class="fa-regular fa-pen-to-square"></i></button>
-          <button onclick="deleteCard('${cid}')" aria-label="Kartı sil" class="text-slate-400 hover:text-rose-500 px-1"><i class="fa-regular fa-trash-can"></i></button>
-        </div>
-        <button onclick="openCardPay('${cid}')" class="px-3 py-1 rounded-lg font-bold bg-violet-100 text-violet-800">+ Borç Öde</button>
+      ${my.map(x => `<div class="kc-alert kc-a-${x.k}"><i class="fa-solid ${x.k === 'late' ? 'fa-circle-exclamation' : x.k === 'fee' ? 'fa-receipt' : 'fa-bell'}"></i>${esc((t => t.charAt(0).toLocaleUpperCase('tr-TR') + t.slice(1))(x.text.slice(c.name.length + 2)))}</div>`).join('')}
+      <div class="kc-kv">${sd !== null ? kv('Kesilen ekstre', formatMoney(sd)) + kv('Bu dönem', formatMoney(round2(Math.max(0, bal) - sd))) : kv('Son ödeme', 'Ayın ' + c.dueDay + '. günü')}${kv('Bekleyen taksit', formatMoney(fut))}</div>
+      ${months.length ? `<div class="kc-line"><span>Taksitler</span>${months.slice(0, 3).map(m => `${m.label.split(' ')[0]} <b>${formatMoney(m.amount)}</b>`).join(' · ')}</div>` : ''}
+      ${cats.length ? `<div class="kc-line"><span>Bu ay</span>${cats.slice(0, 3).map(x => `${esc(x.cat)} <b>${formatMoney(x.amount)}</b>`).join(' · ')}</div>` : ''}
+      <div class="kc-acts">
+        <button type="button" class="kc-btn kc-pay" onclick="openCardPay('${cid}')">Öde</button>
+        <button type="button" class="kc-btn" onclick="cardExpense('${cid}')">+ Harcama</button>
+        <button type="button" class="kc-btn" onclick="openStatement('card','${cid}')">Ekstre</button>
+        <details class="kc-more"><summary class="kc-btn" aria-label="Diğer işlemler"><i class="fa-solid fa-ellipsis"></i></summary>
+          <div class="kc-menu">
+            <button type="button" onclick="this.closest('details').open=false;cardCompare('${cid}')"><i class="fa-solid fa-scale-balanced"></i> Bankayla karşılaştır</button>
+            <button type="button" onclick="this.closest('details').open=false;openCardPay('${cid}',1)"><i class="fa-solid fa-rotate-left"></i> İade ekle</button>
+            <button type="button" onclick="this.closest('details').open=false;openCardModal('${cid}')"><i class="fa-regular fa-pen-to-square"></i> Kartı düzenle</button>
+            <button type="button" class="kc-del" onclick="this.closest('details').open=false;deleteCard('${cid}')"><i class="fa-regular fa-trash-can"></i> Kartı sil</button>
+          </div></details>
       </div></div>`;
-  }).join('') : '<div class="bg-white p-8 rounded-2xl text-center text-slate-400 text-xs border border-slate-200">Henüz kart eklenmedi. "+ Kart Ekle" ile başlayın.</div>';
-  const bn = document.getElementById('card-banner');
-  bn.innerHTML = due.length ? '💳 <b>Kart ödeme günü yaklaşıyor:</b><br>' + due.join('<br>') : '';
-  bn.classList.toggle('hidden', !due.length);
+  }).join('') : '<div class="kc-empty"><i class="fa-regular fa-credit-card"></i><b>Henüz kart yok</b><span>"+ Kart Ekle" ile kredi kartınızı ekleyin; ödeme günü yaklaşınca uyarı verir.</span></div>';
+  const bn = document.getElementById('card-banner'), warn = alerts.filter(x => x.k !== 'fee');
+  bn.innerHTML = warn.length ? '💳 <b>Kart ödemeleri:</b><br>' + warn.map(x => esc(x.text)).join('<br>') : '';
+  bn.classList.toggle('hidden', !warn.length);
 
   const agg = (list, key, kind) => {
     const m = {};
@@ -176,7 +191,7 @@ function stmtAllRows(kind, ref) {
       const en = expEntries(e);
       en.forEach((x, k) => { if (x.date <= getTodayString()) rows.push({ date: x.date, desc: e.category + (e.desc ? ' - ' + e.desc : '') + (en.length > 1 ? ` (${k + 1}/${en.length}. taksit)` : ''), inc: x.amount, dec: 0 }); });
     });
-    cardPays.filter(p => p.cardId === ref).forEach(p => rows.push({ date: p.date, desc: 'Kart ödemesi' + (p.note ? ' (' + p.note + ')' : '') + (p.via === 'banka' ? ' · banka' : ''), inc: 0, dec: p.amount, del: ['cp', p.id] }));
+    cardPays.filter(p => p.cardId === ref).forEach(p => rows.push({ date: p.date, desc: (p.refund ? 'İade' : 'Kart ödemesi') + (p.note ? ' (' + p.note + ')' : '') + (p.via === 'banka' ? ' · banka' : ''), inc: 0, dec: p.amount, del: ['cp', p.id] }));
   } else {
     const isC = kind === 'customer', key = (partyNames[kind][ref] || '').toLowerCase();
     (isC ? sales : purchases).filter(r => (isC ? r.customer : r.supplier).trim().toLowerCase() === key).forEach(r => {
@@ -857,16 +872,60 @@ function renderCardsSum() {
   const el = document.getElementById('cards-sum'); if (!el) return;
   el.classList.toggle('hidden', !cards.length); if (!cards.length) return;
   const debt = round2(cards.reduce((a, c) => a + Math.max(0, cardBal(c.id)), 0)), fut = round2(cards.reduce((a, c) => a + cardCharges(c.id, true), 0));
-  const near = cards.filter(c => cardBal(c.id) > 0.005).map(c => ({ c, nd: nextDue(c) })).sort((a, b) => a.nd.days - b.nd.days)[0];
-  const box = (l, v, cls = 'text-slate-800') => `<div><div class="text-slate-400">${l}</div><div class="font-bold text-sm ${cls}">${v}</div></div>`;
-  el.innerHTML = box('Toplam güncel borç', formatMoney(debt), 'text-violet-700') + box('Bekleyen taksit', formatMoney(fut))
-    + box('En yakın ödeme', near ? `${formatDate(toDateStr(near.nd.date))}<div class="text-[10px] font-normal text-slate-500">${esc(near.c.name)}</div>` : '—');
+  const near = cards.filter(c => cardDueAmt(c) > 0.005).map(c => ({ c, nd: nextDue(c) })).sort((a, b) => a.nd.days - b.nd.days)[0];
+  el.innerHTML = `<div class="ks-main"><small>Toplam güncel borç</small><strong>${formatMoney(debt)}</strong></div>
+    <div class="ks-sub"><div><small>Bekleyen taksit</small><b>${formatMoney(fut)}</b></div>
+    <div><small>En yakın ödeme</small><b>${near ? formatDate(toDateStr(near.nd.date)) : '—'}</b>${near ? `<em>${esc(near.c.name)}</em>` : ''}</div></div>`;
 }
-// Asgari ödeme: limit 50.000 ₺ altı %20, üstü %40 (bankanın ekstresindeki tutar esastır)
+// Asgari ödeme: karta yazılan oran; yoksa limit 50.000 ₺ altı %20, üstü %40 (bankanın ekstresindeki tutar esastır)
+const minRate = c => c.minPct ? c.minPct / 100 : c.limit >= 50000 ? 0.4 : 0.2;
 function cpFill(k) {
   const c = cards.find(x => x.id === cardPayId), sd = cardStmtDebt(c) || 0, el = document.getElementById('cp-amount');
-  el.value = k === 'all' ? Math.max(0, cardBal(cardPayId)) : k === 'stmt' ? sd : round2(sd * (c.limit >= 50000 ? 0.4 : 0.2));
+  el.value = k === 'all' ? Math.max(0, cardBal(cardPayId)) : k === 'stmt' ? sd : round2(sd * minRate(c));
   cpNote(k === 'min' ? 'Asgari ödendi' : k === 'all' ? 'Tamamı kapatıldı' : 'Ekstre borcu ödendi');
 }
 function cpNote(t) { document.getElementById('cp-note').value = t; }
+// Kart menüsü dışına dokununca kapanır
+document.addEventListener('click', e => document.querySelectorAll('.kc-more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 function cardExpense(id) { openModal('expense-modal'); setExpMethod('card'); fillCardSelect(id); }
+
+// Son ödeme günü geçmiş ve o dönemin ekstresi tam ödenmemişse gecikmiş tutar.
+// Kesim günü yoksa kesim, son ödeme gününden 10 gün önce sayılır (bankaların çoğunda böyle).
+function cardLate(c) {
+  const t = getTodayString(), td = new Date(t + 'T12:00'), mk = (y, m, d) => new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate()), 12);
+  let due = mk(td.getFullYear(), td.getMonth(), c.dueDay); if (toDateStr(due) >= t) due = mk(td.getFullYear(), td.getMonth() - 1, c.dueDay);
+  let cut;
+  if (c.cutDay) { cut = mk(due.getFullYear(), due.getMonth(), c.cutDay); if (cut >= due) cut = mk(due.getFullYear(), due.getMonth() - 1, c.cutDay); }
+  else { cut = new Date(due); cut.setDate(cut.getDate() - 10); }
+  const cs = toDateStr(cut), ch = expenses.filter(e => e.method === 'card' && e.cardId === c.id).reduce((a, e) => a + expEntries(e).filter(x => x.date <= cs).reduce((b, x) => b + x.amount, 0), 0);
+  return { amount: round2(Math.max(0, ch - cardPays.filter(p => p.cardId === c.id).reduce((a, p) => a + p.amount, 0))), due: toDateStr(due) };
+}
+// Ödenecek tutar: kesilen ekstre (kesim günü varsa) ya da güncel borç
+function cardDueAmt(c) { const sd = cardStmtDebt(c); return sd === null ? Math.max(0, cardBal(c.id)) : sd; }
+// Kart uyarıları (ana ekran, kart sekmesi): gecikmiş ödeme, yaklaşan ödeme (3 gün), yıllık aidat ayı
+function cardAlerts() {
+  const m = new Date(getTodayString() + 'T12:00').getMonth() + 1, out = [];
+  cards.forEach(c => {
+    const late = cardLate(c), nd = nextDue(c), amt = cardDueAmt(c);
+    if (late.amount > 0.005) out.push({ c, k: 'late', text: `${c.name}: ödeme günü geçti, ${formatMoney(late.amount)} ödenmemiş` });
+    else if (amt > 0.005 && nd.days <= 3) out.push({ c, k: 'due', text: `${c.name}: ${nd.days === 0 ? 'bugün son ödeme günü' : 'son ödemeye ' + nd.days + ' gün'} (${formatMoney(amt)})` });
+    if (c.feeMonth === m) out.push({ c, k: 'fee', text: `${c.name}: bu ay yıllık kart aidatı ayı` });
+  });
+  return out;
+}
+// Bu ayki kart harcamaları türe göre: [{cat, amount}]
+function cardCats(id) {
+  const t = getTodayString(), mo = t.slice(0, 7), m = {};
+  expenses.filter(e => e.method === 'card' && e.cardId === id).forEach(e => expEntries(e).forEach(x => { if (x.date.slice(0, 7) === mo && x.date <= t) m[e.category] = round2((m[e.category] || 0) + x.amount); }));
+  return Object.entries(m).map(([cat, amount]) => ({ cat, amount })).sort((a, b) => b.amount - a.amount);
+}
+// Bankanın ekstresindeki tutarla defteri karşılaştır
+function cardCompare(id) {
+  const c = cards.find(x => x.id === id), mine = cardDueAmt(c), lbl = c.cutDay ? 'kesilen ekstre' : 'güncel borç';
+  const v = prompt(`${c.name}\nBankanın ekstresindeki borç tutarını yazın (₺):\n(Defterde ${lbl}: ${formatMoney(mine)})`); if (v === null) return;
+  // 1.250,50 / 1250,5 / 1.250 / 1250.5 hepsi okunur (noktadan sonra tam 3 hane binlik sayılır)
+  const w = String(v).trim(), bank = num(w.includes(',') ? w.replace(/\./g, '').replace(',', '.') : /\.\d{3}$/.test(w) ? w.replace(/\./g, '') : w); if (!(bank >= 0) || String(v).trim() === '') return alert('Geçerli bir tutar yazın.');
+  const diff = round2(bank - mine);
+  alert(Math.abs(diff) < 0.01 ? `Tutarlar aynı ✓\nBanka ve defter: ${formatMoney(bank)}`
+    : `Banka: ${formatMoney(bank)}\nDefter: ${formatMoney(mine)}\nFark: ${formatMoney(Math.abs(diff))}\n\n` + (diff > 0 ? 'Bankada daha fazla borç var: defterde yazılmamış bir harcama, faiz ya da ücret olabilir. "+ Harcama" ile ekleyin.' : 'Defterde daha fazla borç var: yazılmamış bir ödeme ya da iade olabilir. "Öde" ya da "İade" ile ekleyin.'));
+}

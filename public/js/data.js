@@ -117,10 +117,12 @@ function normCard(c) {
   const r = { id: safeId(c.id, 'C'), name: String(c.name || 'Kart'), dueDay: Math.min(31, Math.max(1, Math.round(num(c.dueDay)) || 1)) };
   if (num(c.cutDay) >= 1) r.cutDay = Math.min(31, Math.round(num(c.cutDay)));   // hesap kesim günü (isteğe bağlı)
   if (num(c.limit) > 0) r.limit = round2(num(c.limit));
+  if (num(c.minPct) > 0) r.minPct = Math.min(100, round2(num(c.minPct)));   // karta özel asgari ödeme oranı (%)
+  if (num(c.feeMonth) >= 1) r.feeMonth = Math.min(12, Math.round(num(c.feeMonth)));   // yıllık aidat ayı
   return r;
 }
 function normCardPay(x) {
-  return { id: safeId(x.id, 'CP'), cardId: String(x.cardId || '').replace(/[^\w-]/g, ''), date: validDate(x.date), amount: num(x.amount), note: String(x.note || ''), ...(x.via === 'banka' ? { via: 'banka' } : {}) };
+  return { id: safeId(x.id, 'CP'), cardId: String(x.cardId || '').replace(/[^\w-]/g, ''), date: validDate(x.date), amount: num(x.amount), note: String(x.note || ''), ...(x.via === 'banka' ? { via: 'banka' } : {}), ...(x.refund ? { refund: 1 } : {}) };
 }
 // Fire: qty stoktan düşen miktar (sayımda fazla çıkarsa eksi olabilir)
 function normWaste(x) {
