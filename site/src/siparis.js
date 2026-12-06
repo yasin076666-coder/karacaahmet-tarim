@@ -37,7 +37,7 @@ function make(tag, text, className) {
   return element;
 }
 
-const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+const source = (new URLSearchParams(location.search).get('utm_source') || '').toLowerCase();
 const referrer = document.referrer ? new URL(document.referrer).hostname : '';
 if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
 else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
@@ -70,6 +70,8 @@ function updateCounts() {
   const total = [...cart.values()].reduce((sum, count) => sum + count, 0);
   const sum = estimate();
   formCount.textContent = cart.size ? cart.size + ' ürün çeşidi · ' + total + ' paket' + (sum ? ' · ' + tl(sum) : '') : '';
+  const cbar = document.querySelector('[data-cart-link]');
+  if (cbar) cbar.hidden = cart.size === 0;   // sepet boşken alttaki çubuk görünmez
   const bar = document.querySelector('[data-cart-link] .cb-total');   // alttaki sabit çubuk
   if (bar) {
     bar.textContent = cart.size ? (sum ? tl(sum) : total + ' paket') : 'Sepet';
@@ -139,7 +141,9 @@ function renderCart() {
     browse.href = '#urunler';
     rows.push(make('p', 'Sepetiniz boş.', 'muted'), browse);
   }
-  orderLines.replaceChildren(...rows);
+  orderLines.textContent = '';   // replaceChildren: iOS 14 öncesinde yok
+  orderLines.append(...rows);
+  orderLines.classList.toggle('empty', cart.size === 0);
   updateCounts();
   orderDetails.hidden = cart.size === 0;
   orderDetails.disabled = cart.size === 0;
@@ -154,7 +158,7 @@ for (const card of cards) {
     input.value = Math.min(maxQuantity, Math.max(1, (input.valueAsNumber || 0) + delta));
   }
   card.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { setCount(card.dataset.product, Number(b.dataset.preset)); liveStatus.textContent = products.get(card.dataset.product).name + ': ' + b.dataset.preset + ' poşet'; }));
-  card.querySelector('[data-custom]')?.addEventListener('click', () => { const c = card.querySelector('.feat-custom'); c.hidden = false; c.querySelector('input').focus(); });
+  if (card.querySelector('[data-custom]')) card.querySelector('[data-custom]').addEventListener('click', () => { const c = card.querySelector('.feat-custom'); c.hidden = false; c.querySelector('input').focus(); });
   card.querySelector('[data-less]').addEventListener('click', () => changeAmount(-1));
   card.querySelector('[data-more]').addEventListener('click', () => changeAmount(1));
   input.addEventListener('input', () => input.setCustomValidity(''));
@@ -185,14 +189,14 @@ for (const card of cards) {
 const catalogSearch = document.querySelector('#catalog-search');
 let category = 'all';
 function filterProducts() {
-  const term = (catalogSearch?.value || '').trim().toLocaleLowerCase('tr');
+  const term = (catalogSearch && catalogSearch.value || '').trim().toLocaleLowerCase('tr');
   for (const card of cards) {
     const matches = category === 'all' || category === card.dataset.category || (category === 'new' && card.dataset.new === 'yes');
     card.hidden = !(matches && products.get(card.dataset.product).name.toLocaleLowerCase('tr').includes(term));
   }
   document.querySelector('#no-products').hidden = cards.some(card => !card.hidden);
 }
-catalogSearch?.addEventListener('input', filterProducts);
+if (catalogSearch) catalogSearch.addEventListener('input', filterProducts);
 for (const filter of filters) {
   filter.addEventListener('click', () => {
     category = filter.dataset.filter;
@@ -217,6 +221,14 @@ if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperC
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
+// Talep kodu (UUID v4). crypto.randomUUID iOS 15.4 / Chrome 92 öncesinde yok: aynı biçim getRandomValues ile
+function newOrderId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;   // sürüm 4, RFC 4122 varyantı
+  const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+}
 const FAR_DISTRICT = { Korkuteli: 'Korkuteli’ye', Döşemealtı: 'Döşemealtı’na' };   // sevkiyat günlü ilçeler (ek ilçeye göre değişir)
 function syncDistrict() {
   const other = districtInput.value === 'Diğer ilçe';
@@ -288,7 +300,7 @@ form.addEventListener('submit', event => {
     phone.reportValidity();
     return;
   }
-  orderKey.value = crypto.randomUUID();
+  orderKey.value = newOrderId();
   const district = read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district');
   const lines = [...cart].map(([id, count]) => {
     const product = products.get(id);
@@ -319,10 +331,10 @@ form.addEventListener('invalid', () => showSaved(false), true);
 renderCart();
 syncDistrict();
 // Alttaki çubuk: bilgiler kayıtlıysa doğrudan gönderir, değilse forma götürür
-document.querySelector('[data-cart-link]')?.addEventListener('click', event => {
-  if (quickSend()) { event.preventDefault(); form.requestSubmit(sendButton); }
+if (document.querySelector('[data-cart-link]')) document.querySelector('[data-cart-link]').addEventListener('click', event => {
+  if (quickSend()) { event.preventDefault(); form.requestSubmit ? form.requestSubmit(sendButton) : sendButton.click(); }   // requestSubmit: iOS 16 öncesinde yok
 });
-document.querySelector('[data-rules]')?.addEventListener('click', () => { const n = document.querySelector('#cutoff-note'); n.hidden = !n.hidden; });
+if (document.querySelector('[data-rules]')) document.querySelector('[data-rules]').addEventListener('click', () => { const n = document.querySelector('#cutoff-note'); n.hidden = !n.hidden; });
 // /siparis: form ekrandayken alttaki "Siparişi tamamla" çubuğu gizlenir (gönder düğmesinin üstüne binmesin)
 if (orderPage && 'IntersectionObserver' in window) {
   const bar = document.querySelector('.checkout-bar');
@@ -333,7 +345,7 @@ if (orderPage && 'IntersectionObserver' in window) {
 const need = document.querySelector('[data-need]');
 if (need) {
   const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
-  const per = Number((products.get(id)?.unit.match(/(\d+)\s*adet/i) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 12;
+  const per = Number(((products.get(id) && products.get(id).unit.match(/(\d+)\s*adet/i)) || [])[1]) || 10, perHead = Number(need.dataset.perHead) || 12;
   let n = 0;
   inp.addEventListener('input', () => {
     const daily = Math.min(5000, Math.max(0, Number(inp.value) || 0));

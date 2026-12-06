@@ -1,5 +1,6 @@
 :root {
-  color-scheme: light;
+  color-scheme: only light;   /* telefonun zorla karanlık modu renkleri bozmasın */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;   /* iPhone yatayda yazıyı büyütmesin */
   --pine: #10291d;
   --deep: #0b2016;
   --green: #21482f;
@@ -136,7 +137,7 @@ input, select, textarea {
   display: block; width: 100%; min-height: 2.8rem; padding: .5rem .64rem; border-radius: .45rem;
   border: 1px solid #b9c9b4; background: #fff; color: var(--ink); margin-top: .25rem; font-size: 1rem;
 }
-select { appearance: none; padding-right: 1.9rem; background-image: linear-gradient(45deg, transparent 50%, #284331 50%), linear-gradient(135deg, #284331 50%, transparent 50%); background-position: calc(100% - 15px) 54%, calc(100% - 10px) 54%; background-size: 5px 5px; background-repeat: no-repeat; }
+select { -webkit-appearance: none; appearance: none; padding-right: 1.9rem; background-image: linear-gradient(45deg, transparent 50%, #284331 50%), linear-gradient(135deg, #284331 50%, transparent 50%); background-position: calc(100% - 15px) 54%, calc(100% - 10px) 54%; background-size: 5px 5px; background-repeat: no-repeat; }
 textarea { resize: vertical; }
 .cart-line input { margin: 0; }
 #order-details > label { margin-top: .7rem; }
@@ -205,7 +206,7 @@ textarea { resize: vertical; }
   .facts-grid > div, .facts-grid > div:first-child { border: 0; border-bottom: 1px solid #cdd8bd; padding: .75rem 0; }
   .section-head { align-items: start; flex-direction: column; gap: .2rem; }
   .footer-row { align-items: start; flex-direction: column; justify-content: center; padding-block: 1.3rem; }
-  body:has(.mobile-actions) footer { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+  .mobile-actions ~ footer { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
   .mobile-actions {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem;
     position: fixed; z-index: 5; inset: auto 0 0; background: var(--deep); color: var(--white);
@@ -223,6 +224,9 @@ textarea { resize: vertical; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .topbar nav { gap: .4rem; font-size: .85rem; }
   .hero-actions .button { flex: 1 1 100%; }
+}
+@media (max-width: 310px) {   /* katlanır telefon dış ekranı, büyük yazı ayarı: menü logonun altına geçer */
+  .topbar { flex-wrap: wrap; row-gap: 0; padding-block: .35rem; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 
@@ -257,8 +261,8 @@ textarea { resize: vertical; }
 .stepper { display:inline-flex; align-items:center; border:1px solid #c6d5bd; border-radius:.55rem; overflow:hidden; background:#f6f8ee; }
 .stepper button { background:transparent; color:var(--ink); width:2.4rem; min-height:2.75rem; padding:0; font-size:1.2rem; border:0; }
 .stepper button:hover { background:#e4ead8; }
-.stepper input { width:2.4rem; min-height:2.75rem; padding:.2rem; text-align:center; font-weight:750; margin:0; border:0; border-radius:0; appearance:textfield; }
-.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { appearance:none; margin:0; }
+.stepper input { width:2.4rem; min-height:2.75rem; padding:.2rem; text-align:center; font-weight:750; margin:0; border:0; border-radius:0; -webkit-appearance:textfield; -moz-appearance:textfield; appearance:textfield; }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance:none; appearance:none; margin:0; }
 .cart-shortcut { font-size:.9rem; color:var(--green); font-weight:700; }
 .order-section { border:0; background:transparent; }
 .order-card { padding:clamp(1rem,2.5vw,2rem); border-top:4px solid var(--green); box-shadow:0 .7rem 2.2rem #10351c0d; }
@@ -266,8 +270,8 @@ textarea { resize: vertical; }
 .panel-title { display:flex; justify-content:space-between; align-items:center; color:var(--green); }
 .panel-title > svg { width:2rem; height:2rem; }
 .cart-count:not(:empty) { margin-bottom:.4rem; font-size:.9rem; font-weight:650; color:var(--muted); }
-#order-lines:has(>a) { background:#f1f5e9; border:1px dashed #b7c9ad; padding:1rem; border-radius:.65rem; }
-#order-lines:has(>a) a { display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:var(--green); }
+#order-lines.empty { background:#f1f5e9; border:1px dashed #b7c9ad; padding:1rem; border-radius:.65rem; }
+#order-lines.empty a { display:inline-flex; align-items:center; min-height:44px; font-weight:700; color:var(--green); }
 .delivery-hint { font-size:.9rem; margin:.5rem 0; color:var(--green); }
 .cart-line { grid-template-columns:minmax(0,1fr) 4.2rem auto; }
 .kitchens { padding-bottom:clamp(2.7rem,5vw,4.5rem); }
@@ -360,8 +364,8 @@ html { scroll-behavior:auto; }
 
 /* ===== /siparis — 4B açık premium ===== */
 :root { --op-bg: #f7f4ec; --op-card: #fffdf8; --op-ink: #13261a; --op-muted: #6a756b; --op-green: #173f2a; --op-gold: #b8924a; --op-gold-soft: #e2c98f; --op-line: #e7e1d3; --op-lime: #dcef9e; --op-shadow: 0 14px 34px #1a2e1f14; }
-body:has(.order-app) { background: var(--op-bg); color: var(--op-ink); overflow-x: clip; }
-body:has(.oa-foot) { min-height: 100vh; min-height: 100svh; }   /* kısa sayfada (Siparişlerim) altta koyu şerit kalmasın */
+.op-page { background: var(--op-bg); color: var(--op-ink); overflow-x: hidden; overflow-x: clip; }   /* has seçicisi yerine sınıf: eski Firefox/Safari'de de açık zemin */
+.op-fill { min-height: 100vh; min-height: 100svh; }   /* kısa sayfada (Siparişlerim) altta koyu şerit kalmasın */
 .op-wrap { width: min(100% - 2rem, 40rem); margin-inline: auto; }
 .op-top { background: var(--op-green); color: var(--op-card); }
 .op-bar { display: flex; align-items: center; gap: .8rem; min-height: 3.75rem; }
@@ -442,7 +446,7 @@ body:has(.oa-foot) { min-height: 100vh; min-height: 100svh; }   /* kısa sayfada
 /* alttaki çubuk */
 .checkout-bar { position: fixed; z-index: 30; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 38rem; margin-inline: auto;
   display: flex; align-items: center; gap: .6rem; padding: .6rem .6rem .6rem 1.1rem; border-radius: 1.1rem; background: var(--op-green); color: #fff; text-decoration: none; box-shadow: 0 14px 34px #173f2a55; animation: cb-in .25s ease-out; }
-.checkout-bar:has(#cart-count[hidden]), .checkout-bar.at-form { display: none; }
+.checkout-bar.at-form { display: none; }
 .cb-text { display: grid; }
 .cb-total { font-weight: 800; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .cb-text small { font-size: .75rem; opacity: .8; }

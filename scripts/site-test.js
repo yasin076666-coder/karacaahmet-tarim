@@ -247,6 +247,31 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('#info-fields').isVisible() && (await p.inputValue('[name=business]')) === 'Kor Ateş Döner', '"Düzenle" ile kayıtlı bilgiler açılıp değiştirilebiliyor');
   await ctx9.close();
 
+  console.log('9b) Eski tarayıcılar: randomUUID / requestSubmit / replaceChildren yok; çerez ve depolama kapalı');
+  { const old = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await old.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; delete Crypto.prototype.randomUUID; delete HTMLFormElement.prototype.requestSubmit; delete Element.prototype.replaceChildren; });
+    const o = await old.newPage(); const eo = []; o.on('pageerror', e => eo.push(e.message));
+    await o.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    check(await o.locator('.checkout-bar').isHidden(), 'sepet boşken alttaki çubuk gizli');
+    const ido = await placeOrder(o, 'kivircik-marul');
+    check(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(ido) && (await api(`${DOCS}/users/${OWNER}/orders/${ido}`, {}, true)).ok, 'randomUUID olmadan talep kodu üretildi, sipariş kaydedildi');
+    await o.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await o.click(`${K} [data-preset="1"]`);
+    await o.evaluate(() => scrollTo(0, 0)); await o.waitForTimeout(400); await o.click('[data-cart-link]'); await o.waitForSelector('#copy-text');
+    check(!!(await o.getAttribute('[data-saved]', 'data-saved')), 'requestSubmit olmadan alttaki çubuktan gönderildi');
+    check(eo.length === 0, 'eski tarayıcı benzetiminde sayfa hatası yok ' + eo.join(' | '));
+    await old.close();
+    const ns = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await ns.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080';
+      for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('Erişim engellendi', 'SecurityError'); } }); });
+    const q = await ns.newPage(); const eq = []; q.on('pageerror', e => eq.push(e.message));
+    await q.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    const idq = await placeOrder(q, 'kivircik-marul');
+    await q.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' });
+    check(!!idq && eq.length === 0 && (await q.locator('#my-orders').innerText()).includes('henüz sipariş verilmedi'), 'çerez/depolama kapalıyken sipariş gidiyor, Siparişlerim açılıyor ' + eq.join(' | '));
+    await ns.close();
+    const js = fs.readFileSync(path.join(ROOT, 'site/public/site.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'site/public/style.css'), 'utf8');
+    check(!/\?\.(?=[\w$([])|\?\?/.test(js) && !css.includes(':has('), "site.js'de ?. / ?? yok (eski tarayıcıda sözdizimi hatası), CSS'te :has( yok"); }
+
   console.log('10) Ana sayfa vitrini ve /siparis');
   const ctx10 = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx10.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
@@ -254,6 +279,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   p = await ctx10.newPage(); const e10 = []; p.on('pageerror', e => e10.push(e.message));
   await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
   await p.waitForFunction(() => document.querySelectorAll('.show-card').length === 2);
+  check(await p.evaluate(() => { scrollTo(0, 1e6); return [...document.querySelectorAll('.footer-links a')].pop().getBoundingClientRect().bottom <= document.querySelector('.mobile-actions').getBoundingClientRect().top; }), 'telefonda alt menünün son bağlantısı sabit çubuğun altında kalmıyor');
   check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis' && await p.locator('#order-form').count() === 0, 'ana sayfada sipariş formu yok; "Sipariş oluştur" /siparis\'e gidiyor');
   check((await p.locator('.show-card').first().textContent()).includes('165 ₺') && await p.locator('.show-card a[href="/siparis"]').count() === 2 && await p.locator('.how-steps li').count() === 3, 'vitrinde güncel fiyatlı ürünler, "Sipariş ver" bağlantıları ve 3 adım');
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
