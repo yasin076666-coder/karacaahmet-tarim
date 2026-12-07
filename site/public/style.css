@@ -463,6 +463,10 @@ html { scroll-behavior:auto; }
 .show-img { position: relative; aspect-ratio: 1.5; background: #e3ead5; display: grid; place-items: center; color: var(--green); }
 .show-img img { width: 100%; height: 100%; object-fit: cover; }
 .show-img .tag { position: absolute; top: .8rem; left: .8rem; }
+/* Bugün tükendi (defterden işaretlenir): ürün görünür, sepete eklenmez */
+.tag.out-tag { background: #8a3627; color: #fff; z-index: 1; }
+[data-out] .feat-img img, [data-out] .oi-img img, .show-card.out .show-img img { filter: grayscale(.7); opacity: .75; }
+[data-out] .presets button:disabled, [data-out] .oi-add:disabled, [data-out] [data-custom]:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 .show-body { display: flex; flex-direction: column; gap: .35rem; flex: 1; padding: 1rem 1.1rem 1.2rem; }
 .show-body h3 { font: 700 1.35rem/1.2 var(--serif); margin: 0; }
 .show-body .muted { margin: 0; }
@@ -527,6 +531,7 @@ html { scroll-behavior:auto; }
 .mo-top b { font-size: 1rem; }
 .mo-state { flex: none; font-size: .78rem; font-weight: 800; padding: .25rem .65rem; border-radius: 99px; background: #eef4e2; color: var(--op-green); }
 .mo-state.s-yeni { background: #fbf0d8; color: #7f5614; }
+.mo-state.s-yolda { background: #e3eef5; color: #1f4f6e; }
 .mo-state.s-teslim { background: var(--op-green); color: #fff; }
 .mo-state.s-iptal { background: #f3e2de; color: #8a3627; }
 .mo-lines { margin: .5rem 0; color: var(--op-muted); font-size: .9rem; }
@@ -558,3 +563,27 @@ html { scroll-behavior:auto; }
 .need-calc label { display: grid; gap: .35rem; margin-top: .7rem; font-size: .95rem; }
 .need-calc input { padding: .6rem .7rem; border: 1px solid #cfdcd2; border-radius: .7rem; font-size: 1rem; }
 .need-calc p { margin: .6rem 0; color: #33473a; }
+/* Haftalık düzenli sipariş: gün seçimi */
+#order-details > .wk-toggle { display: flex; min-height: 44px; margin-top: .5rem; font-size: .95rem; cursor: pointer; }
+.oa-panel .wk-toggle input { width: 1.25rem; min-height: 1.25rem; accent-color: var(--op-green); }
+.wk-days { margin-top: .15rem; }
+.oa-panel .wk-days legend { font-family: inherit; font-size: .9rem; font-weight: 700; line-height: 1.3; margin-bottom: .45rem; }
+.wk-chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .4rem; }
+.wk-chips label { position: relative; font-weight: 650; }
+.oa-panel .wk-chips input { position: absolute; inset: 0; opacity: 0; width: 100%; min-height: 0; height: 100%; margin: 0; cursor: pointer; }
+.wk-chips span { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--op-line); border-radius: .7rem; background: var(--op-card); color: var(--op-ink); }
+.wk-chips input:checked + span { background: var(--op-green); border-color: var(--op-green); color: #fff; }
+.wk-chips input:focus-visible + span { outline: 3px solid var(--op-gold); outline-offset: 2px; }
+.wk-err { margin: .45rem 0 0; color: #8a3627; font-size: .9rem; font-weight: 700; }
+#order-details .wk-days .fine { margin-block: .5rem 0; }
+.mo-weekly { margin: -.2rem 0 .5rem; color: var(--op-green); font-size: .9rem; font-weight: 650; }
+/* Ana ekrana ekle kartı (onay sayfası, Siparişlerim) */
+.install-hint { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; padding: .7rem .4rem .7rem .8rem; border: 1px solid var(--line); border-radius: 1rem; background: #f1f5e9; color: var(--ink); text-align: left; }
+.install-hint img { flex: none; width: 44px; height: 44px; border-radius: 10px; }
+.install-hint div { flex: 1; min-width: 0; }
+.install-hint b { display: block; font-size: .95rem; line-height: 1.3; }
+.install-hint p { margin: .15rem 0 0; font-size: .875rem; line-height: 1.4; color: var(--muted); }
+.ih-add { flex: none; min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 99px; background: var(--green); color: #fff; font-weight: 700; cursor: pointer; }
+.ih-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.ih-close svg { width: 20px; height: 20px; }
+.ih-close:hover { background: #e4ecd8; }

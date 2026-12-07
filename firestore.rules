@@ -45,15 +45,17 @@ service cloud.firestore {
     }
     function validSiteOrder(r, docId) {
       let d = r.data;
+      let wk = d.get('weekly', [1]);   // haftalık düzenli sipariş günleri (0 = pazar); yoksa geçerli sayılır
       return r.keys().hasOnly(['ownerUid', 'data', 'updatedAt']) && r.ownerUid == siteOwner() && r.updatedAt == request.time
         && d is map
-        && d.keys().hasOnly(['id', 'date', 'time', 'business', 'btype', 'contact', 'phone', 'district', 'source', 'note', 'lines', 'state', 'saleId', 'customer'])
+        && d.keys().hasOnly(['id', 'date', 'time', 'business', 'btype', 'contact', 'phone', 'district', 'source', 'note', 'lines', 'state', 'saleId', 'customer', 'weekly'])
         && d.keys().hasAll(['id', 'date', 'business', 'phone', 'lines', 'state'])
         && d.id == docId && d.state == 'yeni' && d.get('saleId', '') == '' && d.get('customer', '') == ''
         && d.date is string && d.date.size() == 10
         && d.business is string && d.business.size() > 0 && d.business.size() <= 100
         && shortStr(d.get('btype', ''), 40) && shortStr(d.get('contact', ''), 80) && shortStr(d.phone, 30)
         && shortStr(d.get('district', ''), 65) && shortStr(d.get('source', ''), 20) && shortStr(d.get('time', ''), 5) && shortStr(d.get('note', ''), 300)
+        && wk is list && wk.size() > 0 && wk.size() <= 7 && wk.hasOnly([0, 1, 2, 3, 4, 5, 6])
         && request.resource.data.data.lines is list && validLines(request.resource.data.data.lines);
     }
     match /users/{userId}/orders/{docId} {
@@ -69,7 +71,7 @@ service cloud.firestore {
       allow create, update: if canUse(siteOwner())
         && id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
         && request.resource.data.keys().hasOnly(['state', 'updatedAt'])
-        && request.resource.data.state in ['yeni', 'hazir', 'teslim', 'iptal']
+        && request.resource.data.state in ['yeni', 'hazir', 'yolda', 'teslim', 'iptal']
         && request.resource.data.updatedAt == request.time;
     }
 

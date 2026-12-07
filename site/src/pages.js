@@ -38,6 +38,7 @@ const icons = {
   basket: '<path d="m4 10 2 9h12l2-9H4Zm3 0 3-5m7 5-3-5m-4 8v3m4-3v3"/>',
   leaf: '<path d="M5 19c7 0 13-5 14-14C10 6 5 12 5 19Zm0 0 7-7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
@@ -57,6 +58,7 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
 <link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=__V__">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
@@ -66,11 +68,19 @@ ${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" c
 
 // Günlük fiyat: "150 ₺ (adet 15 ₺)". Adet sayısı birimden okunur ("1 poşet · 10 adet").
 const tl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
+// Ana ekrana ekle kartı (cloud.js doldurur: Android'de "Ekle" düğmesi, iPhone'da Paylaş → Ana Ekrana Ekle tarifi; yüklüyse ya da kapatıldıysa gizli)
+const installHint = `<aside class="install-hint" id="install-hint" hidden><img src="/apple-touch-icon.png" width="44" height="44" alt=""><div><b>Yeşil Hat’ı ana ekranınıza ekleyin</b><p data-ih-how></p></div><button type="button" class="ih-add" data-ih-add hidden>Ekle</button><button type="button" class="ih-close" data-ih-close aria-label="Kapat">${icon('close')}</button></aside>`;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;   // ana ekrandan açıldı (yalnız tarayıcıda çağrılır)
+const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];   // getDay() sırası (siparis.js, cloud.js da kullanır)
+const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// "Bugün tükendi" (defterden işaretlenir): ürün görünür ama sipariş alınmaz; ertesi gün kendiliğinden satışa döner
+const soldOut = p => !!p.soldOut && p.soldOut === todayStr();
+const OUT_TAG = '<span class="tag out-tag">Bugün tükendi</span>';
 function priceBlock(product) {
   const price = Number(product.price);
   if (!(price > 0)) return '';
   const per = Number((String(product.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
-  const d = String(product.priceDate || ''), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const d = String(product.priceDate || ''), today = todayStr();
   const label = !d ? 'Güncel fiyat' : d === today ? 'Bugünün fiyatı' : d.slice(8, 10) + '.' + d.slice(5, 7) + ' fiyatı';
   return `<p class="price" data-price><small>${label}</small><strong>${tl(price)}</strong>${per > 1 ? ` <span>(adet ${tl(Math.round(price / per * 100) / 100)})</span>` : ''}</p>`;
 }
@@ -108,6 +118,12 @@ function orderForm() {
         </div>
         <p class="delivery-hint" id="delivery-hint" role="status" hidden></p>
         <label>Teslimat veya sipariş notu <small>(isteğe bağlı)</small><textarea name="note" rows="2" maxlength="300" placeholder="Örn. hafta içi sabah teslimat"></textarea></label>
+        <label class="check wk-toggle"><input type="checkbox" id="weekly-on"> Her hafta tekrarlansın</label>
+        <fieldset class="wk-days" id="wk-days" hidden disabled><legend>Hangi günler?</legend>
+          <div class="wk-chips">${[[1, 'Pzt', 'Pazartesi'], [2, 'Sal', 'Salı'], [3, 'Çar', 'Çarşamba'], [4, 'Per', 'Perşembe'], [5, 'Cum', 'Cuma'], [0, 'Paz', 'Pazar']].map(([v, s, l]) => `<label><input type="checkbox" name="weekly" value="${v}" aria-label="${l}"><span aria-hidden="true">${s}</span></label>`).join('')}</div>
+          <p class="wk-err" id="wk-err" role="alert" hidden>En az bir gün seçin.</p>
+          <p class="muted fine">Seçtiğiniz günlerde aynı siparişi hazırlarız (cumartesi teslimat yok). Değişiklik ya da iptal için WhatsApp’tan yazmanız yeterli.</p>
+        </fieldset>
         <p class="muted fine">İletişim bilgileriniz siparişinizi almak ve teslim etmek için kaydedilir; sonraki siparişiniz için yalnızca bu telefonda hatırlanır. <a href="/kvkk" target="_blank">KVKK Aydınlatma Metni</a></p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
@@ -119,7 +135,7 @@ function orderForm() {
 
 // /siparis (4B, açık premium): öne çıkan ürün hazır poşet seçenekleriyle, diğerleri sade satırlar
 const qtyStepper = name => `<div class="stepper"><button type="button" data-less aria-label="${escapeHtml(name)} azalt">−</button><input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(name)} miktarı"><button type="button" data-more aria-label="${escapeHtml(name)} artır">+</button></div>`;
-const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${escapeHtml(p.category_id)}" data-new="${p.is_new ? 'yes' : 'no'}" data-price="${Number(p.price) > 0 ? Number(p.price) : 0}"`;
+const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${escapeHtml(p.category_id)}" data-new="${p.is_new ? 'yes' : 'no'}" data-price="${Number(p.price) > 0 ? Number(p.price) : 0}"${soldOut(p) ? ' data-out="1"' : ''}`;
 // Defterden yüklenen fotoğraf ayrı belgede durur ("foto:<ürün>:<sürüm>" → site/foto-<ürün>, katalog küçük kalsın):
 // şeffaf yer tutucu basılır, fotoğrafı cloud.js yhPhotos koyar
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -130,18 +146,18 @@ const sized = (src, dir) => {
   return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
 };
 function renderFeatured(p) {
-  const per = Number((String(p.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
+  const per = Number((String(p.unit || '').match(/(\d+)\s*adet/i) || [])[1]), off = soldOut(p) ? ' disabled' : '';
   return `<article class="feat" ${productAttrs(p)}>
-    <div class="feat-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
+    <div class="feat-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}${off ? OUT_TAG : ''}</div>
     <div class="feat-body">
       <div class="feat-title"><h2 data-name>${escapeHtml(p.name)}</h2>${Number(p.price) > 0 ? `<strong>${tl(Number(p.price))}</strong>` : ''}</div>
       <p class="feat-unit" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 && per > 1 ? ` · adet ${tl(Math.round(p.price / per * 100) / 100)}` : ''}</p>
       <div class="feat-hidden">${priceBlock(p)}</div>
       <div class="feat-rule"></div>
-      <div class="feat-lbl"><span>Poşet sayısı</span><button type="button" class="link" data-custom>Başka miktar</button></div>
-      <div class="presets">${[1, 2, 3, 5, 10].map(n => `<button type="button" data-preset="${n}" aria-label="${n} poşet">${n}</button>`).join('')}</div>
+      <div class="feat-lbl"><span>Poşet sayısı</span><button type="button" class="link" data-custom${off}>Başka miktar</button></div>
+      <div class="presets">${[1, 2, 3, 5, 10].map(n => `<button type="button" data-preset="${n}" aria-label="${n} poşet"${off}>${n}</button>`).join('')}</div>
       <div class="feat-custom" hidden>${qtyStepper(p.name)}<button class="oi-add" type="button" data-add>Ekle</button></div>
-      <p class="feat-sum" data-sum>Poşet sayısını seçin</p>
+      <p class="feat-sum" data-sum>${off ? 'Bugün tükendi' : 'Poşet sayısını seçin'}</p>
       <a class="cart-shortcut" href="#siparis" data-added hidden></a>
     </div>
   </article>`;
@@ -152,7 +168,7 @@ function renderOrderItem(p) {
     <div class="oi-body"><h3><span data-name>${escapeHtml(p.name)}</span></h3>
       <p class="oi-meta" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 ? ' · ' + tl(Number(p.price)) : ''}${p.is_new ? ' · <em>Yeni</em>' : ''}</p>
       <div class="feat-hidden">${priceBlock(p)}</div></div>
-    <div class="oi-act">${qtyStepper(p.name)}<button class="oi-add" type="button" data-add>${icon('plus')} Ekle</button></div>
+    <div class="oi-act">${qtyStepper(p.name)}${soldOut(p) ? '<button class="oi-add" type="button" data-add disabled>Tükendi</button>' : `<button class="oi-add" type="button" data-add>${icon('plus')} Ekle</button>`}</div>
     <a class="cart-shortcut" href="#siparis" data-added hidden></a>
   </article>`;
 }
@@ -177,7 +193,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
   <div id="katalog">${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
-  ${feat ? needCalc(feat) : ''}
+  ${feat && !soldOut(feat) ? needCalc(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
   <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p></div>
   <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>
@@ -199,6 +215,7 @@ function renderMyOrders({ chat }) {
   <h1>Sipariş<em>lerim</em></h1>
   <p class="op-sub">Bu telefondan verdiğiniz siparişler. Durum, biz güncelledikçe değişir.</p>
   <div id="my-orders" class="my-orders" aria-live="polite"><p class="muted">Yükleniyor…</p></div>
+  ${installHint}
 </main>
 <footer class="oa-foot"><div class="op-wrap"><span><a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
 `, { storefront: true, admin: true, bodyClass: 'op-page op-fill', description: 'Bu telefondan verdiğiniz Yeşil Hat Antalya siparişleri ve durumları.' });
@@ -263,7 +280,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   <section class="showcase section" id="urunler"><div class="wrap">
     <div class="section-head"><div><h2>Ürünlerimiz</h2><p class="muted">Bugünün fiyatlarıyla. Siparişi birkaç dokunuşla verin.</p></div></div>
-    <div class="showcase-grid">${products.map(p => `<article class="show-card" data-show="${escapeHtml(p.id)}"><div class="show-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
+    <div class="showcase-grid">${products.map(p => `<article class="show-card${soldOut(p) ? ' out' : ''}" data-show="${escapeHtml(p.id)}"><div class="show-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${soldOut(p) ? OUT_TAG : p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
       <div class="show-body"><h3>${escapeHtml(p.name)}</h3><p class="muted">${escapeHtml(p.unit)}</p>${priceBlock(p)}<a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></article>`).join('')}</div>
   </div></section></div>
 
@@ -393,7 +410,7 @@ function contactPage(env, message, orderId = '') {
       <div class="contact-symbol">${icon(orderId ? 'basket' : 'chat')}</div>
       <h1>${heading}</h1>
       <p>${orderId ? 'Sipariş özeti hazır. Fiyat ve teslimat gününü görüşmek için mesajı WhatsApp’ta gönderin.' : 'Kıvırcık marulun güncel fiyatını ve işletmenize uygun teslimat gününü sorun.'}</p>
-      ${orderId ? `<p class="receipt-code">Talep kodu <strong>${escapeHtml(orderId)}</strong></p><a class="receipt-mine" href="/siparislerim">Siparişlerim: durumunu takip edin ›</a>` : ''}
+      ${orderId ? `<p class="receipt-code">Talep kodu <strong>${escapeHtml(orderId)}</strong></p><a class="receipt-mine" href="/siparislerim">Siparişlerim: durumunu takip edin ›</a>${installHint}` : ''}
       <a class="button wide" href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp sohbetini aç</a>
       <details class="contact-alternatives"><summary>Sohbet açılmadı mı?</summary>
         <p>Telefonda uygulamayı, bilgisayarda WhatsApp Web’i seçebilirsiniz. Instagram veya TikTok içindeyseniz sayfayı telefonunuzun tarayıcısında açmayı deneyin.</p>

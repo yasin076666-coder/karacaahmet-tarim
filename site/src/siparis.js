@@ -17,6 +17,7 @@ function readCards() {   // ürünler sayfadaki kartlardan okunur; canlı katalo
     name: card.querySelector('[data-name]').textContent,
     unit: card.querySelector('[data-unit] span').textContent,
     price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
+    out: card.dataset.out === '1',           // bugün tükendi: sepete girmez
   }]));
 }
 readCards();
@@ -48,11 +49,12 @@ else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput
 else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /siparis?utm_source=brosur
 else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet
 else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
+else if (isStandalone()) sourceInput.value = 'Ana ekran';  // ana ekrana eklenen siteden açıldı
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
   for (const [id, count] of state) {
-    if (products.has(id) && Number.isInteger(count) && count > 0 && count <= maxQuantity && cart.size < maxTypes) {
+    if (products.has(id) && !products.get(id).out && Number.isInteger(count) && count > 0 && count <= maxQuantity && cart.size < maxTypes) {
       cart.set(id, count);
     }
   }
@@ -62,7 +64,7 @@ try {
 
 function closeReview() { orderKey.value = ''; }
 function setCount(id, count) {   // sepet miktarını doğrudan ayarla (0 = çıkar)
-  if (count <= 0) cart.delete(id);
+  if (count <= 0 || products.get(id).out) cart.delete(id);
   else if (cart.has(id) || cart.size < maxTypes) cart.set(id, Math.min(maxQuantity, count));
   else { liveStatus.textContent = 'Bir talepte en fazla ' + maxTypes + ' ürün çeşidi seçebilirsiniz.'; return; }
   closeReview(); renderCart();
@@ -93,13 +95,13 @@ function updateCounts() {
       presets.forEach(b => b.classList.toggle('on', Number(b.dataset.preset) === count));
       if (count && !presets.some(b => Number(b.dataset.preset) === count)) card.querySelector('.feat-custom').hidden = false;
       const per = Number((product.unit.match(/(\d+)\s*adet/i) || [])[1]);
-      card.querySelector('[data-sum]').innerHTML = count ? '<span>' + count + ' ' + unitName(id) + (per > 1 ? ' · ' + count * per + ' adet' : '') + '</span>' + (product.price > 0 ? '<b>' + tl(count * product.price) + '</b>' : '') : 'Poşet sayısını seçin';
+      card.querySelector('[data-sum]').innerHTML = count ? '<span>' + count + ' ' + unitName(id) + (per > 1 ? ' · ' + count * per + ' adet' : '') + '</span>' + (product.price > 0 ? '<b>' + tl(count * product.price) + '</b>' : '') : product.out ? 'Bugün tükendi' : 'Poşet sayısını seçin';
     }
     button.hidden = count > 0;
     shortcut.hidden = !count;
     shortcut.textContent = orderPage ? 'Sepette ' + count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '')
       : count + ' ' + unitName(id) + (product.price > 0 ? ' · ' + tl(count * product.price) : '') + ' sepette · Siparişi tamamla ›';
-    button.setAttribute('aria-label', product.name + ' ekle' + (count ? ', sepette ' + count + ' paket' : ''));
+    button.setAttribute('aria-label', product.name + (product.out ? ' bugün tükendi' : ' ekle' + (count ? ', sepette ' + count + ' paket' : '')));
   }
   try {
     sessionStorage.setItem('yeşil-hat-sepet', JSON.stringify([...cart]));
@@ -133,7 +135,7 @@ function renderCart() {
     const sum = estimate();
     if (sum) { const t = make('div', '', 'cart-total'); t.append(make('span', 'Tahmini tutar'), make('strong', tl(sum)), make('small', 'Bugünün fiyatıyla; kesin tutar teslimatta.', 'muted')); rows.push(t); }
   } else {
-    const last = (load(LAST_KEY) || []).filter(([id, n]) => products.has(id) && Number.isInteger(n) && n > 0 && n <= maxQuantity).slice(0, maxTypes);
+    const last = (load(LAST_KEY) || []).filter(([id, n]) => products.has(id) && !products.get(id).out && Number.isInteger(n) && n > 0 && n <= maxQuantity).slice(0, maxTypes);
     if (last.length) {   // geçen siparişi tek dokunuşla tekrarla
       const again = make('button', '', 'button wide repeat');
       again.type = 'button';
@@ -214,10 +216,14 @@ for (const filter of filters) {
 
 // 16.00 kuralı: bu saate kadar verilen sipariş aynı gün teslim (Hesap Defterim'deki onay mesajıyla aynı)
 // Cumartesi teslimat yok: o güne düşen teslimat pazar akşamına kayar (defterdeki deliveryLine ile aynı kural)
-function deliveryWhen() {
-  const now = new Date(), day = new Date(now);
-  if (now.toTimeString().slice(0, 5) >= '16:00') day.setDate(day.getDate() + 1);
+function deliveryDate() {
+  const day = new Date();
+  if (day.toTimeString().slice(0, 5) >= '16:00') day.setDate(day.getDate() + 1);
   if (day.getDay() === 6) day.setDate(day.getDate() + 1);
+  return day;
+}
+function deliveryWhen() {
+  const now = new Date(), day = deliveryDate();
   const diff = Math.round((new Date(day.toDateString()) - new Date(now.toDateString())) / 864e5);
   return diff === 0 ? 'bugün akşam' : diff === 1 ? 'yarın akşam' : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı';
 }
@@ -249,6 +255,15 @@ function syncDistrict() {
   otherDistrict.disabled = !other;
 }
 districtInput.addEventListener('change', syncDistrict);
+// Haftalık düzenli sipariş: açılınca teslim gününü önerir; kapalıyken günler gönderilmez (fieldset disabled)
+const weeklyOn = document.querySelector('#weekly-on'), wkDays = document.querySelector('#wk-days'), wkErr = document.querySelector('#wk-err');
+weeklyOn.addEventListener('change', () => {
+  wkDays.hidden = wkDays.disabled = !weeklyOn.checked;
+  wkErr.hidden = true;
+  const first = wkDays.querySelector('input[value="' + deliveryDate().getDay() + '"]');
+  if (weeklyOn.checked && !wkDays.querySelector('input:checked') && first) first.checked = true;
+});
+wkDays.addEventListener('change', () => { wkErr.hidden = true; });
 form.addEventListener('input', event => {
   if (event.target === phone) phone.setCustomValidity('');
 });
@@ -288,6 +303,7 @@ function sendOrder(message) {
       phone: '+' + (digits.length === 10 ? '90' + digits : /^0\d{10}$/.test(digits) ? '9' + digits : digits),
       district: read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district'),
       note: read('note'), source: sourceInput.value,
+      weekly: values.getAll('weekly').map(Number),
       lines: [...cart].map(([id, count]) => ({ prod: products.get(id).name, qty: count, unit: products.get(id).unit, price: products.get(id).price })),
       cart: [...cart],   // yalnızca bu telefondaki "Siparişlerim" listesi için (Firestore'a gitmez)
     }, message);
@@ -307,6 +323,8 @@ form.addEventListener('submit', event => {
     phone.reportValidity();
     return;
   }
+  const weekly = values.getAll('weekly').map(Number);   // sayfadaki sırayla: pazartesiden pazara
+  if (weeklyOn.checked && !weekly.length) { wkErr.hidden = false; wkDays.querySelector('input').focus(); return; }
   orderKey.value = newOrderId();
   const district = read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district');
   const lines = [...cart].map(([id, count]) => {
@@ -328,6 +346,7 @@ form.addEventListener('submit', event => {
   if (sum) message.push('Tahmini tutar: ' + sum.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺ (bugünün fiyatıyla)');
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
+  if (weekly.length) message.push('Düzenli sipariş: her hafta ' + weekly.map(d => DAYS_TR[d]).join(', '));
   form.setAttribute('aria-busy', 'true');
   sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
   sendOrder(message.join('\n'));
@@ -368,7 +387,7 @@ bindNeed();
 // Canlı katalog ürün bölümünü yeniledi: kartları yeniden bağla, sepet aynen kalır (katalogdan çıkan ürün düşer), fiyatlar güncellenir
 window.yhProductsChanged = () => {
   readCards(); bindCards(); bindNeed();
-  for (const id of [...cart.keys()]) if (!products.has(id)) cart.delete(id);
+  for (const id of [...cart.keys()]) if (!products.has(id) || products.get(id).out) cart.delete(id);   // katalogdan çıkan ya da bugün tükenen düşer
   renderCart();
 };
 

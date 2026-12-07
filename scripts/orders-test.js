@@ -92,6 +92,10 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   console.log('3) Durumlar');
   await p.evaluate(id => setOrderState(id, 'hazir'), o.id);
   check(await p.evaluate(id => orders.find(x => x.id === id).state, o.id) === 'hazir', '"Hazırlanıyor" yapıldı');
+  check(await p.evaluate(() => document.querySelector('#orders-list').innerHTML.includes('Yola çıktı')), 'hazırlanan siparişte "Yola çıktı" düğmesi');
+  await p.evaluate(id => setOrderState(id, 'yolda'), o.id);
+  check(await p.evaluate(id => { const x = orders.find(y => y.id === id); return x.state === 'yolda' && orderOpen(x) && document.querySelector('#orders-list').textContent.includes('Yolda'); }, o.id), '"Yola çıktı" → durum Yolda, sipariş açık siparişlerde kalıyor');
+  check((await p.evaluate(id => onWayText(orders.find(x => x.id === id)), o.id)).includes('Siparişiniz yola çıktı'), 'müşteriye "Siparişiniz yola çıktı" mesajı hazır');
 
   console.log('4) Satışa çevirme');
   const lp = await p.evaluate(() => lastPrice('Maydanoz', sales));
@@ -133,6 +137,34 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(() => JSON.stringify(window.__ktGetData().orders).includes('3f2a9c1e')), 'eşitleme verisinde siparişler var');
   await p.evaluate(id => deleteOrder(id), o.id);
   check(await p.evaluate(() => orders.length) === 0, 'sipariş silindi');
+
+  console.log('6) Haftalık düzenli sipariş');
+  check(JSON.stringify(await p.evaluate(m => parseOrderText(m + '\nDüzenli sipariş: her hafta Pazartesi, Salı').order.weekly, MSG)) === '[1,2]', 'mesajdaki "her hafta Pazartesi, Salı" okundu (Pazartesi, Pazar sayılmadı)');
+  const tmDay = await p.evaluate(() => (new Date().getDay() + 1) % 7), dayName = await p.evaluate(d => DAYS_TR[d], tmDay);
+  await paste(MSG.replace('3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90', '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d').replace('Not: ', `Düzenli sipariş: her hafta ${dayName}\nNot: `));
+  check((await p.locator('#order-preview').innerText()).includes('Her hafta: ' + dayName), 'önizlemede "Her hafta: ' + dayName + '"');
+  await p.click('#order-save');
+  const wk = await p.evaluate(() => orders[0]);
+  check(JSON.stringify(wk.weekly) === `[${tmDay}]`, 'düzenli sipariş günleri kaydedildi');
+  check((await p.locator('#orders-list .oc').first().innerText()).includes('Her hafta: ' + dayName) && await p.evaluate(() => document.querySelector('#orders-list .rc-menu').textContent.includes('Düzenli siparişi durdur')), 'kartta "Her hafta" ve ⋯ menüde "Düzenli siparişi durdur"');
+  check((await p.evaluate(id => orderConfirmText(findOrder(id)), wk.id)).includes('🔁 Düzenli sipariş: her hafta ' + dayName), 'onay mesajında düzenli sipariş günü');
+  await p.reload({ waitUntil: 'networkidle' });
+  const due = await p.evaluate(() => dueCustomers().find(c => c.standing));
+  check(due && due.standing === wk.id && due.market === dayName, 'yeniden açınca da bir gün önce "Sipariş zamanı gelenler"de düzenli sipariş');
+  check(await p.evaluate(() => { const t = document.getElementById('due-customers').textContent; return t.includes('Her hafta') && t.includes('Oluştur') && t.includes('Atla'); }), 'satırda ürünler, "Oluştur" ve "Atla"');
+  check(await p.evaluate(() => document.getElementById('today-card').textContent.includes('Yarın düzenli siparişi olan müşteri')), '"Bugün yapılacaklar"da "Yarın düzenli siparişi olan müşteri"');
+  await p.evaluate(k => makeStanding(k), due.key);
+  const made = await p.evaluate(() => orders[0]);
+  check(await p.evaluate(() => orders.length) === 2 && made.id !== wk.id && !made.weekly && made.source === 'Düzenli sipariş' && made.state === 'yeni' && made.lines.every(l => !l.price) && made.lines.length === wk.lines.length, '"Oluştur": aynı ürünlerle fiyatsız yeni sipariş');
+  const mw = await p.evaluate(id => [orderWhen(findOrder(id)), findOrder(id).deliver, dueCustomers().filter(c => c.standing).length], made.id);
+  check(mw[0] && mw[0].t === 'Yarın teslim' && mw[2] === 0, 'yeni sipariş "Yarın teslim", hatırlatma kalktı ' + JSON.stringify(mw));
+  await p.evaluate(id => { orders = orders.filter(x => x.id !== id); saveAll(); renderOrders(); }, made.id);
+  await p.evaluate(k => snoozeDue(k, 0), due.key);
+  check(!(await p.evaluate(() => dueCustomers().some(c => c.standing))), '"Atla": bu seferlik hatırlatma yok');
+  await p.evaluate(() => { localStorage.removeItem('tp_snooze'); renderOrders(); });
+  await p.evaluate(id => stopWeekly(id), wk.id);
+  check(await p.evaluate(() => !orders.some(o => o.weekly) && !dueCustomers().some(c => c.standing) && document.querySelector('#orders-list .rc-menu').textContent.includes('Her hafta tekrarla')), '"Düzenli siparişi durdur": hatırlatma bitti');
+  await p.evaluate(id => { orders = orders.filter(x => x.id !== id); saveAll(); }, wk.id);
   check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

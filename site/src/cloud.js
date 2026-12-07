@@ -119,6 +119,7 @@ async function saveOrder(order) {
   const time = new Date().toTimeString().slice(0, 5);   // 16.00 kuralı: aynı gün / ertesi gün teslimat
   const data = { id: order.id, date: today, time, business: order.business, btype: order.btype, contact: order.contact, phone: order.phone,
     district: order.district, source: order.source, note: order.note, lines: order.lines, state: 'yeni', saleId: '', customer: '' };
+  if (order.weekly && order.weekly.length) data.weekly = order.weekly;   // haftalık düzenli sipariş günleri (0 = pazar)
   const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/orders/${order.id}`;
   const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -138,7 +139,7 @@ const MY_KEY = 'yeşil-hat-siparislerim';
 const myOrders = () => { try { const l = JSON.parse(localStorage.getItem(MY_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
 function rememberOrder(o) {
   const now = new Date(), total = o.lines.every(l => l.price > 0) ? o.lines.reduce((t, l) => t + l.qty * l.price, 0) : 0;
-  const entry = { id: o.id, at: now.toISOString(), business: o.business, lines: o.lines.map(({ prod, qty, unit }) => ({ prod, qty, unit })), cart: o.cart || [], total };
+  const entry = { id: o.id, at: now.toISOString(), business: o.business, lines: o.lines.map(({ prod, qty, unit }) => ({ prod, qty, unit })), cart: o.cart || [], total, weekly: o.weekly || [] };
   try { localStorage.setItem(MY_KEY, JSON.stringify([entry, ...myOrders().filter(x => x.id !== o.id)].slice(0, 30))); } catch (e) {}
 }
 async function orderState(id) {
@@ -148,7 +149,7 @@ async function orderState(id) {
     return fsDec((await res.json()).fields.state) || 'yeni';
   } catch (e) { return ''; }
 }
-const STATE_TR = { yeni: 'Alındı', hazir: 'Hazırlanıyor', teslim: 'Teslim edildi', iptal: 'İptal edildi', '': 'Durum alınamadı' };
+const STATE_TR = { yeni: 'Alındı', hazir: 'Hazırlanıyor', yolda: 'Yolda', teslim: 'Teslim edildi', iptal: 'İptal edildi', '': 'Durum alınamadı' };
 async function renderMine() {
   const box = document.querySelector('#my-orders'), list = myOrders();
   if (!list.length) { box.innerHTML = '<div class="mo-card"><p class="muted">Bu telefondan henüz sipariş verilmedi.</p><a class="button primary" href="/siparis">Sipariş ver</a></div>'; return; }
@@ -157,7 +158,7 @@ async function renderMine() {
     const d = new Date(o.at), when = d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) + ' · ' + d.toTimeString().slice(0, 5);
     const lines = o.lines.map(l => `${l.qty} ${escapeHtml((String(l.unit).match(/^\s*1\s+([^\s·]+)/) || [, '×'])[1])} ${escapeHtml(l.prod)}`).join(', ');
     return `<article class="mo-card"><div class="mo-top"><b>${escapeHtml(when)}</b><span class="mo-state s-${states[i] || 'x'}">${STATE_TR[states[i]] || STATE_TR.yeni}</span></div>
-      <p class="mo-lines">${lines}</p><div class="mo-foot"><strong>${o.total ? tl(o.total) : ''}</strong>${o.cart.length ? `<button type="button" class="mo-again" data-again="${i}">Tekrar sipariş ver</button>` : ''}</div></article>`;
+      <p class="mo-lines">${lines}</p>${o.weekly && o.weekly.length ? `<p class="mo-weekly">Her hafta: ${o.weekly.map(d => DAYS_TR[d]).join(', ')}</p>` : ''}<div class="mo-foot"><strong>${o.total ? tl(o.total) : ''}</strong>${o.cart.length ? `<button type="button" class="mo-again" data-again="${i}">Tekrar sipariş ver</button>` : ''}</div></article>`;
   }).join('');
   box.querySelectorAll('[data-again]').forEach(b => b.addEventListener('click', () => {
     try { sessionStorage.setItem('yeşil-hat-sepet', JSON.stringify(list[Number(b.dataset.again)].cart)); } catch (e) {}
@@ -186,7 +187,36 @@ function initContact() {
     try { await navigator.clipboard.writeText(field.value); status.textContent = 'Mesaj kopyalandı.'; }
     catch (e) { field.focus(); field.select(); status.textContent = 'Mesaj seçildi. Kopyala seçeneğine dokunun.'; }
   });
+  initInstallHint();
 }
+
+// ---------- Ana ekrana ekle (onay sayfası ve Siparişlerim'deki kart) ----------
+const IH_KEY = 'yeşil-hat-ekle-kapali';
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; initInstallHint(); });   // Chrome/Android: kendi kartımızda sorulur
+window.addEventListener('appinstalled', () => { const box = document.querySelector('#install-hint'); if (box) box.hidden = true; });
+function initInstallHint() {
+  const box = document.querySelector('#install-hint'); if (!box) return;
+  let closed = false; try { closed = !!localStorage.getItem(IH_KEY); } catch (e) {}
+  const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\//.test(navigator.userAgent);   // uygulama içi tarayıcı ana ekrana ekleyemez
+  box.hidden = closed || isStandalone() || inApp || !(installEvent || isIOS);
+  if (box.hidden) return;
+  box.querySelector('[data-ih-how]').textContent = installEvent ? 'Sonraki siparişte uygulama gibi tek dokunuşla açılır.'
+    : 'Paylaş düğmesine dokunup “Ana Ekrana Ekle”yi seçin; sonraki siparişte uygulama gibi açılır.';
+  const add = box.querySelector('[data-ih-add]');
+  add.hidden = !installEvent;
+  add.onclick = () => { const ev = installEvent; installEvent = null; box.hidden = true; if (ev) ev.prompt(); };   // istek bir kez sorulabilir
+  box.querySelector('[data-ih-close]').onclick = () => { box.hidden = true; try { localStorage.setItem(IH_KEY, '1'); } catch (e) {} };
+}
+// Ana ekran uygulamasında wa.me boş sayfada kalıyor (defterdeki openWhatsApp ile aynı çözüm): doğrudan WhatsApp uygulaması
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]');
+  if (!a || !isStandalone()) return;
+  const u = new URL(a.href), text = u.searchParams.get('text');
+  e.preventDefault();
+  location.href = 'whatsapp://send?phone=' + u.pathname.slice(1) + (text ? '&text=' + encodeURIComponent(text) : '');
+});
 
 // Eski adres (web.app / firebaseapp.com) → yesilhatantalya.com.tr, aynı sayfa ve parametrelerle (eski karekodlar da yeni adrese gider).
 // Yeni adres yanıt vermiyorsa (alan adı/sertifika henüz hazır değilse) yönlendirmez; site eski adreste çalışmaya devam eder.
@@ -201,9 +231,11 @@ function yhMoveTarget(loc) {
     .then(() => { clearTimeout(t); location.replace(to); }, () => clearTimeout(t));
 })();
 
+// Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
+if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 (async function boot() {
   if (document.querySelector('#copy-text')) return initContact();
-  if (document.querySelector('[data-page="siparislerim"]')) return renderMine();
+  if (document.querySelector('[data-page="siparislerim"]')) { initInstallHint(); return renderMine(); }
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
   const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa

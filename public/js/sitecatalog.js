@@ -42,11 +42,12 @@ function renderSiteCatalog() {
   document.getElementById('site-list').innerHTML = siteCat.products.map(p => `
     <div class="sc-row${p.active ? '' : ' sc-off'}">
       <div class="sc-img"${siteImg(p.image) ? '' : ` data-foto="${esc(p.image || '')}"`}>${siteImg(p.image) ? `<img src="${esc(siteImg(p.image))}" alt="">` : '<i class="fa-solid fa-leaf"></i>'}</div>
-      <div class="sc-info"><b>${esc(p.name)}</b><small>${esc(p.unit)}${p.active ? '' : ' · sitede gizli'}</small>
+      <div class="sc-info"><b>${esc(p.name)}</b><small>${esc(p.unit)}${p.active ? '' : ' · sitede gizli'}${p.active && p.soldOut === getTodayString() ? ' · <b class="sc-out">bugün tükendi</b>' : ''}</small>
         <label class="sc-price"><input type="number" inputmode="decimal" min="0" step="any" data-price="${esc(p.id)}" value="${p.price > 0 ? p.price : ''}" placeholder="Fiyat" oninput="sitePriceInput(this)"> ₺
         <span data-per-of="${esc(p.id)}">${sitePerText(p.price, p.unit)}</span></label></div>
       <div class="sc-acts"><button type="button" class="or-btn" onclick="siteEditProduct('${esc(p.id)}')" aria-label="${esc(p.name)} düzenle"><i class="fa-solid fa-pen"></i></button>
-      <button type="button" class="or-btn${p.active ? '' : ' or-btn-main'}" data-toggle="${esc(p.id)}" onclick="siteToggle('${esc(p.id)}')">${p.active ? 'Siteden kaldır' : 'Sitede yayınla'}</button></div>
+      <button type="button" class="or-btn${p.active ? '' : ' or-btn-main'}" data-toggle="${esc(p.id)}" onclick="siteToggle('${esc(p.id)}')">${p.active ? 'Siteden kaldır' : 'Sitede yayınla'}</button>
+      ${p.active ? `<button type="button" class="or-btn${p.soldOut === getTodayString() ? ' or-btn-main' : ''}" data-out="${esc(p.id)}" onclick="siteSoldOut('${esc(p.id)}')">${p.soldOut === getTodayString() ? 'Satışa aç' : 'Bugün tükendi'}</button>` : ''}</div>
     </div>`).join('') || '<p class="sc-empty">Henüz ürün yok. Aşağıdan ürün ekleyin.</p>';
   siteLoadPhotos();
 }
@@ -72,6 +73,7 @@ async function sitePublish(okText) {
   const cats = new Map();
   siteCat.products.forEach(p => { if (!cats.has(p.category_id)) cats.set(p.category_id, p._cat || (siteCat.categories.find(c => c.id === p.category_id) || {}).name || 'Ürünler'); });
   const products = siteCat.products.map(({ _cat, ...p }) => p);
+  products.forEach(p => { if (p.soldOut && p.soldOut !== getTodayString()) delete p.soldOut; });   // dünkü "tükendi" işareti kalmasın
   const doc = { categories: [...cats].map(([id, name]) => ({ id, name })), products, campaigns: siteCat.campaigns || [], priceDate: getTodayString() };
   siteMsg('Sitede yayınlanıyor…');
   try {
@@ -95,6 +97,14 @@ async function siteToggle(id) {
   const p = siteCat.products.find(x => x.id === id); if (!p) return;
   p.active = p.active ? 0 : 1;
   if (!await sitePublish(p.name + (p.active ? ' sitede yayınlandı ✓' : ' siteden kaldırıldı (listede duruyor) ✓'))) { p.active = p.active ? 0 : 1; renderSiteCatalog(); }
+}
+// "Bugün tükendi": ürün sitede görünür ama sipariş alınmaz; ertesi gün kendiliğinden satışa döner
+async function siteSoldOut(id) {
+  siteSyncPrices();
+  const p = siteCat.products.find(x => x.id === id); if (!p) return;
+  const was = p.soldOut, out = was !== getTodayString();
+  if (out) p.soldOut = getTodayString(); else delete p.soldOut;
+  if (!await sitePublish(p.name + (out ? ': sitede “Bugün tükendi” yazıyor ✓' : ' yeniden satışta ✓'))) { if (was) p.soldOut = was; else delete p.soldOut; renderSiteCatalog(); }
 }
 function siteSyncPrices() {
   document.querySelectorAll('[data-price]').forEach(el => { const p = siteCat.products.find(x => x.id === el.dataset.price); if (p) p.price = round2(num(el.value)); });

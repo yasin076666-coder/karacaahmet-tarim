@@ -83,9 +83,15 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     'uzun not (301)': () => { const x = uuid(); return commit(OWNER, x, order(x, { note: 'a'.repeat(301) })); },
     'boş işletme': () => { const x = uuid(); return commit(OWNER, x, order(x, { business: '' })); },
     'kimlik ≠ belge': () => { const x = uuid(); return commit(OWNER, x, order(uuid())); },
+    'düzenli gün 7': () => { const x = uuid(); return commit(OWNER, x, order(x, { weekly: [7] })); },
+    'düzenli gün yazı': () => { const x = uuid(); return commit(OWNER, x, order(x, { weekly: ['1'] })); },
+    'boş gün listesi': () => { const x = uuid(); return commit(OWNER, x, order(x, { weekly: [] })); },
+    'gün listesi değil': () => { const x = uuid(); return commit(OWNER, x, order(x, { weekly: 2 })); },
+    '8 gün': () => { const x = uuid(); return commit(OWNER, x, order(x, { weekly: [0, 1, 2, 3, 4, 5, 6, 1] })); },
   };
   for (const [name, fn] of Object.entries(bad)) check(await fn() === 403, 'engellendi: ' + name);
-  n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(10).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40), price: 1234.5 }), note: 'a'.repeat(300) })) === 200, 'sınırda geçerli talep (10 çeşit, 500 adet, 300 harf not) kabul');
+  n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(10).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40), price: 1234.5 }), note: 'a'.repeat(300), weekly: [1, 2, 3, 4, 5, 6, 0] })) === 200, 'sınırda geçerli talep (10 çeşit, 500 adet, 300 harf not, 7 düzenli gün) kabul');
+  n = uuid(); check(await commit(OWNER, n, order(n, { weekly: [2, 4] })) === 200, 'haftalık düzenli sipariş günleri (salı, perşembe) kabul');
   check((await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: { products: enc([]) } }) })).status === 403, 'ziyaretçi kataloğu DEĞİŞTİREMEZ');
   check((await api(`${DOCS}/site/baska`)).status !== 403, 'katalog herkese açık okunur');
   check((await api(`${DOCS}/site/foto-x`, { method: 'PATCH', body: JSON.stringify({ fields: { data: enc('data:image/png;base64,AA') } }) })).status === 403, 'ziyaretçi ürün fotoğrafı YAZAMAZ');
@@ -130,6 +136,23 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await q2.reload({ waitUntil: 'domcontentloaded' });
     check(await q2.locator('[data-product="maydanoz"]').count() === 1 && !(await q2.locator('#katalog').innerText()).includes('150') && await q2.locator('.op-camp').count() === 0, 'eski günden kalan katalogda fiyat ve kampanya gösterilmiyor');
     await c.close(); }
+
+  console.log('3c) Bugün tükendi');
+  { const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const put = c2 => api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: Object.fromEntries(Object.entries(c2).map(([k, v]) => [k, enc(v)])) }) }, true);
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const q = await c.newPage(); const eq = []; q.on('pageerror', e => eq.push(e.message));
+    await q.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await q.waitForFunction(() => document.querySelector('[data-product="maydanoz"]'));
+    await q.click('[data-product="maydanoz"] [data-add]');
+    await put({ ...cat, products: cat.products.map(x => x.id === 'maydanoz' ? { ...x, soldOut: today } : x.id === 'kivircik-marul' ? { ...x, soldOut: '2000-01-01' } : x) });
+    await q.reload({ waitUntil: 'networkidle' }); await q.waitForFunction(() => document.querySelector('[data-product="maydanoz"][data-out="1"]'));
+    check(await q.locator('[data-product="maydanoz"] [data-add]').isDisabled() && (await q.locator('[data-product="maydanoz"] [data-add]').innerText()) === 'Tükendi', 'tükenen ürün sitede görünüyor, düğmesi "Tükendi" ve kapalı');
+    check(await q.locator('.cart-line').count() === 0, 'sepetteki ürün tükenince sepetten düştü');
+    await q.click('[data-product="kivircik-marul"] [data-preset="2"]');
+    check((await q.locator('#form-count').innerText()).includes('2 paket') && await q.locator('.feat .out-tag').count() === 0, 'dünkü "tükendi" işareti etkisiz: Kıvırcık sipariş edilebiliyor');
+    check(eq.length === 0, 'sayfa hatası yok ' + eq.join(' | '));
+    await put(cat); await c.close(); }
 
   console.log('4) Firestore\'a ulaşılamazsa');
   p = await site({ block: true });
@@ -191,6 +214,15 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(/Bugünün fiyatı/i.test(kv) && /150 ₺/.test(kv) && kv.includes('(adet 15 ₺)'), 'sitede: Bugünün fiyatı 150 ₺ (adet 15 ₺) → ' + kv.replace(/\s+/g, ' '));
   check(await p.waitForFunction(() => /^data:image\/(?!gif)/.test(document.querySelector('[data-product="roka"] img').src), null, { timeout: 8000 }).then(() => true, () => false), 'yeni ürün fotoğrafıyla sitede (ayrı belgeden geldi)');
   check((await p.locator('[data-product="roka"] [data-price]').textContent()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
+  await p.context().close();
+  await dp.click('[data-out="roka"]'); await dp.waitForFunction(() => /Bugün tükendi/.test(document.getElementById('site-msg').textContent));
+  check((await dp.locator('[data-out="roka"]').textContent()) === 'Satışa aç' && (await dp.locator('#site-list').innerText()).includes('bugün tükendi'), 'defterde "Bugün tükendi" → listede işaretli, düğme "Satışa aç"');
+  p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"][data-out="1"]'));
+  check(await p.locator('[data-product="roka"] [data-add]').isDisabled(), 'sitede Roka "Tükendi", sepete eklenemiyor');
+  await p.context().close();
+  await dp.click('[data-out="roka"]'); await dp.waitForFunction(() => /yeniden satışta/.test(document.getElementById('site-msg').textContent));
+  p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"]') && !document.querySelector('[data-product="roka"][data-out]'));
+  check(await p.locator('[data-product="roka"] [data-add]').isEnabled(), '"Satışa aç" ile yeniden sipariş verilebiliyor');
   await p.context().close();
   await dp.click('[data-toggle="roka"]'); await dp.waitForFunction(() => /listede/.test(document.getElementById('site-msg').textContent));
   check(await dp.locator('[data-toggle="roka"]').textContent() === 'Sitede yayınla', 'ürün kartında: Sitede yayınla düğmesine döndü');
@@ -313,6 +345,37 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     const js = fs.readFileSync(path.join(ROOT, 'site/public/site.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'site/public/style.css'), 'utf8');
     check(!/\?\.(?=[\w$([])|\?\?/.test(js) && !css.includes(':has('), "site.js'de ?. / ?? yok (eski tarayıcıda sözdizimi hatası), CSS'te :has( yok"); }
 
+  console.log('9c) Haftalık düzenli sipariş');
+  { const wc = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await wc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const w = await wc.newPage(); const ew = []; w.on('pageerror', e => ew.push(e.message));
+    await w.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await w.click(`${K} [data-preset="2"]`);
+    await w.fill('[name=business]', 'Haftalık Döner'); await w.selectOption('[name=businessType]', 'Dönerci');
+    await w.fill('[name=contact]', 'Ayşe'); await w.fill('[name=phone]', '0532 111 22 44'); await w.selectOption('[name=district]', 'Kepez');
+    check(await w.locator('#wk-days').isHidden(), 'gün seçimi başta kapalı');
+    await w.check('#weekly-on');
+    const want = await w.evaluate(() => { const d = new Date(); if (d.toTimeString().slice(0, 5) >= '16:00') d.setDate(d.getDate() + 1); if (d.getDay() === 6) d.setDate(d.getDate() + 1); return String(d.getDay()); });
+    check(await w.locator('#wk-days').isVisible() && JSON.stringify(await w.$$eval('#wk-days input:checked', l => l.map(x => x.value))) === `["${want}"]`, '"Her hafta tekrarlansın": günler açıldı, teslim günü seçili');
+    const box = await w.locator('.wk-chips label').first().boundingBox();
+    check(box && box.height >= 44 && box.width >= 44, `gün düğmesi parmakla basılacak boyutta (${box && Math.round(box.width)}×${box && Math.round(box.height)})`);
+    await w.locator(`#wk-days input[value="${want}"]`).click({ force: true });   // varsayılanı kaldır: hiç gün yok
+    await w.click('#send-order');
+    check(await w.locator('#wk-err').isVisible() && await w.locator('#copy-text').count() === 0, 'gün seçilmezse "En az bir gün seçin", gönderilmiyor');
+    for (const v of ['1', '4']) await w.locator(`#wk-days input[value="${v}"]`).click({ force: true });
+    check(await w.locator('#wk-err').isHidden(), 'gün seçince uyarı kalktı');
+    await w.click('#send-order'); await w.waitForSelector('#copy-text');
+    const idw = await w.getAttribute('[data-saved]', 'data-saved');
+    const dw = (await (await api(`${DOCS}/users/${OWNER}/orders/${idw}`, {}, true)).json()).fields.data.mapValue.fields;
+    check(JSON.stringify((dw.weekly && dw.weekly.arrayValue.values || []).map(v => v.integerValue)) === '["1","4"]', 'Firestore\'da düzenli günler: pazartesi, perşembe');
+    check((await w.locator('#contact-text').textContent()).includes('Düzenli sipariş: her hafta Pazartesi, Perşembe'), 'WhatsApp mesajında "Düzenli sipariş: her hafta Pazartesi, Perşembe"');
+    await w.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' }); await w.waitForSelector('.mo-card');
+    check((await w.locator('.mo-weekly').first().innerText()) === 'Her hafta: Pazartesi, Perşembe', 'Siparişlerim\'de "Her hafta: Pazartesi, Perşembe"');
+    await w.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); await w.click(`${K} [data-preset="1"]`);
+    await w.click('#edit-info').catch(() => {});
+    check(!(await w.isChecked('#weekly-on')) && await w.locator('#wk-days').isHidden(), 'yeni siparişte düzenli sipariş kapalı başlar');
+    check(ew.length === 0, 'sayfa hatası yok ' + ew.join(' | '));
+    await wc.close(); }
+
   console.log('10) Ana sayfa vitrini ve /siparis');
   const ctx10 = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx10.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
@@ -408,6 +471,9 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await dp.evaluate(x => setOrderState(x, 'hazir'), id12); await dp.waitForTimeout(1500);
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.mo-card .mo-state');
   check((await p.locator('.mo-state').first().innerText()) === 'Hazırlanıyor', 'defterde "Hazırlanıyor" yapılınca Siparişlerim\'de "Hazırlanıyor"');
+  await dp.evaluate(x => setOrderState(x, 'yolda'), id12); await dp.waitForTimeout(1500);
+  await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('.mo-card .mo-state');
+  check((await p.locator('.mo-state').first().innerText()) === 'Yolda', 'defterde "Yola çıktı" deyince Siparişlerim\'de "Yolda"');
   await p.click('.mo-again'); await p.waitForURL('**/siparis'); await p.waitForFunction(() => document.querySelector('.cart-line'));
   check((await p.locator('.cart-line').first().innerText()).includes('Kıvırcık Marul'), '"Tekrar sipariş ver" sepeti dolduruyor');
   // kurallar
@@ -430,6 +496,66 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     check(await q.locator('#copy-text').count() === 0 && await q.locator('#order-form').count() === 1, 'gizli alan doldurulunca sipariş gönderilmiyor');
     check(await q.locator('[name=website]').isVisible() === false || (await q.locator('.hp').boundingBox()).x < 0, 'gizli alan ekranda görünmüyor');
     await c.close(); }
+
+  console.log('14) Ana ekrana ekle: uygulama tanımı, çevrimdışı açılış, kart');
+  { const man = JSON.parse(fs.readFileSync(path.join(ROOT, 'site/public/manifest.webmanifest'), 'utf8'));
+    const png = f => { const buf = fs.readFileSync(path.join(ROOT, 'site/public', f)); return [buf.readUInt32BE(16), buf.readUInt32BE(20)].join('x'); };
+    check(man.name === 'Yeşil Hat Antalya' && man.start_url === '/siparis' && man.display === 'standalone' && man.icons.every(i => png(i.src) === i.sizes)
+      && man.icons.some(i => i.purpose === 'maskable') && png('/apple-touch-icon.png') === '180x180', 'uygulama tanımı: ad, /siparis ile açılır, 192/512/maskable ve iPhone simgesi doğru boyutta');
+    const html = fs.readFileSync(path.join(ROOT, 'site/public/siparis.html'), 'utf8');
+    check(html.includes('rel="manifest"') && html.includes('rel="apple-touch-icon"'), 'sayfalarda uygulama tanımı ve iPhone simgesi bağlı');
+    const ac = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await ac.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const a = await ac.newPage(); const ea = []; a.on('pageerror', e => ea.push(e.message));
+    await a.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    await a.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await a.reload({ waitUntil: 'networkidle' });
+    check(await a.evaluate(() => !!navigator.serviceWorker.controller), 'çevrimdışı kopya (service worker) çalışıyor');
+    await ac.setOffline(true);
+    for (const u of ['/siparis?utm_source=brosur', '/', '/siparislerim']) {
+      const r = await a.goto('http://localhost:8820' + u, { waitUntil: 'load' }).catch(e => null);
+      check(r && r.ok() && await a.locator('.op-brand, .brand').count() > 0, `internet yokken ${u} açılıyor`);
+    }
+    await a.goto('http://localhost:8820/siparis', { waitUntil: 'load' }); await a.waitForTimeout(300);
+    await a.click(`${K} [data-preset="1"]`);
+    check((await a.locator('#form-count').innerText()).includes('1 paket'), 'internet yokken ürün seçilip sepete eklenebiliyor');
+    await ac.setOffline(false);
+    check(ea.length === 0, 'sayfa hatası yok ' + ea.join(' | '));
+    await ac.close();
+    // iPhone (Safari): onay sayfasında tarif, kapatılınca bir daha çıkmaz
+    const ic = await b.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' });
+    await ic.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const i = await ic.newPage();
+    await i.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    await placeOrder(i, 'kivircik-marul');
+    check(await i.locator('#install-hint').isVisible() && (await i.locator('#install-hint').innerText()).includes('Ana Ekrana Ekle') && await i.locator('[data-ih-add]').isHidden(), 'iPhone onay sayfasında "Paylaş → Ana Ekrana Ekle" tarifi');
+    await i.click('[data-ih-close]');
+    await i.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' });
+    check(await i.locator('#install-hint').isHidden(), 'kapatılan kart Siparişlerim\'de de çıkmıyor');
+    await ic.close();
+    // Android (Chrome): "Ekle" düğmesi tarayıcının ekleme penceresini açar
+    const dc = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await dc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const d = await dc.newPage();
+    await d.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' });
+    check(await d.locator('#install-hint').isHidden(), 'ekleme desteklenmeyen tarayıcıda kart yok');
+    await d.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__prompted = 1; }; window.dispatchEvent(e); });
+    check(await d.locator('#install-hint').isVisible() && await d.locator('[data-ih-add]').isVisible(), 'Chrome ekleme sunarsa kartta "Ekle" düğmesi');
+    await d.click('[data-ih-add]');
+    check(await d.evaluate(() => window.__prompted === 1) && await d.locator('#install-hint').isHidden(), '"Ekle" → tarayıcının ekleme penceresi, kart kapandı');
+    await dc.close();
+    // Ana ekrandan açılmış: kart yok, kaynak "Ana ekran", WhatsApp bağlantısı doğrudan uygulamaya
+    const sc = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await sc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; Object.defineProperty(navigator, 'standalone', { get: () => true }); });
+    const st = await sc.newPage();
+    await st.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    check(await st.inputValue('#order-source') === 'Ana ekran', 'ana ekrandan verilen siparişin kaynağı "Ana ekran"');
+    await placeOrder(st, 'kivircik-marul');
+    check(await st.locator('#install-hint').isHidden(), 'ana ekrandan açılınca ekleme kartı yok');
+    await st.evaluate(() => { window.addEventListener('click', e => { window.__waPrevented = e.defaultPrevented; e.preventDefault(); }); });
+    await st.click('a.button.wide');
+    check(await st.evaluate(() => window.__waPrevented === true) && st.context().pages().length === 1, 'ana ekranda "WhatsApp sohbetini aç" wa.me yerine doğrudan WhatsApp uygulamasını açar');
+    await sc.close(); }
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

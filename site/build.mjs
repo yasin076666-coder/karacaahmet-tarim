@@ -1,4 +1,4 @@
-// Yeşil Hat sitesini üretir: node site/build.mjs  →  site/public/{index.html, siparis.html, iletisim.html, site.js}
+// Yeşil Hat sitesini üretir: node site/build.mjs  →  site/public/{index.html, siparis.html, iletisim.html, site.js, sw.js, manifest.webmanifest, …}
 import fs from 'node:fs'; import vm from 'node:vm'; import crypto from 'node:crypto';
 const dir = new URL('.', import.meta.url).pathname;
 const read = f => fs.readFileSync(dir + 'src/' + f, 'utf8');
@@ -9,7 +9,7 @@ const defaultCatalog = {
   campaigns: [],
 };
 const bundle = `const YH_DEFAULT_CATALOG = ${JSON.stringify(defaultCatalog)};\n${read('pages.js')}\n${read('siparis.js')}\n${read('cloud.js')}\n`;
-const v = crypto.createHash('sha1').update(bundle + fs.readFileSync(dir + 'public/style.css')).digest('hex').slice(0, 8);
+const v = crypto.createHash('sha1').update(bundle + fs.readFileSync(dir + 'public/style.css') + read('sw.js')).digest('hex').slice(0, 8);
 // Sayfaları sunucuda üretmek için pages.js'i tarayıcısız çalıştır
 const ctx = { URLSearchParams }; vm.createContext(ctx);
 vm.runInContext(read('pages.js') + '\nthis.api = { renderStorefront, renderOrderPage, renderMyOrders, renderKvkk, contactPage, whatsapp, contactMessage, renderDeliveryAreas, renderDonerPage, renderRestaurantPage, renderNotFound };', ctx);
@@ -30,5 +30,15 @@ const SITE = 'https://yesilhatantalya.com.tr';
 fs.writeFileSync(dir + 'public/robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(dir + 'public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
   ['/', '/siparis', '/iletisim', '/teslimat-bolgeleri', '/donerciler-icin-kivircik-marul', '/restoran-kafe-toptan-marul', '/kvkk'].map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n') + '\n</urlset>\n');
+// Ana ekrana ekle: uygulama tanımı + zayıf çekimde/çevrimdışı açılış (src/sw.js; scripts/uygulama-simgeleri.py simgeleri üretir)
+fs.writeFileSync(dir + 'public/manifest.webmanifest', JSON.stringify({
+  id: '/siparis', name: 'Yeşil Hat Antalya', short_name: 'Yeşil Hat', lang: 'tr', dir: 'ltr',
+  description: 'Antalya’da işletmelere toptan kıvırcık marul: sipariş verin, durumunu takip edin.',
+  start_url: '/siparis', scope: '/', display: 'standalone', background_color: '#f7f4ec', theme_color: '#173f2a',
+  icons: [{ src: '/img/app-192.png', sizes: '192x192', type: 'image/png' }, { src: '/img/app-512.png', sizes: '512x512', type: 'image/png' },
+    { src: '/img/app-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+  shortcuts: [{ name: 'Siparişlerim', url: '/siparislerim', icons: [{ src: '/img/app-192.png', sizes: '192x192' }] }],
+}, null, 1) + '\n');
+out('sw.js', read('sw.js'));
 out('siparis.html', renderOrderPage({ categories: defaultCatalog.categories, products: defaultCatalog.products.map(p => ({ ...p, category: cats.get(p.category_id) })), chat: whatsapp(null, contactMessage) })); out('iletisim.html', contactPage(null, contactMessage)); out('site.js', bundle);
 console.log('site üretildi, sürüm', v);
