@@ -60,7 +60,7 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<script src="/site.js?v=__V__" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=__V__" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -77,7 +77,7 @@ function priceBlock(product) {
 
 function renderProduct(product) {
   return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
-    <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
+    <div class="product-image">${product.image ? `<img ${imgSrc(product.image)} alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
     <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
     <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
     <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}
@@ -120,10 +120,19 @@ function orderForm() {
 // /siparis (4B, açık premium): öne çıkan ürün hazır poşet seçenekleriyle, diğerleri sade satırlar
 const qtyStepper = name => `<div class="stepper"><button type="button" data-less aria-label="${escapeHtml(name)} azalt">−</button><input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(name)} miktarı"><button type="button" data-more aria-label="${escapeHtml(name)} artır">+</button></div>`;
 const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${escapeHtml(p.category_id)}" data-new="${p.is_new ? 'yes' : 'no'}" data-price="${Number(p.price) > 0 ? Number(p.price) : 0}"`;
+// Defterden yüklenen fotoğraf ayrı belgede durur ("foto:<ürün>:<sürüm>" → site/foto-<ürün>, katalog küçük kalsın):
+// şeffaf yer tutucu basılır, fotoğrafı cloud.js yhPhotos koyar
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const imgSrc = src => /^foto:/.test(src) ? `src="${BLANK}" data-foto="${escapeHtml(src)}"` : `src="${escapeHtml(src)}"`;
+// Arşiv fotoğrafının sayfaya göre küçük kopyası (scripts/kucuk-gorseller.py): k = liste kutusu, g = geniş kart. Kopya yoksa asıl görsel yüklenir.
+const sized = (src, dir) => {
+  const small = /^\/img\/arsiv\/[\w-]+\.webp$/.test(src) ? src.replace('/img/arsiv/', `/img/arsiv/${dir}/`) : src;
+  return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
+};
 function renderFeatured(p) {
   const per = Number((String(p.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
   return `<article class="feat" ${productAttrs(p)}>
-    <div class="feat-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
+    <div class="feat-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
     <div class="feat-body">
       <div class="feat-title"><h2 data-name>${escapeHtml(p.name)}</h2>${Number(p.price) > 0 ? `<strong>${tl(Number(p.price))}</strong>` : ''}</div>
       <p class="feat-unit" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 && per > 1 ? ` · adet ${tl(Math.round(p.price / per * 100) / 100)}` : ''}</p>
@@ -139,7 +148,7 @@ function renderFeatured(p) {
 }
 function renderOrderItem(p) {
   return `<article class="order-item" ${productAttrs(p)}>
-    <div class="oi-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
+    <div class="oi-img">${p.image ? `<img ${sized(p.image, 'k')} alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
     <div class="oi-body"><h3><span data-name>${escapeHtml(p.name)}</span></h3>
       <p class="oi-meta" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 ? ' · ' + tl(Number(p.price)) : ''}${p.is_new ? ' · <em>Yeni</em>' : ''}</p>
       <div class="feat-hidden">${priceBlock(p)}</div></div>
@@ -166,11 +175,11 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   <h1 id="urunler">Kaç poşet <em>istersiniz?</em></h1>
   <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button> · <a class="link" href="/siparislerim">Siparişlerim</a></p>
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
-  ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
+  <div id="katalog">${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
   ${feat ? needCalc(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
-  <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
+  <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p></div>
   <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>
   <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
   <section class="order-section oa-panel" id="siparis">${orderForm()}</section>
@@ -250,13 +259,13 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
     <div>${icon('chat')}<span><strong>Doğrudan iletişim</strong><small>Fiyat ve teslimat için WhatsApp</small></span></div>
   </div></div>
 
-  ${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
+  <div id="katalog">${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
 
   <section class="showcase section" id="urunler"><div class="wrap">
     <div class="section-head"><div><h2>Ürünlerimiz</h2><p class="muted">Bugünün fiyatlarıyla. Siparişi birkaç dokunuşla verin.</p></div></div>
-    <div class="showcase-grid">${products.map(p => `<article class="show-card"><div class="show-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
+    <div class="showcase-grid">${products.map(p => `<article class="show-card" data-show="${escapeHtml(p.id)}"><div class="show-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
       <div class="show-body"><h3>${escapeHtml(p.name)}</h3><p class="muted">${escapeHtml(p.unit)}</p>${priceBlock(p)}<a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></article>`).join('')}</div>
-  </div></section>
+  </div></section></div>
 
   <section class="steps-band section"><div class="wrap">
     <div class="section-head"><div><h2>Nasıl sipariş verilir?</h2></div></div>

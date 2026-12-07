@@ -1,4 +1,4 @@
-const YH_DEFAULT_CATALOG = {"categories":[{"id":"yesillikler","name":"Yeşillikler"}],"products":[{"id":"kivircik-marul","category_id":"yesillikler","name":"Kıvırcık Marul","description":"Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.","unit":"1 poşet · 10 adet","image":"/img/marul.webp","active":1,"is_new":0}],"campaigns":[]};
+const YH_DEFAULT_CATALOG = {"categories":[{"id":"yesillikler","name":"Yeşillikler"}],"products":[{"id":"kivircik-marul","category_id":"yesillikler","name":"Kıvırcık Marul","description":"Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.","unit":"1 poşet · 10 adet","image":"/img/arsiv/kivircik-akdeniz.webp","active":1,"is_new":0}],"campaigns":[]};
 // Firebase sürümü: sunucu yok, sayfalar tarayıcıda ve yayın öncesi bu şablonlardan üretilir.
 const WHATSAPP_NUMBER = '905535758560';
 const contactMessage = 'Merhaba, Yeşil Hat Antalya’dan kıvırcık marul tedariki için fiyat ve teslimat bilgisi almak istiyorum.';
@@ -57,11 +57,11 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=9d9d712d">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=dca5cc07">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<script src="/site.js?v=9d9d712d" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=dca5cc07" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -78,7 +78,7 @@ function priceBlock(product) {
 
 function renderProduct(product) {
   return `<article class="product-card" data-product="${escapeHtml(product.id)}" data-category="${escapeHtml(product.category_id)}" data-new="${product.is_new ? 'yes' : 'no'}" data-price="${Number(product.price) > 0 ? Number(product.price) : 0}">
-    <div class="product-image">${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
+    <div class="product-image">${product.image ? `<img ${imgSrc(product.image)} alt="${escapeHtml(product.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${product.is_new ? '<span class="tag">Yeni ürün</span>' : ''}</div>
     <div class="product-body"><p class="product-category">${escapeHtml(product.category)}</p>
     <h3 data-name>${escapeHtml(product.name)}</h3><p class="muted">${escapeHtml(product.description)}</p>
     <div class="unit" data-unit>${icon('box')}<span>${escapeHtml(product.unit)}</span></div>${priceBlock(product)}
@@ -121,10 +121,19 @@ function orderForm() {
 // /siparis (4B, açık premium): öne çıkan ürün hazır poşet seçenekleriyle, diğerleri sade satırlar
 const qtyStepper = name => `<div class="stepper"><button type="button" data-less aria-label="${escapeHtml(name)} azalt">−</button><input type="number" min="1" max="500" step="1" inputmode="numeric" value="1" data-amount aria-label="${escapeHtml(name)} miktarı"><button type="button" data-more aria-label="${escapeHtml(name)} artır">+</button></div>`;
 const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${escapeHtml(p.category_id)}" data-new="${p.is_new ? 'yes' : 'no'}" data-price="${Number(p.price) > 0 ? Number(p.price) : 0}"`;
+// Defterden yüklenen fotoğraf ayrı belgede durur ("foto:<ürün>:<sürüm>" → site/foto-<ürün>, katalog küçük kalsın):
+// şeffaf yer tutucu basılır, fotoğrafı cloud.js yhPhotos koyar
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const imgSrc = src => /^foto:/.test(src) ? `src="${BLANK}" data-foto="${escapeHtml(src)}"` : `src="${escapeHtml(src)}"`;
+// Arşiv fotoğrafının sayfaya göre küçük kopyası (scripts/kucuk-gorseller.py): k = liste kutusu, g = geniş kart. Kopya yoksa asıl görsel yüklenir.
+const sized = (src, dir) => {
+  const small = /^\/img\/arsiv\/[\w-]+\.webp$/.test(src) ? src.replace('/img/arsiv/', `/img/arsiv/${dir}/`) : src;
+  return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
+};
 function renderFeatured(p) {
   const per = Number((String(p.unit || '').match(/(\d+)\s*adet/i) || [])[1]);
   return `<article class="feat" ${productAttrs(p)}>
-    <div class="feat-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
+    <div class="feat-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" width="600" height="400">` : icon('leaf')}</div>
     <div class="feat-body">
       <div class="feat-title"><h2 data-name>${escapeHtml(p.name)}</h2>${Number(p.price) > 0 ? `<strong>${tl(Number(p.price))}</strong>` : ''}</div>
       <p class="feat-unit" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 && per > 1 ? ` · adet ${tl(Math.round(p.price / per * 100) / 100)}` : ''}</p>
@@ -140,7 +149,7 @@ function renderFeatured(p) {
 }
 function renderOrderItem(p) {
   return `<article class="order-item" ${productAttrs(p)}>
-    <div class="oi-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
+    <div class="oi-img">${p.image ? `<img ${sized(p.image, 'k')} alt="" loading="lazy" width="96" height="96">` : icon('leaf')}</div>
     <div class="oi-body"><h3><span data-name>${escapeHtml(p.name)}</span></h3>
       <p class="oi-meta" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 ? ' · ' + tl(Number(p.price)) : ''}${p.is_new ? ' · <em>Yeni</em>' : ''}</p>
       <div class="feat-hidden">${priceBlock(p)}</div></div>
@@ -167,11 +176,11 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   <h1 id="urunler">Kaç poşet <em>istersiniz?</em></h1>
   <p class="op-sub"><span data-cutoff-now>Bugünün fiyatları</span> <button type="button" class="link" data-rules>Teslimat saatleri</button> · <a class="link" href="/siparislerim">Siparişlerim</a></p>
   <div class="op-rules" id="cutoff-note" hidden>Saat 16.00’ya kadar verilen siparişler aynı gün akşam, sonrakiler ertesi gün akşam teslim edilir. Cumartesi teslimat yoktur; cumartesi siparişleri pazar akşamı teslim edilir. Döşemealtı ve Korkuteli’ye sevkiyat günü ayrıca bildirilir.</div>
-  ${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
+  <div id="katalog">${campaigns.length ? `<div class="op-camps">${campaigns.map(c => `<p class="op-camp"><b>${escapeHtml(c.title)}</b>${c.description ? ` <span>${escapeHtml(c.description)}</span>` : ''}</p>`).join('')}</div>` : ''}
   ${feat ? renderFeatured(feat) : ''}
   ${feat ? needCalc(feat) : ''}
   ${rest.length ? `<h2 class="op-sec">Diğer ürünler</h2><div class="order-list">${rest.map(renderOrderItem).join('')}</div>` : ''}
-  <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p>
+  <p id="no-products" class="muted" role="status"${products.length ? ' hidden' : ''}>Şu anda ürün bulunmuyor.</p></div>
   <div hidden><button type="button" data-filter="all" aria-pressed="true">Tümü</button></div>
   <noscript><p>Ürün ve miktar bilgilerinizi <a href="${escapeHtml(chat || '/iletisim')}">WhatsApp’tan</a> iletebilirsiniz.</p></noscript>
   <section class="order-section oa-panel" id="siparis">${orderForm()}</section>
@@ -251,13 +260,13 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
     <div>${icon('chat')}<span><strong>Doğrudan iletişim</strong><small>Fiyat ve teslimat için WhatsApp</small></span></div>
   </div></div>
 
-  ${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
+  <div id="katalog">${campaigns.length ? `<section class="campaigns wrap" aria-labelledby="campaign-title"><h2 id="campaign-title">Kampanyalar</h2><div class="campaign-grid">${campaigns.map(c => `<article><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.description)}</p></article>`).join('')}</div></section>` : ''}
 
   <section class="showcase section" id="urunler"><div class="wrap">
     <div class="section-head"><div><h2>Ürünlerimiz</h2><p class="muted">Bugünün fiyatlarıyla. Siparişi birkaç dokunuşla verin.</p></div></div>
-    <div class="showcase-grid">${products.map(p => `<article class="show-card"><div class="show-img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
+    <div class="showcase-grid">${products.map(p => `<article class="show-card" data-show="${escapeHtml(p.id)}"><div class="show-img">${p.image ? `<img ${sized(p.image, 'g')} alt="${escapeHtml(p.name)}" loading="lazy" width="600" height="400">` : icon('leaf')}${p.is_new ? '<span class="tag">Yeni</span>' : ''}</div>
       <div class="show-body"><h3>${escapeHtml(p.name)}</h3><p class="muted">${escapeHtml(p.unit)}</p>${priceBlock(p)}<a class="button primary" href="/siparis">${icon('basket')} Sipariş ver</a></div></article>`).join('')}</div>
-  </div></section>
+  </div></section></div>
 
   <section class="steps-band section"><div class="wrap">
     <div class="section-head"><div><h2>Nasıl sipariş verilir?</h2></div></div>
@@ -398,7 +407,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=9d9d712d" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=dca5cc07" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -412,13 +421,17 @@ const orderKey = document.querySelector('#order-key');
 const sourceInput = document.querySelector('#order-source');
 const cartCount = document.querySelector('#cart-count');
 const formCount = document.querySelector('#form-count');
-const cards = [...document.querySelectorAll('[data-product]')];
 const filters = [...document.querySelectorAll('[data-filter]')];
-const products = new Map(cards.map(card => [card.dataset.product, {
-  name: card.querySelector('[data-name]').textContent,
-  unit: card.querySelector('[data-unit] span').textContent,
-  price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
-}]));
+let cards, products;
+function readCards() {   // ürünler sayfadaki kartlardan okunur; canlı katalog gelince yeniden (cloud.js swapCatalog)
+  cards = [...document.querySelectorAll('[data-product]')];
+  products = new Map(cards.map(card => [card.dataset.product, {
+    name: card.querySelector('[data-name]').textContent,
+    unit: card.querySelector('[data-unit] span').textContent,
+    price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
+  }]));
+}
+readCards();
 const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
@@ -552,6 +565,7 @@ function renderCart() {
   orderDetails.disabled = cart.size === 0;
 }
 
+function bindCards() {
 for (const card of cards) {
   const input = card.querySelector('[data-amount]');
   function changeAmount(delta) {
@@ -588,6 +602,8 @@ for (const card of cards) {
     liveStatus.textContent = products.get(id).name + ' sepete eklendi. Toplam ' + (count + amount) + ' paket.';
   });
 }
+}
+bindCards();
 
 const catalogSearch = document.querySelector('#catalog-search');
 let category = 'all';
@@ -745,6 +761,7 @@ if (orderPage && 'IntersectionObserver' in window) {
 }
 
 // Poşet hesaplayıcı: günlük porsiyon × 7 ÷ (marul başına porsiyon) ÷ poşetteki adet
+function bindNeed() {
 const need = document.querySelector('[data-need]');
 if (need) {
   const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
@@ -758,6 +775,14 @@ if (need) {
   });
   add.addEventListener('click', () => { if (n) { setCount(id, n); liveStatus.textContent = products.get(id).name + ': ' + n + ' ' + unitName(id); } });
 }
+}
+bindNeed();
+// Canlı katalog ürün bölümünü yeniledi: kartları yeniden bağla, sepet aynen kalır (katalogdan çıkan ürün düşer), fiyatlar güncellenir
+window.yhProductsChanged = () => {
+  readCards(); bindCards(); bindNeed();
+  for (const id of [...cart.keys()]) if (!products.has(id)) cart.delete(id);
+  renderCart();
+};
 
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');
@@ -801,9 +826,10 @@ function fsDec(v) {
 }
 
 // Katalog: site/catalog belgesi (herkes okur, yalnız defter sahibi yazar). Gelmezse yayındaki hazır katalog kalır.
+// Sayfa beklemez (form hemen çalışır), bu yüzden yavaş internette de 8 sn'ye kadar beklenir.
 async function loadCatalog() {
   try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2500);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
     const res = await fetch(`${YH.base}${YH_DOCS}/site/catalog?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
     clearTimeout(t);
     if (!res.ok) return null;
@@ -819,6 +845,65 @@ function storefrontData(c) {
   const featured = (products.find(p => p.featured) || products[0] || {}).id;   // öne çıkan: işaretli ya da katalogdaki ilk etkin ürün
   return { featured, categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
     campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
+}
+// Telefonda son katalog: bugün alındıysa olduğu gibi; daha eskiyse fiyatsız ve kampanyasız (eski fiyat/kampanya görünmesin)
+const CAT_KEY = 'yeşil-hat-katalog';
+const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function cachedCatalog() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CAT_KEY) || 'null');
+    if (!c || !c.catalog || !Array.isArray(c.catalog.products) || !Array.isArray(c.catalog.categories)) return null;
+    return c.day === localDay() ? c.catalog : { ...c.catalog, campaigns: [], products: c.catalog.products.map(p => ({ ...p, price: 0 })) };
+  } catch (e) { return null; }
+}
+// Ayrı belgedeki ürün fotoğrafları (site/foto-<ürün>): yalnız sayfada gösterilen ürünlerinki, sayfa açıkken bir kez indirilir
+// shortcut: fotoğraf telefonda saklanmaz, her ziyarette iner; fotoğraflı ürün çoğalırsa localStorage'a al
+const photos = {};
+function yhPhotos() {
+  for (const el of document.querySelectorAll('img[data-foto]')) {
+    const ref = el.dataset.foto;
+    photos[ref] = photos[ref] || fetch(`${YH.base}${YH_DOCS}/site/foto-${encodeURIComponent(ref.split(':')[1])}?key=${YH.key}`)
+      .then(r => r.ok ? r.json() : null).then(d => (d && d.fields && d.fields.data && d.fields.data.stringValue) || '', () => '');
+    photos[ref].then(src => { if (/^data:image\//.test(src)) el.src = src; });
+  }
+}
+// Yalnız ürün bölümünü (#katalog) yeniler: form, sepet, yazılanlar yerinde kalır; açık miktar kutusu, hesaplayıcı,
+// odak ve kaydırma konumu korunur. Sipariş formu varsa kartlar yeniden bağlanır (siparis.js yhProductsChanged).
+function swapCatalog(html) {
+  const now = document.querySelector('#katalog'), next = new DOMParser().parseFromString(html, 'text/html').querySelector('#katalog');
+  if (!now || !next) { showPage(html); return yhPhotos(); }
+  const key = el => el.dataset.need ? 'need' : 'product';   // ürün kartı (data-product) ya da hesaplayıcı (data-need)
+  const keep = [...now.querySelectorAll('[data-product], [data-need]')].map(el => {
+    const field = el.querySelector('[data-amount], [data-need-in]'), custom = el.querySelector('.feat-custom');
+    return { k: key(el), id: el.dataset[key(el)], value: field && field.value, focused: !!field && field === document.activeElement, open: el.open, custom: !!custom && !custom.hidden };
+  });
+  // Ekrandaki ilk ürün kartı ya da katalogun altındaki ilk öğe yerinde kalsın (iPhone Safari kaydırmayı kendisi sabitlemez;
+  // sabitleyen tarayıcıda kayma 0 ölçülür). Sayfanın en üstündeyken sabitlenmez: yeni kampanya bandı görünsün.
+  const after = []; for (let el = now.nextElementSibling; el; el = el.nextElementSibling) after.push(el);
+  const cardId = el => el.dataset.product || el.dataset.show;
+  const anchor = window.scrollY > 0 && [...now.querySelectorAll('[data-product], [data-show]'), ...after].find(el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0; });
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+  now.replaceWith(next);
+  for (const k of keep) {
+    const n = [...next.querySelectorAll('[data-' + k.k + ']')].find(x => x.dataset[k.k] === k.id); if (!n) continue;
+    const field = n.querySelector('[data-amount], [data-need-in]');
+    if (field && k.value != null) field.value = k.value;
+    if (k.open) n.open = true;
+    if (k.custom && n.querySelector('.feat-custom')) n.querySelector('.feat-custom').hidden = false;
+    if (field && k.focused) field.focus({ preventScroll: true });
+  }
+  const again = anchor && (cardId(anchor) ? [...next.querySelectorAll('[data-product], [data-show]')].find(x => cardId(x) === cardId(anchor)) : anchor);
+  const shift = again ? again.getBoundingClientRect().top - anchorTop : 0;
+  if (Math.abs(shift) > 1) {
+    const root = document.documentElement, smooth = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto'; window.scrollBy(0, shift); root.style.scrollBehavior = smooth;
+  }
+  yhPhotos();
+  if (window.yhProductsChanged) {
+    window.yhProductsChanged();
+    const needIn = next.querySelector('[data-need-in]');
+    if (needIn && needIn.value) needIn.dispatchEvent(new Event('input'));   // hesaplayıcı sonucunu yeniden yaz
+  }
 }
 function showPage(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -920,9 +1005,14 @@ function yhMoveTarget(loc) {
   if (document.querySelector('[data-page="siparislerim"]')) return renderMine();
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
-  const live = await loadCatalog();
   const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
-  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(render(storefrontData(live)));
-  if (document.querySelector('#order-form')) initOrderForm();
+  let shown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
+  const cached = cachedCatalog();
+  if (cached && JSON.stringify(cached) !== shown) { swapCatalog(render(storefrontData(cached))); shown = JSON.stringify(cached); }   // beklemeden
+  if (document.querySelector('#order-form')) initOrderForm();   // form hemen çalışır; canlı katalog arkadan gelir
+  const live = await loadCatalog();
+  if (!live) return;
+  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
+  if (JSON.stringify(live) !== shown) swapCatalog(render(storefrontData(live)));
 })();
 

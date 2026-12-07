@@ -15,9 +15,11 @@ const siteSlug = s => String(s || '').toLocaleLowerCase('tr').replace(/[çğıö
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'urun';
 const sitePer = unit => Number((String(unit || '').match(/(\d+)\s*adet/i) || [])[1]) || 0;
 const siteTl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
-const siteImg = src => !src ? '' : src.startsWith('/') ? SITE_URL + src : src;
+const sitePhotos = {};   // "foto:<ürün>:<sürüm>" → fotoğraf (site/foto-<ürün> belgesinden)
+const siteImg = src => !src ? '' : src.startsWith('/') ? SITE_URL + src : src.startsWith('foto:') ? sitePhotos[src] || '' : src;
 function siteMsg(t, tone) { const el = document.getElementById('site-msg'); el.textContent = t; el.className = 'sc-msg' + (tone ? ' sc-' + tone : ''); }
 function siteDb() { return firebase.firestore().collection('site').doc('catalog'); }
+const siteFotoDb = id => firebase.firestore().collection('site').doc('foto-' + id);
 
 async function openSiteCatalog() {
   siteCat = null; siteShowForm(false); openModal('site-modal');
@@ -39,13 +41,25 @@ function renderSiteCatalog() {
   document.getElementById('site-date').textContent = d ? (d === getTodayString() ? 'Fiyatlar bugün güncellendi' : 'Son fiyat güncellemesi: ' + d.split('-').reverse().join('.')) : 'Henüz fiyat girilmedi';
   document.getElementById('site-list').innerHTML = siteCat.products.map(p => `
     <div class="sc-row${p.active ? '' : ' sc-off'}">
-      <div class="sc-img">${p.image ? `<img src="${esc(siteImg(p.image))}" alt="">` : '<i class="fa-solid fa-leaf"></i>'}</div>
+      <div class="sc-img"${siteImg(p.image) ? '' : ` data-foto="${esc(p.image || '')}"`}>${siteImg(p.image) ? `<img src="${esc(siteImg(p.image))}" alt="">` : '<i class="fa-solid fa-leaf"></i>'}</div>
       <div class="sc-info"><b>${esc(p.name)}</b><small>${esc(p.unit)}${p.active ? '' : ' · sitede gizli'}</small>
         <label class="sc-price"><input type="number" inputmode="decimal" min="0" step="any" data-price="${esc(p.id)}" value="${p.price > 0 ? p.price : ''}" placeholder="Fiyat" oninput="sitePriceInput(this)"> ₺
         <span data-per-of="${esc(p.id)}">${sitePerText(p.price, p.unit)}</span></label></div>
       <div class="sc-acts"><button type="button" class="or-btn" onclick="siteEditProduct('${esc(p.id)}')" aria-label="${esc(p.name)} düzenle"><i class="fa-solid fa-pen"></i></button>
       <button type="button" class="or-btn${p.active ? '' : ' or-btn-main'}" data-toggle="${esc(p.id)}" onclick="siteToggle('${esc(p.id)}')">${p.active ? 'Siteden kaldır' : 'Sitede yayınla'}</button></div>
     </div>`).join('') || '<p class="sc-empty">Henüz ürün yok. Aşağıdan ürün ekleyin.</p>';
+  siteLoadPhotos();
+}
+// Fotoğrafı ayrı belgede olan ürün: listede önce yaprak simgesi, fotoğraf okununca yerine konur (pencere kapalıysa indirilmez)
+function siteLoadPhotos() {
+  if (getComputedStyle(document.getElementById('site-modal')).display === 'none') return;
+  document.querySelectorAll('#site-list [data-foto^="foto:"]').forEach(async el => {
+    const ref = el.dataset.foto;
+    try {
+      if (!sitePhotos[ref]) { const s = await siteFotoDb(ref.split(':')[1]).get(); if (s.exists) sitePhotos[ref] = s.data().data; }
+      if (sitePhotos[ref]) el.innerHTML = `<img src="${esc(sitePhotos[ref])}" alt="">`;
+    } catch (e) {}
+  });
 }
 function sitePerText(price, unit) { const per = sitePer(unit); return price > 0 && per > 1 ? `(adet ${siteTl(round2(price / per))})` : ''; }
 function sitePriceInput(el) {
@@ -59,10 +73,14 @@ async function sitePublish(okText) {
   siteCat.products.forEach(p => { if (!cats.has(p.category_id)) cats.set(p.category_id, p._cat || (siteCat.categories.find(c => c.id === p.category_id) || {}).name || 'Ürünler'); });
   const products = siteCat.products.map(({ _cat, ...p }) => p);
   const doc = { categories: [...cats].map(([id, name]) => ({ id, name })), products, campaigns: siteCat.campaigns || [], priceDate: getTodayString() };
-  // shortcut: fotoğraflar belgenin içinde (Firestore belge sınırı 1 MB, ~15-20 ürün), daha fazlası için Firebase Storage (Blaze plan) gerekir
-  if (JSON.stringify(doc).length > 950000) return siteMsg('Fotoğraflar çok yer kaplıyor; bir ürünün fotoğrafını kaldırın veya ürün sayısını azaltın.', 'err'), false;
   siteMsg('Sitede yayınlanıyor…');
   try {
+    // Yeni fotoğraf ayrı belgeye (site/foto-<ürün>), katalogda yalnızca adı kalır: katalog birkaç KB olur,
+    // site fiyatları yavaş internette de hızlı alır, gizli ürünün fotoğrafı indirilmez (eskiden içindeydi, 1 MB sınırı vardı)
+    for (const p of products) if (/^data:/.test(p.image || '')) {
+      await siteFotoDb(p.id).set({ data: p.image });
+      const ref = 'foto:' + p.id + ':' + Date.now().toString(36); sitePhotos[ref] = p.image; p.image = ref;
+    }
     await siteDb().set(Object.assign({}, doc, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }));
     Object.assign(siteCat, doc); siteCat.products = products.map(p => Object.assign({}, p));
     siteCacheSave(doc); renderSiteCatalog(); siteMsg(okText || 'Sitede yayınlandı ✓', 'ok'); return true;
@@ -122,7 +140,7 @@ function siteEditProduct(id) {
   f.elements.category.value = (siteCat.categories.find(c => c.id === p.category_id) || {}).name || (siteCat.categories[0] || {}).name || 'Yeşillikler';
   document.getElementById('site-cats').innerHTML = siteCat.categories.map(c => `<option value="${esc(c.name)}">`).join('');
   f.elements.photo.value = '';
-  document.getElementById('site-photo-prev').innerHTML = p.image ? `<img src="${esc(siteImg(p.image))}" alt="">` : '';
+  document.getElementById('site-photo-prev').innerHTML = siteImg(p.image) ? `<img src="${esc(siteImg(p.image))}" alt="">` : '';
   document.getElementById('site-del').classList.toggle('hidden', !id);
   siteMsg(''); siteShowForm(true);
 }
@@ -161,7 +179,7 @@ async function siteDeleteProduct() {
   const p = siteCat.products.find(x => x.id === siteEditId); if (!p) return;
   if (!confirm(`${p.name} tamamen silinsin mi? (Yalnızca sitede gizlemek için "Siteden kaldır" düğmesini kullanın.)`)) return;
   siteCat.products = siteCat.products.filter(x => x !== p);
-  if (await sitePublish(p.name + ' silindi ✓')) siteShowForm(false);
+  if (await sitePublish(p.name + ' silindi ✓')) { siteShowForm(false); siteFotoDb(p.id).delete().catch(() => {}); }
 }
 
 // ---------- Site fiyatı satış formunda ----------

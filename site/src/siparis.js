@@ -9,13 +9,17 @@ const orderKey = document.querySelector('#order-key');
 const sourceInput = document.querySelector('#order-source');
 const cartCount = document.querySelector('#cart-count');
 const formCount = document.querySelector('#form-count');
-const cards = [...document.querySelectorAll('[data-product]')];
 const filters = [...document.querySelectorAll('[data-filter]')];
-const products = new Map(cards.map(card => [card.dataset.product, {
-  name: card.querySelector('[data-name]').textContent,
-  unit: card.querySelector('[data-unit] span').textContent,
-  price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
-}]));
+let cards, products;
+function readCards() {   // ürünler sayfadaki kartlardan okunur; canlı katalog gelince yeniden (cloud.js swapCatalog)
+  cards = [...document.querySelectorAll('[data-product]')];
+  products = new Map(cards.map(card => [card.dataset.product, {
+    name: card.querySelector('[data-name]').textContent,
+    unit: card.querySelector('[data-unit] span').textContent,
+    price: Number(card.dataset.price) || 0,  // talep anındaki paket fiyatı (siparişe kaydedilir)
+  }]));
+}
+readCards();
 const maxTypes = 10;  // firestore.rules ile aynı
 const maxQuantity = 500;
 const cart = new Map();
@@ -149,6 +153,7 @@ function renderCart() {
   orderDetails.disabled = cart.size === 0;
 }
 
+function bindCards() {
 for (const card of cards) {
   const input = card.querySelector('[data-amount]');
   function changeAmount(delta) {
@@ -185,6 +190,8 @@ for (const card of cards) {
     liveStatus.textContent = products.get(id).name + ' sepete eklendi. Toplam ' + (count + amount) + ' paket.';
   });
 }
+}
+bindCards();
 
 const catalogSearch = document.querySelector('#catalog-search');
 let category = 'all';
@@ -342,6 +349,7 @@ if (orderPage && 'IntersectionObserver' in window) {
 }
 
 // Poşet hesaplayıcı: günlük porsiyon × 7 ÷ (marul başına porsiyon) ÷ poşetteki adet
+function bindNeed() {
 const need = document.querySelector('[data-need]');
 if (need) {
   const id = need.dataset.need, inp = need.querySelector('[data-need-in]'), out = need.querySelector('[data-need-out]'), add = need.querySelector('[data-need-add]');
@@ -355,6 +363,14 @@ if (need) {
   });
   add.addEventListener('click', () => { if (n) { setCount(id, n); liveStatus.textContent = products.get(id).name + ': ' + n + ' ' + unitName(id); } });
 }
+}
+bindNeed();
+// Canlı katalog ürün bölümünü yeniledi: kartları yeniden bağla, sepet aynen kalır (katalogdan çıkan ürün düşer), fiyatlar güncellenir
+window.yhProductsChanged = () => {
+  readCards(); bindCards(); bindNeed();
+  for (const id of [...cart.keys()]) if (!products.has(id)) cart.delete(id);
+  renderCart();
+};
 
 window.addEventListener('pageshow', () => {
   form.removeAttribute('aria-busy');

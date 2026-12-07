@@ -31,6 +31,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await ctx.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
     if (opts.block) await ctx.route('http://localhost:8080/**', r => r.abort());
     const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    p.reqs = []; p.on('request', r => p.reqs.push(r.url()));
     await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); return p;
   };
   const placeOrder = async (p, prod = '') => {
@@ -87,6 +88,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   n = uuid(); check(await commit(OWNER, n, order(n, { lines: Array(10).fill({ prod: 'a'.repeat(80), qty: 500, unit: 'b'.repeat(40), price: 1234.5 }), note: 'a'.repeat(300) })) === 200, 'sınırda geçerli talep (10 çeşit, 500 adet, 300 harf not) kabul');
   check((await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: JSON.stringify({ fields: { products: enc([]) } }) })).status === 403, 'ziyaretçi kataloğu DEĞİŞTİREMEZ');
   check((await api(`${DOCS}/site/baska`)).status !== 403, 'katalog herkese açık okunur');
+  check((await api(`${DOCS}/site/foto-x`, { method: 'PATCH', body: JSON.stringify({ fields: { data: enc('data:image/png;base64,AA') } }) })).status === 403, 'ziyaretçi ürün fotoğrafı YAZAMAZ');
 
   console.log('3) Katalog Firestore\'dan');
   const cat = { categories: [{ id: 'yesillikler', name: 'Yeşillikler' }, { id: 'baharat', name: 'Baharat' }],
@@ -101,9 +103,40 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check((await p.locator('#form-count').innerText()).includes('1 ürün'), 'katalogdan gelen ürün sepete eklenebiliyor');
   await p.context().close();
 
+  console.log('3b) Yavaş internet: ekran katalogu beklemez, katalog gelince yalnız ürünler yenilenir; telefondaki son katalog');
+  { const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    let release; const gate = new Promise(r => { release = r; });
+    await c.route(/\/site\/catalog/, async r => { await gate; r.continue(); });   // katalog biz bırakana kadar gelmez
+    const q = await c.newPage(); const eq = []; q.on('pageerror', e => eq.push(e.message));
+    await q.goto('http://localhost:8820/siparis', { waitUntil: 'domcontentloaded' });
+    await q.click('[data-product="kivircik-marul"] [data-preset="2"]');
+    check((await q.locator('#form-count').innerText()).includes('2 paket'), 'katalog gelmeden hazır poşet düğmesi çalışıyor (2 paket sepette)');
+    await q.fill('[name=business]', 'Yavaş Hat Döner');
+    await q.evaluate(() => { const f = document.querySelector('#order-form'); f.dataset.ayni = '1'; f.scrollIntoView();
+      document.documentElement.style.overflowAnchor = 'none'; });   // iPhone Safari gibi: tarayıcı kaydırmayı kendisi sabitlemesin
+    const top = await q.evaluate(() => document.querySelector('#order-form').getBoundingClientRect().top);
+    release(); await q.waitForFunction(() => document.querySelector('[data-product="maydanoz"]')); await q.waitForTimeout(300);
+    const st = await q.evaluate(() => ({ same: document.querySelector('#order-form').dataset.ayni === '1', top: document.querySelector('#order-form').getBoundingClientRect().top, biz: document.querySelector('[name=business]').value }));
+    check(st.same && st.biz === 'Yavaş Hat Döner' && (await q.locator('#form-count').innerText()).includes('2 paket'), 'katalog gelince sayfa yenilenmedi: yazılan işletme adı ve sepet yerinde');
+    check(Math.abs(st.top - top) < 3, `ürünler yenilenirken form ekranda yerinde kaldı (kayma ${Math.round(st.top - top)} px)`);
+    await q.click('[data-product="maydanoz"] [data-add]');
+    check((await q.locator('#form-count').innerText()).includes('2 ürün'), 'katalogla gelen yeni ürün sepete eklenebiliyor');
+    check(eq.length === 0, 'sayfa hatası yok ' + eq.join(' | '));
+    await c.route('http://localhost:8080/**', r => r.abort());   // aynı telefon, internet yok
+    const q2 = await c.newPage(); await q2.goto('http://localhost:8820/siparis', { waitUntil: 'domcontentloaded' });
+    check(await q2.locator('[data-product="maydanoz"]').count() === 1, 'internet yokken telefondaki son katalog beklemeden gösteriliyor (Maydanoz)');
+    await q2.evaluate(() => { const k = JSON.parse(localStorage.getItem('yeşil-hat-katalog')); k.day = '2000-01-01'; k.catalog.products[0].price = 150; k.catalog.campaigns = [{ title: 'Eski kampanya', description: '' }]; localStorage.setItem('yeşil-hat-katalog', JSON.stringify(k)); });
+    await q2.reload({ waitUntil: 'domcontentloaded' });
+    check(await q2.locator('[data-product="maydanoz"]').count() === 1 && !(await q2.locator('#katalog').innerText()).includes('150') && await q2.locator('.op-camp').count() === 0, 'eski günden kalan katalogda fiyat ve kampanya gösterilmiyor');
+    await c.close(); }
+
   console.log('4) Firestore\'a ulaşılamazsa');
   p = await site({ block: true });
   check(await p.locator('[data-product]').count() === 1, 'hazır katalogla açılıyor');
+  check(await p.getAttribute('.feat img', 'src') === '/img/arsiv/g/kivircik-akdeniz.webp' && await p.locator('.feat img').evaluate(i => i.complete && i.naturalWidth > 0), 'öne çıkan ürün fotoğrafının küçük (geniş) kopyası yüklendi');
+  { const dir = path.join(ROOT, 'site/public/img/arsiv'), all = fs.readdirSync(dir).filter(f => f.endsWith('.webp'));
+    check(all.length > 0 && all.every(f => ['k', 'g'].every(d => fs.existsSync(path.join(dir, d, f)))), `her arşiv fotoğrafının küçük (k/) ve geniş (g/) kopyası var (${all.length}); eksikse: python3 -I scripts/kucuk-gorseller.py`); }
   await placeOrder(p);
   check(/WhatsApp/.test(await p.locator('h1').innerText()) && (await p.inputValue('#contact-text')).includes('Kor Ateş Döner'), 'kayıt olmasa da WhatsApp mesajı hazır gösteriliyor');
   await p.context().close();
@@ -147,16 +180,22 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await dp.waitForSelector('#site-photo-prev img');
   await dp.click('#site-form button[type=submit]'); await dp.waitForSelector('#site-msg.sc-ok');
   check(await dp.evaluate(() => !document.getElementById('site-main').classList.contains('hidden') && document.querySelectorAll('#site-list .sc-row').length === 4), 'yeni ürün listeye eklendi');
+  cdoc = (await (await api(`${DOCS}/site/catalog`)).json()).fields;
+  const rokaImg = cdoc.products.arrayValue.values.find(v => v.mapValue.fields.id.stringValue === 'roka').mapValue.fields.image.stringValue;
+  const rokaFoto = (await (await api(`${DOCS}/site/foto-roka`)).json()).fields;
+  check(/^foto:roka:/.test(rokaImg) && /^data:image\//.test(rokaFoto.data.stringValue) && !JSON.stringify(cdoc).includes('data:image'), 'fotoğraf ayrı belgede (site/foto-roka), katalogda yalnızca adı (' + rokaImg + '): katalog küçük kalıyor');
+  await dp.evaluate(() => { for (const k in sitePhotos) delete sitePhotos[k]; openSiteCatalog(); });
+  check(await dp.waitForFunction(() => { const r = [...document.querySelectorAll('#site-list .sc-row')].find(x => x.textContent.includes('Roka')); return r && r.querySelector('img[src^="data:image/"]'); }, null, { timeout: 8000 }).then(() => true, () => false), 'defter listesinde fotoğraf ayrı belgeden okunup gösteriliyor');
   p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"]'));
   const kv = await p.locator('[data-product="kivircik-marul"] [data-price]').textContent();
   check(/Bugünün fiyatı/i.test(kv) && /150 ₺/.test(kv) && kv.includes('(adet 15 ₺)'), 'sitede: Bugünün fiyatı 150 ₺ (adet 15 ₺) → ' + kv.replace(/\s+/g, ' '));
-  check((await p.locator('[data-product="roka"] img').getAttribute('src')).startsWith('data:image/'), 'yeni ürün fotoğrafıyla sitede');
+  check(await p.waitForFunction(() => /^data:image\/(?!gif)/.test(document.querySelector('[data-product="roka"] img').src), null, { timeout: 8000 }).then(() => true, () => false), 'yeni ürün fotoğrafıyla sitede (ayrı belgeden geldi)');
   check((await p.locator('[data-product="roka"] [data-price]').textContent()).includes('(adet 4,5 ₺)'), 'kuruşlu adet fiyatı: (adet 4,5 ₺)');
   await p.context().close();
   await dp.click('[data-toggle="roka"]'); await dp.waitForFunction(() => /listede/.test(document.getElementById('site-msg').textContent));
   check(await dp.locator('[data-toggle="roka"]').textContent() === 'Sitede yayınla', 'ürün kartında: Sitede yayınla düğmesine döndü');
   p = await site(); await p.waitForTimeout(800);
-  check(await p.locator('[data-product="roka"]').count() === 0, 'karttan kaldırılan ürün sitede yok');
+  check(await p.locator('[data-product="roka"]').count() === 0 && !p.reqs.some(u => u.includes('foto-roka')), 'karttan kaldırılan ürün sitede yok, fotoğrafı da indirilmiyor');
   await p.context().close();
   await dp.click('[data-toggle="roka"]'); await dp.waitForFunction(() => /sitede yayınlandı/.test(document.getElementById('site-msg').textContent));
   p = await site(); await p.waitForFunction(() => document.querySelector('[data-product="roka"]'));
@@ -164,6 +203,8 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   await dp.evaluate(() => siteEditProduct('roka')); await dp.click('#site-del'); await dp.waitForSelector('#site-msg.sc-ok');
   p = await site(); await p.waitForTimeout(800);
   check(await p.locator('[data-product="roka"]').count() === 0 && await p.locator('[data-product="kivircik-marul"]').count() === 1, 'ürün siteden kaldırıldı');
+  { let gone = false; for (let i = 0; i < 20 && !gone; i++) { gone = (await api(`${DOCS}/site/foto-roka`)).status === 404; if (!gone) await dp.waitForTimeout(200); }
+    check(gone, 'ürün silinince fotoğraf belgesi de silindi'); }
   await p.context().close();
 
   console.log('7b) Satışa çevirince site fiyatı');

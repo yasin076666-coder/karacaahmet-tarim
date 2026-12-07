@@ -2,10 +2,10 @@
 import fs from 'node:fs'; import vm from 'node:vm'; import crypto from 'node:crypto';
 const dir = new URL('.', import.meta.url).pathname;
 const read = f => fs.readFileSync(dir + 'src/' + f, 'utf8');
-// Firestore'da site/catalog yoksa (veya okunamazsa) gösterilen katalog
+// Firestore'da site/catalog yoksa (veya okunamazsa) gösterilen katalog. Görsel canlıdakiyle aynı: katalog gelince ikinci fotoğraf inmesin
 const defaultCatalog = {
   categories: [{ id: 'yesillikler', name: 'Yeşillikler' }],
-  products: [{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/marul.webp', active: 1, is_new: 0 }],
+  products: [{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Salata, dürüm ve sandviç hazırlığı için toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/arsiv/kivircik-akdeniz.webp', active: 1, is_new: 0 }],
   campaigns: [],
 };
 const bundle = `const YH_DEFAULT_CATALOG = ${JSON.stringify(defaultCatalog)};\n${read('pages.js')}\n${read('siparis.js')}\n${read('cloud.js')}\n`;

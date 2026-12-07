@@ -27,9 +27,10 @@ function fsDec(v) {
 }
 
 // Katalog: site/catalog belgesi (herkes okur, yalnız defter sahibi yazar). Gelmezse yayındaki hazır katalog kalır.
+// Sayfa beklemez (form hemen çalışır), bu yüzden yavaş internette de 8 sn'ye kadar beklenir.
 async function loadCatalog() {
   try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 2500);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
     const res = await fetch(`${YH.base}${YH_DOCS}/site/catalog?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
     clearTimeout(t);
     if (!res.ok) return null;
@@ -45,6 +46,65 @@ function storefrontData(c) {
   const featured = (products.find(p => p.featured) || products[0] || {}).id;   // öne çıkan: işaretli ya da katalogdaki ilk etkin ürün
   return { featured, categories: [...c.categories].sort((a, b) => a.name.localeCompare(b.name, 'tr')), products,
     campaigns: c.campaigns.filter(x => x.active !== false && x.active !== 0), canManage: false, chat: whatsapp(null, contactMessage) };
+}
+// Telefonda son katalog: bugün alındıysa olduğu gibi; daha eskiyse fiyatsız ve kampanyasız (eski fiyat/kampanya görünmesin)
+const CAT_KEY = 'yeşil-hat-katalog';
+const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function cachedCatalog() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CAT_KEY) || 'null');
+    if (!c || !c.catalog || !Array.isArray(c.catalog.products) || !Array.isArray(c.catalog.categories)) return null;
+    return c.day === localDay() ? c.catalog : { ...c.catalog, campaigns: [], products: c.catalog.products.map(p => ({ ...p, price: 0 })) };
+  } catch (e) { return null; }
+}
+// Ayrı belgedeki ürün fotoğrafları (site/foto-<ürün>): yalnız sayfada gösterilen ürünlerinki, sayfa açıkken bir kez indirilir
+// shortcut: fotoğraf telefonda saklanmaz, her ziyarette iner; fotoğraflı ürün çoğalırsa localStorage'a al
+const photos = {};
+function yhPhotos() {
+  for (const el of document.querySelectorAll('img[data-foto]')) {
+    const ref = el.dataset.foto;
+    photos[ref] = photos[ref] || fetch(`${YH.base}${YH_DOCS}/site/foto-${encodeURIComponent(ref.split(':')[1])}?key=${YH.key}`)
+      .then(r => r.ok ? r.json() : null).then(d => (d && d.fields && d.fields.data && d.fields.data.stringValue) || '', () => '');
+    photos[ref].then(src => { if (/^data:image\//.test(src)) el.src = src; });
+  }
+}
+// Yalnız ürün bölümünü (#katalog) yeniler: form, sepet, yazılanlar yerinde kalır; açık miktar kutusu, hesaplayıcı,
+// odak ve kaydırma konumu korunur. Sipariş formu varsa kartlar yeniden bağlanır (siparis.js yhProductsChanged).
+function swapCatalog(html) {
+  const now = document.querySelector('#katalog'), next = new DOMParser().parseFromString(html, 'text/html').querySelector('#katalog');
+  if (!now || !next) { showPage(html); return yhPhotos(); }
+  const key = el => el.dataset.need ? 'need' : 'product';   // ürün kartı (data-product) ya da hesaplayıcı (data-need)
+  const keep = [...now.querySelectorAll('[data-product], [data-need]')].map(el => {
+    const field = el.querySelector('[data-amount], [data-need-in]'), custom = el.querySelector('.feat-custom');
+    return { k: key(el), id: el.dataset[key(el)], value: field && field.value, focused: !!field && field === document.activeElement, open: el.open, custom: !!custom && !custom.hidden };
+  });
+  // Ekrandaki ilk ürün kartı ya da katalogun altındaki ilk öğe yerinde kalsın (iPhone Safari kaydırmayı kendisi sabitlemez;
+  // sabitleyen tarayıcıda kayma 0 ölçülür). Sayfanın en üstündeyken sabitlenmez: yeni kampanya bandı görünsün.
+  const after = []; for (let el = now.nextElementSibling; el; el = el.nextElementSibling) after.push(el);
+  const cardId = el => el.dataset.product || el.dataset.show;
+  const anchor = window.scrollY > 0 && [...now.querySelectorAll('[data-product], [data-show]'), ...after].find(el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0; });
+  const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
+  now.replaceWith(next);
+  for (const k of keep) {
+    const n = [...next.querySelectorAll('[data-' + k.k + ']')].find(x => x.dataset[k.k] === k.id); if (!n) continue;
+    const field = n.querySelector('[data-amount], [data-need-in]');
+    if (field && k.value != null) field.value = k.value;
+    if (k.open) n.open = true;
+    if (k.custom && n.querySelector('.feat-custom')) n.querySelector('.feat-custom').hidden = false;
+    if (field && k.focused) field.focus({ preventScroll: true });
+  }
+  const again = anchor && (cardId(anchor) ? [...next.querySelectorAll('[data-product], [data-show]')].find(x => cardId(x) === cardId(anchor)) : anchor);
+  const shift = again ? again.getBoundingClientRect().top - anchorTop : 0;
+  if (Math.abs(shift) > 1) {
+    const root = document.documentElement, smooth = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto'; window.scrollBy(0, shift); root.style.scrollBehavior = smooth;
+  }
+  yhPhotos();
+  if (window.yhProductsChanged) {
+    window.yhProductsChanged();
+    const needIn = next.querySelector('[data-need-in]');
+    if (needIn && needIn.value) needIn.dispatchEvent(new Event('input'));   // hesaplayıcı sonucunu yeniden yaz
+  }
 }
 function showPage(html) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -146,8 +206,13 @@ function yhMoveTarget(loc) {
   if (document.querySelector('[data-page="siparislerim"]')) return renderMine();
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
-  const live = await loadCatalog();
   const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
-  if (live && JSON.stringify(live) !== JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' })) showPage(render(storefrontData(live)));
-  if (document.querySelector('#order-form')) initOrderForm();
+  let shown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
+  const cached = cachedCatalog();
+  if (cached && JSON.stringify(cached) !== shown) { swapCatalog(render(storefrontData(cached))); shown = JSON.stringify(cached); }   // beklemeden
+  if (document.querySelector('#order-form')) initOrderForm();   // form hemen çalışır; canlı katalog arkadan gelir
+  const live = await loadCatalog();
+  if (!live) return;
+  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
+  if (JSON.stringify(live) !== shown) swapCatalog(render(storefrontData(live)));
 })();

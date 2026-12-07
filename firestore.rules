@@ -73,10 +73,10 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
-    // Site kataloğu: herkes okur, yalnızca defter sahibi yazar.
+    // Site kataloğu: herkes okur, yalnızca defter sahibi yazar. Ürün fotoğrafları ayrı belgede (foto-<ürün>): katalog küçük kalır.
     match /site/{doc} {
       allow read: if true;
-      allow write: if canUse(siteOwner()) && doc == 'catalog';
+      allow write: if canUse(siteOwner()) && (doc == 'catalog' || doc.matches('^foto-[a-z0-9-]{1,48}$'));
     }
 
     // Telefon bildirim abonelikleri (Web Push). Sunucu kodu (Cloud Functions) yönetici yetkisiyle okur.
