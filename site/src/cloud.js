@@ -231,6 +231,19 @@ function yhMoveTarget(loc) {
     .then(() => { clearTimeout(t); location.replace(to); }, () => clearTimeout(t));
 })();
 
+// Ziyaretçinin nereden geldiği, girdiği ilk sayfada bulunur ve sekme kapanana kadar saklanır:
+// Instagram'dan ana sayfaya gelip oradan sipariş sayfasına geçende de kaynak kaybolmaz.
+// Karekodlar: /b → ?utm_source=brosur (broşür), /m → magnet, /k → kartvizit.
+const SRC_KEY = 'yeşil-hat-kaynak';
+(function rememberSource() {
+  const SRC = { instagram: 'Instagram', tiktok: 'TikTok', brosur: 'Broşür', magnet: 'Magnet', kartvizit: 'Kartvizit' };
+  const utm = (new URLSearchParams(location.search).get('utm_source') || '').toLowerCase();
+  let ref = ''; try { ref = new URL(document.referrer).hostname; } catch (e) {}
+  const s = SRC.hasOwnProperty(utm) ? SRC[utm] : /(^|\.)instagram\.com$/.test(ref) ? 'Instagram' : /(^|\.)tiktok\.com$/.test(ref) ? 'TikTok'
+    : /(^|\.)google\.[a-z.]+$|googlequicksearchbox/.test(ref) ? 'Google' : '';
+  if (s) try { sessionStorage.setItem(SRC_KEY, s); } catch (e) {}
+})();
+
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
 if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 (async function boot() {

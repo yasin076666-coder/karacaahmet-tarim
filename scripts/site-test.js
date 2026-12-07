@@ -557,5 +557,26 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     check(await st.evaluate(() => window.__waPrevented === true) && st.context().pages().length === 1, 'ana ekranda "WhatsApp sohbetini aç" wa.me yerine doğrudan WhatsApp uygulamasını açar');
     await sc.close(); }
 
+  console.log('15) Sipariş kaynağı sayfalar arasında korunur');
+  { const kc = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await kc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const k = await kc.newPage(); const ek = []; k.on('pageerror', e => ek.push(e.message));
+    const src = async () => { await k.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' }); return k.inputValue('#order-source'); };
+    check(await src() === '', 'doğrudan gelende kaynak boş');
+    await k.goto('http://localhost:8820/?utm_source=constructor', { waitUntil: 'load' });
+    check(await src() === '', 'tanınmayan utm_source kaynak yazmaz');
+    await k.goto('http://localhost:8820/', { waitUntil: 'load', referer: 'https://www.google.com.tr/' });
+    await k.goto('http://localhost:8820/teslimat-bolgeleri', { waitUntil: 'load' });
+    check(await src() === 'Google', 'Google\'dan ana sayfaya gelip başka sayfa gezdikten sonra siparişte kaynak "Google"');
+    await k.goto('http://localhost:8820/', { waitUntil: 'load', referer: 'https://l.instagram.com/' });
+    check(await src() === 'Instagram', 'sonra Instagram\'dan gelince kaynak "Instagram" olur');
+    const sid = await placeOrder(k, 'kivircik-marul');
+    const sd = (await (await api(`${DOCS}/users/${OWNER}/orders/${sid}`, {}, true)).json()).fields.data.mapValue.fields;
+    check(sd.source.stringValue === 'Instagram' && (await k.locator('#contact-text').textContent()).includes('Kaynak: Instagram'), 'kayıtta ve WhatsApp mesajında kaynak Instagram');
+    await k.goto('http://localhost:8820/?utm_source=magnet', { waitUntil: 'load' });
+    check(await src() === 'Magnet', 'magnet karekodu kaynağı "Magnet" yapar');
+    check(ek.length === 0, 'sayfa hatası yok ' + ek.join(' | '));
+    await kc.close(); }
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

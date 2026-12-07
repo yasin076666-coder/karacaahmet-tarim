@@ -42,14 +42,8 @@ function make(tag, text, className) {
   return element;
 }
 
-const source = (new URLSearchParams(location.search).get('utm_source') || '').toLowerCase();
-const referrer = document.referrer ? new URL(document.referrer).hostname : '';
-if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
-else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
-else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /siparis?utm_source=brosur
-else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet
-else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
-else if (isStandalone()) sourceInput.value = 'Ana ekran';  // ana ekrana eklenen siteden açıldı
+let landed = ''; try { landed = sessionStorage.getItem(SRC_KEY) || ''; } catch (e) {}   // rememberSource (cloud.js) girişte yazar
+sourceInput.value = landed || (isStandalone() ? 'Ana ekran' : '');  // ana ekrana eklenen siteden açıldı
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');

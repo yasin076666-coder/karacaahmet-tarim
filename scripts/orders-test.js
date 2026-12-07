@@ -165,6 +165,35 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(id => stopWeekly(id), wk.id);
   check(await p.evaluate(() => !orders.some(o => o.weekly) && !dueCustomers().some(c => c.standing) && document.querySelector('#orders-list .rc-menu').textContent.includes('Her hafta tekrarla')), '"Düzenli siparişi durdur": hatırlatma bitti');
   await p.evaluate(id => { orders = orders.filter(x => x.id !== id); saveAll(); }, wk.id);
+
+  console.log('7) Tablolar: sipariş kaynakları');
+  const ks = await p.evaluate(() => {
+    const keep = orders, t = getTodayString(), s0 = sales[0];
+    const O = (id, over) => normOrder({ id, date: t, business: 'X', phone: '', source: '', state: 'yeni', lines: [], ...over });
+    orders = [
+      O('k1', { time: '09:00', business: 'A Döner', phone: '0532 000 00 01', source: 'Broşür', state: 'teslim', saleId: s0.id }),
+      O('k2', { time: '10:00', business: 'A Döner Lara', phone: '+90 532 000 00 01', source: 'Ana ekran' }),   // aynı telefon: yeni değil
+      O('k3', { business: 'B Kafe', phone: '0533 000 00 02', source: 'Broşür' }),
+      O('k4', { business: 'C', phone: '0534 000 00 03', source: 'Magnet', state: 'iptal' }),                 // iptal sayılmaz
+      O('k5', { business: 'D' }),                                                                             // kaynaksız → Diğer
+      O('k6', { business: 'E', phone: '0535 000 00 04', source: 'Instagram', date: '2020-01-01' }),          // dönem dışı
+      O('k7', { business: 'F', phone: '0536 000 00 05', source: '__proto__' })                               // siteden gelen tuhaf metin
+    ];
+    currentFilterMode = 'today'; applyFilters(); switchTab('tab-tables', true);
+    const cells = sel => [...document.querySelectorAll(sel)].map(r => [...r.cells].map(c => c.textContent.trim()));
+    const out = { rows: cells('#tbl-sources tbody tr'), foot: cells('#tbl-sources tfoot tr')[0], money: formatMoney(s0.total), polluted: ({}).n !== undefined };
+    orders = keep; currentFilterMode = 'month'; applyFilters();
+    out.empty = (() => { const k = orders; orders = []; renderTables(); const e = document.getElementById('tbl-sources').textContent; orders = k; renderTables(); return e; })();
+    return out;
+  });
+  const kr = Object.fromEntries(ks.rows.map(r => [r[0], r.slice(1).join('|')]));
+  check(kr['Broşür'] === `2|2|${ks.money}` && ks.rows[0][0] === 'Broşür', 'Broşür: 2 sipariş, 2 yeni müşteri, satışa çevrilen tutar ' + JSON.stringify(kr['Broşür']));
+  check(kr['Ana ekran'] === '1|-|-', 'aynı telefondan ikinci sipariş yeni müşteri sayılmıyor (Ana ekran 1 sipariş, 0 yeni)');
+  check(!kr['Magnet'] && !kr['Instagram'], 'iptal edilen ve dönem dışı siparişler sayılmıyor');
+  check(ks.rows[ks.rows.length - 1][0] === 'Diğer' && kr['Diğer'] === '1|1|-', 'kaynaksız sipariş "Diğer" satırında, en altta');
+  check(kr['__proto__'] === '1|1|-' && !ks.polluted, 'siteden gelen "__proto__" kaynağı düz bir satır, uygulamayı bozmuyor');
+  check(ks.foot.join('|') === `Toplam|5|4|${ks.money}`, 'toplam satırı: 5 sipariş, 4 yeni müşteri ' + ks.foot.join('|'));
+  check(ks.empty.includes('Bu dönemde sipariş yok'), 'sipariş yoksa "Bu dönemde sipariş yok"');
   check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

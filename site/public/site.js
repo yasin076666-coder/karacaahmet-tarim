@@ -58,12 +58,12 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=be11016a">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=b5de4319">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=be11016a" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=b5de4319" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -424,7 +424,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=be11016a" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=b5de4319" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -471,14 +471,8 @@ function make(tag, text, className) {
   return element;
 }
 
-const source = (new URLSearchParams(location.search).get('utm_source') || '').toLowerCase();
-const referrer = document.referrer ? new URL(document.referrer).hostname : '';
-if (source === 'instagram' || /(^|\.)instagram\.com$/.test(referrer)) sourceInput.value = 'Instagram';
-else if (source === 'tiktok' || /(^|\.)tiktok\.com$/.test(referrer)) sourceInput.value = 'TikTok';
-else if (source === 'brosur') sourceInput.value = 'Broşür';  // basılı broşürdeki QR: /b → /siparis?utm_source=brosur
-else if (source === 'magnet') sourceInput.value = 'Magnet';  // buzdolabı magneti QR: /m → /siparis?utm_source=magnet
-else if (source === 'kartvizit') sourceInput.value = 'Kartvizit';  // kartvizit QR: /k → /siparis?utm_source=kartvizit
-else if (isStandalone()) sourceInput.value = 'Ana ekran';  // ana ekrana eklenen siteden açıldı
+let landed = ''; try { landed = sessionStorage.getItem(SRC_KEY) || ''; } catch (e) {}   // rememberSource (cloud.js) girişte yazar
+sourceInput.value = landed || (isStandalone() ? 'Ana ekran' : '');  // ana ekrana eklenen siteden açıldı
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
@@ -1064,6 +1058,19 @@ function yhMoveTarget(loc) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
   fetch(YH_DOMAIN + '/img/favicon.png', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
     .then(() => { clearTimeout(t); location.replace(to); }, () => clearTimeout(t));
+})();
+
+// Ziyaretçinin nereden geldiği, girdiği ilk sayfada bulunur ve sekme kapanana kadar saklanır:
+// Instagram'dan ana sayfaya gelip oradan sipariş sayfasına geçende de kaynak kaybolmaz.
+// Karekodlar: /b → ?utm_source=brosur (broşür), /m → magnet, /k → kartvizit.
+const SRC_KEY = 'yeşil-hat-kaynak';
+(function rememberSource() {
+  const SRC = { instagram: 'Instagram', tiktok: 'TikTok', brosur: 'Broşür', magnet: 'Magnet', kartvizit: 'Kartvizit' };
+  const utm = (new URLSearchParams(location.search).get('utm_source') || '').toLowerCase();
+  let ref = ''; try { ref = new URL(document.referrer).hostname; } catch (e) {}
+  const s = SRC.hasOwnProperty(utm) ? SRC[utm] : /(^|\.)instagram\.com$/.test(ref) ? 'Instagram' : /(^|\.)tiktok\.com$/.test(ref) ? 'TikTok'
+    : /(^|\.)google\.[a-z.]+$|googlequicksearchbox/.test(ref) ? 'Google' : '';
+  if (s) try { sessionStorage.setItem(SRC_KEY, s); } catch (e) {}
 })();
 
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.

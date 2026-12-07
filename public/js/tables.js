@@ -126,6 +126,22 @@ function buildParties(list, key, kind) {
   const c = kind === 'customer';
   return tbl([c ? 'Müşteri' : 'Tedarikçi', c ? 'Satış' : 'Alış', 'Kalan', c ? 'Tahsilat' : 'Ödenen', 'Kayıt'], rows, ['Toplam', formatMoney(T), formatMoney(K), formatMoney(Pd), arr.reduce((a, o) => a + o.n, 0)]);
 }
+// Sipariş kaynakları (seçili dönem, iptaller hariç): müşteri siteye nereden geldi (broşür, magnet, Instagram…), ne getirdi.
+// Yeni müşteri: o telefondan (yoksa o addan) ilk sipariş. Satış: siparişin satışa çevrilen tutarı.
+// Kaynak siteden gelen serbest metin: sayım Map'te (düz nesnede "__proto__" gibi bir ad sorun çıkarırdı), ekrana esc ile.
+function buildSources() {
+  const who = o => waPhone(o.phone) || fk(o.customer || o.business), when = o => o.date + (o.time || '');
+  const live = orders.filter(o => o.state !== 'iptal'), first = new Map(), by = new Map(), sale = new Map(sales.map(s => [s.id, s]));
+  live.forEach(o => { const f = first.get(who(o)); if (!f || when(o) < when(f)) first.set(who(o), o); });
+  live.filter(o => dateFilterPass(o.date)).forEach(o => {
+    if (!by.has(o.source)) by.set(o.source, { src: o.source, n: 0, nw: 0, t: 0 });
+    const r = by.get(o.source), s = sale.get(o.saleId);
+    r.n++; if (first.get(who(o)) === o) r.nw++; if (s) r.t += s.total;
+  });
+  const arr = [...by.values()].sort((a, b) => (a.src === '') - (b.src === '') || b.n - a.n || b.t - a.t), T = { n: 0, nw: 0, t: 0 };   // "Diğer" en altta
+  const rows = arr.map(r => { T.n += r.n; T.nw += r.nw; T.t += r.t; return [r.src ? esc(r.src) : 'Diğer', r.n, r.nw || '-', r.t ? formatMoney(r.t) : '-']; });
+  return tbl(['Kaynak', 'Sipariş', 'Yeni müşteri', 'Satış'], rows, ['Toplam', T.n, T.nw || '-', T.t ? formatMoney(T.t) : '-'], 'Bu dönemde sipariş yok');
+}
 // Tüm hareketler: ekranda ve CSV'de aynı kaynak
 function buildMoves() {
   const r = [], add = (date, type, who, o) => { if (dateFilterPass(date)) r.push({ date, type, who, prod: '', qty: '', unit: '', price: '', amt: 0, method: '', note: '', ...o }); };
@@ -197,6 +213,7 @@ function renderTables() {
   renderStock();
   document.getElementById('tbl-products').innerHTML = buildProducts();
   document.getElementById('tbl-customers').innerHTML = buildParties(sales, 'customer', 'customer');
+  document.getElementById('tbl-sources').innerHTML = buildSources();
   document.getElementById('tbl-suppliers').innerHTML = buildParties(purchases, 'supplier', 'supplier');
   const mv = buildMoves(); let day = '';
   document.getElementById('tbl-moves').innerHTML = (mv.slice(0, 60).map(x => {
