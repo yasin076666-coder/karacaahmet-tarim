@@ -58,12 +58,12 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=b5de4319">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=13cbe696">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=b5de4319" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=13cbe696" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -142,6 +142,8 @@ const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${e
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const imgSrc = src => /^foto:/.test(src) ? `src="${BLANK}" data-foto="${escapeHtml(src)}"` : `src="${escapeHtml(src)}"`;
 // Arşiv fotoğrafının sayfaya göre küçük kopyası (scripts/kucuk-gorseller.py): k = liste kutusu, g = geniş kart. Kopya yoksa asıl görsel yüklenir.
+// Ana sayfa galerisi: asıl fotoğrafın (941 px) yanında 600 px kopyası (o/); telefon küçüğünü, büyük ekran asılını seçer
+const galImg = (name, alt, sizes) => `<img src="/img/arsiv/${name}.webp" srcset="/img/arsiv/o/${name}.webp 600w, /img/arsiv/${name}.webp 941w" sizes="${sizes}" alt="${alt}" width="941" height="1672" loading="lazy">`;
 const sized = (src, dir) => {
   const small = /^\/img\/arsiv\/[\w-]+\.webp$/.test(src) ? src.replace('/img/arsiv/', `/img/arsiv/${dir}/`) : src;
   return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
@@ -297,18 +299,18 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   <section class="kitchens wrap"><div class="section-head"><div><h2>Servise hazırlık</h2><p class="muted">Antalya’daki profesyonel mutfakların her gün kullandığı yeşillik.</p></div></div>
     <div class="kitchen-grid">
-      <article><img src="/img/arsiv/kivircik-doner.webp" alt="Döner tezgâhında taze kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Döner ve kebap</h3><p>Dürüm ve tabak servisi için günlük poşet ihtiyacınız.</p></div></article>
-      <article><img src="/img/arsiv/duz-marul-sarma.webp" alt="Marul yaprağında tavuk servisi" width="941" height="1672" loading="lazy"><div><h3>Restoranlar</h3><p>Salata, sarma ve garnitür için taze yeşillik.</p></div></article>
-      <article><img src="/img/arsiv/kivircik-kafe.webp" alt="Kafe sandviç tezgâhında kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Kafe ve kantin</h3><p>Sandviç ve salata hazırlığına haftalık plan.</p></div></article>
-      <article><img src="/img/arsiv/duz-marul-burger.webp" alt="Burgerde düz marul" width="941" height="1672" loading="lazy"><div><h3>Fast food</h3><p>Burger ve wrap için çıtır, temiz yapraklar.</p></div></article>
+      <article>${galImg('kivircik-doner', 'Döner tezgâhında taze kıvırcık marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Döner ve kebap</h3><p>Dürüm ve tabak servisi için günlük poşet ihtiyacınız.</p></div></article>
+      <article>${galImg('duz-marul-sarma', 'Marul yaprağında tavuk servisi', '(max-width: 900px) 50vw, 300px')}<div><h3>Restoranlar</h3><p>Salata, sarma ve garnitür için taze yeşillik.</p></div></article>
+      <article>${galImg('kivircik-kafe', 'Kafe sandviç tezgâhında kıvırcık marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Kafe ve kantin</h3><p>Sandviç ve salata hazırlığına haftalık plan.</p></div></article>
+      <article>${galImg('duz-marul-burger', 'Burgerde düz marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Fast food</h3><p>Burger ve wrap için çıtır, temiz yapraklar.</p></div></article>
     </div></section>
 
   <section class="origin section"><div class="wrap">
     <div class="section-head"><div><h2>Tarladan mutfağa</h2><p class="muted">Tarladan poşete, poşetten mutfağınıza.</p></div></div>
     <div class="origin-grid">
-      <figure><img src="/img/arsiv/duz-marul-tarla.webp" alt="Gün doğumunda marul tarlası, arkada Toroslar" width="941" height="1672" loading="lazy"><figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
-      <figure><img src="/img/arsiv/kivircik-poset.webp" alt="Poşetlenmiş kıvırcık marul" width="941" height="1672" loading="lazy"><figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
-      <figure><img src="/img/arsiv/kivircik-mal-kabul.webp" alt="Mutfakta mal kabul, yeşil kasa" width="941" height="1672" loading="lazy"><figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
+      <figure>${galImg('duz-marul-tarla', 'Gün doğumunda marul tarlası, arkada Toroslar', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
+      <figure>${galImg('kivircik-poset', 'Poşetlenmiş kıvırcık marul', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
+      <figure>${galImg('kivircik-mal-kabul', 'Mutfakta mal kabul, yeşil kasa', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
     </div>
   </div></section>
 
@@ -424,7 +426,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=b5de4319" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=13cbe696" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -950,18 +952,25 @@ async function saveOrder(order) {
     district: order.district, source: order.source, note: order.note, lines: order.lines, state: 'yeni', saleId: '', customer: '' };
   if (order.weekly && order.weekly.length) data.weekly = order.weekly;   // haftalık düzenli sipariş günleri (0 = pazar)
   const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/orders/${order.id}`;
-  const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ writes: [{
-      update: { name, fields: { ownerUid: fsEnc(YH.owner), data: fsEnc(data) } },
-      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
-      currentDocument: { exists: false },
-    }] }),
-  });
-  if (res.ok) return 'saved';
-  const err = await res.json().catch(() => ({}));
-  if (res.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
-  throw new Error((err.error && err.error.message) || 'HTTP ' + res.status);
+  const body = JSON.stringify({ writes: [{
+    update: { name, fields: { ownerUid: fsEnc(YH.owner), data: fsEnc(data) } },
+    updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: false },
+  }] });
+  // Bağlantı takılırsa müşteri beklemesin: ağ hatası, zaman aşımı ya da sunucu hatasında bir kez daha denenir.
+  // Talep kodu aynı ve exists:false: ilk deneme ulaştıysa ikincisi "zaten var" döner, çift kayıt olmaz.
+  let r = await commitOnce(body).catch(() => null);
+  if (!r || r.status >= 500) r = await commitOnce(body);
+  if (r.ok) return 'saved';
+  if (r.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(r.err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
+  throw new Error((r.err.error && r.err.error.message) || 'HTTP ' + r.status);
+}
+async function commitOnce(body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);   // en çok 10 sn
+  try {
+    const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctl.signal });
+    return { ok: res.ok, status: res.status, err: res.ok ? {} : await res.json().catch(() => ({})) };
+  } finally { clearTimeout(t); }
 }
 // ---------- Siparişlerim: liste bu telefonda, durum orderStatus/{kod} belgesinden (yalnızca kodu bilen okur) ----------
 const MY_KEY = 'yeşil-hat-siparislerim';

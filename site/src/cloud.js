@@ -121,18 +121,25 @@ async function saveOrder(order) {
     district: order.district, source: order.source, note: order.note, lines: order.lines, state: 'yeni', saleId: '', customer: '' };
   if (order.weekly && order.weekly.length) data.weekly = order.weekly;   // haftalık düzenli sipariş günleri (0 = pazar)
   const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/orders/${order.id}`;
-  const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ writes: [{
-      update: { name, fields: { ownerUid: fsEnc(YH.owner), data: fsEnc(data) } },
-      updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
-      currentDocument: { exists: false },
-    }] }),
-  });
-  if (res.ok) return 'saved';
-  const err = await res.json().catch(() => ({}));
-  if (res.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
-  throw new Error((err.error && err.error.message) || 'HTTP ' + res.status);
+  const body = JSON.stringify({ writes: [{
+    update: { name, fields: { ownerUid: fsEnc(YH.owner), data: fsEnc(data) } },
+    updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: false },
+  }] });
+  // Bağlantı takılırsa müşteri beklemesin: ağ hatası, zaman aşımı ya da sunucu hatasında bir kez daha denenir.
+  // Talep kodu aynı ve exists:false: ilk deneme ulaştıysa ikincisi "zaten var" döner, çift kayıt olmaz.
+  let r = await commitOnce(body).catch(() => null);
+  if (!r || r.status >= 500) r = await commitOnce(body);
+  if (r.ok) return 'saved';
+  if (r.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(JSON.stringify(r.err))) return 'exists'; // aynı talep kodu: zaten kayıtlı
+  throw new Error((r.err.error && r.err.error.message) || 'HTTP ' + r.status);
+}
+async function commitOnce(body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);   // en çok 10 sn
+  try {
+    const res = await fetch(`${YH.base}${YH_DOCS}:commit?key=${YH.key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctl.signal });
+    return { ok: res.ok, status: res.status, err: res.ok ? {} : await res.json().catch(() => ({})) };
+  } finally { clearTimeout(t); }
 }
 // ---------- Siparişlerim: liste bu telefonda, durum orderStatus/{kod} belgesinden (yalnızca kodu bilen okur) ----------
 const MY_KEY = 'yeşil-hat-siparislerim';

@@ -159,7 +159,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   check(await p.locator('[data-product]').count() === 1, 'hazır katalogla açılıyor');
   check(await p.getAttribute('.feat img', 'src') === '/img/arsiv/g/kivircik-akdeniz.webp' && await p.locator('.feat img').evaluate(i => i.complete && i.naturalWidth > 0), 'öne çıkan ürün fotoğrafının küçük (geniş) kopyası yüklendi');
   { const dir = path.join(ROOT, 'site/public/img/arsiv'), all = fs.readdirSync(dir).filter(f => f.endsWith('.webp'));
-    check(all.length > 0 && all.every(f => ['k', 'g'].every(d => fs.existsSync(path.join(dir, d, f)))), `her arşiv fotoğrafının küçük (k/) ve geniş (g/) kopyası var (${all.length}); eksikse: python3 -I scripts/kucuk-gorseller.py`); }
+    check(all.length > 0 && all.every(f => ['k', 'g', 'o'].every(d => fs.existsSync(path.join(dir, d, f)))), `her arşiv fotoğrafının küçük (k/), geniş (g/) ve orta (o/) kopyası var (${all.length}); eksikse: python3 -I scripts/kucuk-gorseller.py`); }
   await placeOrder(p);
   check(/WhatsApp/.test(await p.locator('h1').innerText()) && (await p.inputValue('#contact-text')).includes('Kor Ateş Döner'), 'kayıt olmasa da WhatsApp mesajı hazır gösteriliyor');
   await p.context().close();
@@ -380,10 +380,12 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
   const ctx10 = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx10.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
   await ctx10.route('https://ntfy.sh/**', r => r.fulfill({ status: 200, body: '{}' }));
-  p = await ctx10.newPage(); const e10 = []; p.on('pageerror', e => e10.push(e.message));
+  p = await ctx10.newPage(); const e10 = []; p.on('pageerror', e => e10.push(e.message)); p.reqs10 = []; p.on('request', r => p.reqs10.push(r.url()));
   await p.goto('http://localhost:8820/', { waitUntil: 'networkidle' });
   await p.waitForFunction(() => document.querySelectorAll('.show-card').length === 2);
   check(await p.evaluate(() => { scrollTo(0, 1e6); return [...document.querySelectorAll('.footer-links a')].pop().getBoundingClientRect().bottom <= document.querySelector('.mobile-actions').getBoundingClientRect().top; }), 'telefonda alt menünün son bağlantısı sabit çubuğun altında kalmıyor');
+  await p.waitForFunction(() => [...document.querySelectorAll('.kitchen-grid img, .origin-grid img')].every(i => i.complete && i.naturalWidth > 0));
+  check(await p.evaluate(() => { const g = [...document.querySelectorAll('.kitchen-grid img, .origin-grid img')]; return g.length === 7 && g.every(i => i.currentSrc.includes('/img/arsiv/o/')); }) && !p.reqs10.some(u => /\/img\/arsiv\/(kivircik|duz)[\w-]*\.webp/.test(u)), 'telefonda galeri fotoğrafları 600 px kopyadan (asıl fotoğraf inmiyor)');
   check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis' && await p.locator('#order-form').count() === 0, 'ana sayfada sipariş formu yok; "Sipariş oluştur" /siparis\'e gidiyor');
   check((await p.locator('.show-card').first().textContent()).includes('165 ₺') && await p.locator('.show-card a[href="/siparis"]').count() === 2 && await p.locator('.how-steps li').count() === 3, 'vitrinde güncel fiyatlı ürünler, "Sipariş ver" bağlantıları ve 3 adım');
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
@@ -577,6 +579,16 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     check(await src() === 'Magnet', 'magnet karekodu kaynağı "Magnet" yapar');
     check(ek.length === 0, 'sayfa hatası yok ' + ek.join(' | '));
     await kc.close(); }
+
+  console.log('16) Bağlantı takılırsa sipariş yeniden denenir');
+  { const tc = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await tc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    let tries = 0; await tc.route(/:commit/, r => { if (++tries > 1) r.continue(); });   // ilk deneme hiç cevap almaz
+    const t = await tc.newPage(); await t.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    const t0 = Date.now(), tid = await placeOrder(t, 'kivircik-marul'), secs = (Date.now() - t0) / 1000;
+    const td = await (await api(`${DOCS}/users/${OWNER}/orders/${tid}`, {}, true)).json();
+    check(tries === 2 && /Talebiniz kaydedildi/.test(await t.locator('h1').innerText()) && !!td.fields && secs < 25, `ilk deneme takıldı, 10 sn sonra ikinci denemede kaydedildi (${tries} deneme, ${secs.toFixed(1)} sn)`);
+    await tc.close(); }
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

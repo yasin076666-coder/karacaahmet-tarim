@@ -141,6 +141,8 @@ const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${e
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const imgSrc = src => /^foto:/.test(src) ? `src="${BLANK}" data-foto="${escapeHtml(src)}"` : `src="${escapeHtml(src)}"`;
 // Arşiv fotoğrafının sayfaya göre küçük kopyası (scripts/kucuk-gorseller.py): k = liste kutusu, g = geniş kart. Kopya yoksa asıl görsel yüklenir.
+// Ana sayfa galerisi: asıl fotoğrafın (941 px) yanında 600 px kopyası (o/); telefon küçüğünü, büyük ekran asılını seçer
+const galImg = (name, alt, sizes) => `<img src="/img/arsiv/${name}.webp" srcset="/img/arsiv/o/${name}.webp 600w, /img/arsiv/${name}.webp 941w" sizes="${sizes}" alt="${alt}" width="941" height="1672" loading="lazy">`;
 const sized = (src, dir) => {
   const small = /^\/img\/arsiv\/[\w-]+\.webp$/.test(src) ? src.replace('/img/arsiv/', `/img/arsiv/${dir}/`) : src;
   return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
@@ -296,18 +298,18 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
 
   <section class="kitchens wrap"><div class="section-head"><div><h2>Servise hazırlık</h2><p class="muted">Antalya’daki profesyonel mutfakların her gün kullandığı yeşillik.</p></div></div>
     <div class="kitchen-grid">
-      <article><img src="/img/arsiv/kivircik-doner.webp" alt="Döner tezgâhında taze kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Döner ve kebap</h3><p>Dürüm ve tabak servisi için günlük poşet ihtiyacınız.</p></div></article>
-      <article><img src="/img/arsiv/duz-marul-sarma.webp" alt="Marul yaprağında tavuk servisi" width="941" height="1672" loading="lazy"><div><h3>Restoranlar</h3><p>Salata, sarma ve garnitür için taze yeşillik.</p></div></article>
-      <article><img src="/img/arsiv/kivircik-kafe.webp" alt="Kafe sandviç tezgâhında kıvırcık marul" width="941" height="1672" loading="lazy"><div><h3>Kafe ve kantin</h3><p>Sandviç ve salata hazırlığına haftalık plan.</p></div></article>
-      <article><img src="/img/arsiv/duz-marul-burger.webp" alt="Burgerde düz marul" width="941" height="1672" loading="lazy"><div><h3>Fast food</h3><p>Burger ve wrap için çıtır, temiz yapraklar.</p></div></article>
+      <article>${galImg('kivircik-doner', 'Döner tezgâhında taze kıvırcık marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Döner ve kebap</h3><p>Dürüm ve tabak servisi için günlük poşet ihtiyacınız.</p></div></article>
+      <article>${galImg('duz-marul-sarma', 'Marul yaprağında tavuk servisi', '(max-width: 900px) 50vw, 300px')}<div><h3>Restoranlar</h3><p>Salata, sarma ve garnitür için taze yeşillik.</p></div></article>
+      <article>${galImg('kivircik-kafe', 'Kafe sandviç tezgâhında kıvırcık marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Kafe ve kantin</h3><p>Sandviç ve salata hazırlığına haftalık plan.</p></div></article>
+      <article>${galImg('duz-marul-burger', 'Burgerde düz marul', '(max-width: 900px) 50vw, 300px')}<div><h3>Fast food</h3><p>Burger ve wrap için çıtır, temiz yapraklar.</p></div></article>
     </div></section>
 
   <section class="origin section"><div class="wrap">
     <div class="section-head"><div><h2>Tarladan mutfağa</h2><p class="muted">Tarladan poşete, poşetten mutfağınıza.</p></div></div>
     <div class="origin-grid">
-      <figure><img src="/img/arsiv/duz-marul-tarla.webp" alt="Gün doğumunda marul tarlası, arkada Toroslar" width="941" height="1672" loading="lazy"><figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
-      <figure><img src="/img/arsiv/kivircik-poset.webp" alt="Poşetlenmiş kıvırcık marul" width="941" height="1672" loading="lazy"><figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
-      <figure><img src="/img/arsiv/kivircik-mal-kabul.webp" alt="Mutfakta mal kabul, yeşil kasa" width="941" height="1672" loading="lazy"><figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
+      <figure>${galImg('duz-marul-tarla', 'Gün doğumunda marul tarlası, arkada Toroslar', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
+      <figure>${galImg('kivircik-poset', 'Poşetlenmiş kıvırcık marul', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
+      <figure>${galImg('kivircik-mal-kabul', 'Mutfakta mal kabul, yeşil kasa', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
     </div>
   </div></section>
 
