@@ -60,7 +60,7 @@
       hide();
       inp.dispatchEvent(new Event('input', { bubbles: true })); // birim otomatik seçilsin (fire penceresi dahil)
       const q = row && row.querySelector('.row-qty'); if (q) q.focus();
-    } else hide();
+    } else { hide(); inp.dispatchEvent(new Event('change', { bubbles: true })); }   // satışta şube seçimi ve borç uyarısı güncellensin (input öneriyi yeniden açardı)
   });
 })();
 // ================= DETAYLI TABLOLAR =================

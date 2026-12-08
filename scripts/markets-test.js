@@ -164,8 +164,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => closeModal('stmt-modal'));
   await p.evaluate(() => openModal('sale-modal'));
   check(await p.locator('#sale-branch-wrap').isHidden(), 'boş formda şube seçimi yok');
-  await p.fill('#sale-customer', 'Kor Ateş');
-  check(await p.locator('#sale-branch-wrap').isVisible(), 'şubeli müşteride "Şube" seçimi çıkıyor');
+  await p.fill('#sale-customer', 'Kor');   // telefondaki gibi: birkaç harf yazıp önerilen ada dokunmak
+  await p.locator('[data-i]', { hasText: 'Kor Ateş' }).first().click();
+  check(await p.inputValue('#sale-customer') === 'Kor Ateş' && await p.locator('#sale-branch-wrap').isVisible(), 'şubeli müşteri öneriden seçilince "Şube" seçimi çıkıyor');
   await p.selectOption('#sale-branch', 'Çarşı');
   await p.locator('#sale-items-container .row-prod').first().fill('Kıvırcık');
   await p.locator('#sale-items-container .row-qty').first().fill('4');
@@ -182,6 +183,8 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => closeModal('stmt-modal'));
   await p.evaluate(id => editRecord('sale', id), ks.id);
   check(await p.inputValue('#sale-branch') === 'Çarşı', 'düzenlerken şube seçili geliyor');
+  await p.evaluate(() => { closeModal('sale-modal'); document.getElementById('asst-input').value = "Kor Ateş'e 2 adet kıvırcık 15 liradan sattım"; runAssistant(); });
+  check(await p.evaluate(() => fk(document.getElementById('sale-customer').value) === fk('Kor Ateş')) && await p.locator('#sale-branch-wrap').isVisible(), 'asistanın doldurduğu satışta da "Şube" seçimi çıkıyor');
   await p.evaluate(() => closeModal('sale-modal'));
   console.log('9) Cariyi düzenleme: ad, tür, telefon, şube, silme');
   await p.evaluate(() => { switchTab('tab-reports', true); openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')); });

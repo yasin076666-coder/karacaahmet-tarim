@@ -203,6 +203,7 @@ function asstOpenForm(cmd, inp) {
   if (!cmd.items.length) return asstSay('Ürün ve miktarı anlayamadım. Örnek: "Halil\'e 20 adet kıvırcık 25 liradan sattım".');
   openModal(P + '-modal');
   document.getElementById(P === 'sale' ? 'sale-customer' : 'purchase-supplier').value = cmd.party || '';
+  if (P === 'sale') showSaleRisk();   // şubeli müşteride şube seçimi, borç uyarısı
   document.getElementById(P + '-date').value = cmd.date;
   const cont = document.getElementById(P + '-items-container');
   cmd.items.forEach((it, i) => {
