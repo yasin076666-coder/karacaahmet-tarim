@@ -58,12 +58,12 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=0b58d710">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=08485306">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=0b58d710" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=08485306" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -272,7 +272,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
       <div class="hero-actions"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
       <a class="hero-help" href="/iletisim">Sohbet açılmıyor mu?</a>
     </div>
-    <figure class="hero-image"><img src="/img/sef.webp" width="872" height="1550" alt="Profesyonel mutfakta şefin elinde taze kıvırcık marul" fetchpriority="high"></figure>
+    <figure class="hero-image"><picture>${['avif', 'webp'].map(t => `<source media="(max-width: 750px)" type="image/${t}" srcset="/img/sef-tel-744.${t} 744w, /img/sef-tel.${t} 872w" sizes="100vw">`).join('')}<img src="/img/sef.webp" width="872" height="1550" alt="Profesyonel mutfakta şefin elinde taze kıvırcık marul" fetchpriority="high"></picture></figure>
   </div></section>
 
   <div class="facts"><div class="wrap facts-grid">
@@ -428,7 +428,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=0b58d710" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=08485306" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)

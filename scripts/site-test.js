@@ -389,6 +389,11 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     return k.length === 4 && o.length === 3 && k.every(i => i.currentSrc.includes('/img/arsiv/o/')) && o.every(i => i.currentSrc.includes('/img/arsiv/g/')); }) && !p.reqs10.some(u => /\/img\/arsiv\/(kivircik|duz)[\w-]*\.webp/.test(u)),
     'telefonda galeri fotoğrafları küçük kopyadan (dikey kartlar 600 px, yatay kartlar 3:2; asıl fotoğraf inmiyor)');
   check(await p.evaluate(() => [...document.querySelectorAll('.brand img')].every(i => i.currentSrc.endsWith('/img/logo-144.webp') && i.naturalWidth === 144)) && !p.reqs10.some(u => u.includes('/img/logo.webp')), 'logo küçük kopyadan (logo-144)');
+  const heroSrc = () => p.evaluate(() => { const i = document.querySelector('.hero-image img'); return i.complete && i.naturalWidth > 0 ? i.currentSrc.replace(/^.*\/img\//, '') : ''; });
+  check(await heroSrc() === 'sef-tel-744.avif' && !p.reqs10.some(u => u.endsWith('/img/sef.webp')), 'telefonda üst fotoğraf görünen kısmı kırpılmış kopyadan (sef-tel, AVIF); asıl inmiyor');
+  await p.setViewportSize({ width: 1366, height: 768 });
+  check(await p.waitForFunction(() => { const i = document.querySelector('.hero-image img'); return i.complete && i.naturalWidth > 0 && i.currentSrc.endsWith('/img/sef.webp'); }, null, { timeout: 5000 }).then(() => true, () => false), 'masaüstünde üst fotoğraf asıl dosyadan');
+  await p.setViewportSize({ width: 390, height: 844 });
   check(await p.getAttribute('.hero-actions a.primary', 'href') === '/siparis' && await p.locator('#order-form').count() === 0, 'ana sayfada sipariş formu yok; "Sipariş oluştur" /siparis\'e gidiyor');
   check((await p.locator('.show-card').first().textContent()).includes('165 ₺') && await p.locator('.show-card a[href="/siparis"]').count() === 2 && await p.locator('.how-steps li').count() === 3, 'vitrinde güncel fiyatlı ürünler, "Sipariş ver" bağlantıları ve 3 adım');
   await p.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
