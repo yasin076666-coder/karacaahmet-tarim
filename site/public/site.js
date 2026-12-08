@@ -42,7 +42,7 @@ const icons = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
-const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
+const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
 
 // Google için yerel işletme bilgisi (arama sonuçlarında ad, telefon, hizmet bölgesi)
 const localBusiness = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'LocalBusiness', name: 'Yeşil Hat Antalya',
@@ -58,12 +58,12 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=13cbe696">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=0b58d710">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=13cbe696" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=0b58d710" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -142,8 +142,10 @@ const productAttrs = p => `data-product="${escapeHtml(p.id)}" data-category="${e
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const imgSrc = src => /^foto:/.test(src) ? `src="${BLANK}" data-foto="${escapeHtml(src)}"` : `src="${escapeHtml(src)}"`;
 // Arşiv fotoğrafının sayfaya göre küçük kopyası (scripts/kucuk-gorseller.py): k = liste kutusu, g = geniş kart. Kopya yoksa asıl görsel yüklenir.
-// Ana sayfa galerisi: asıl fotoğrafın (941 px) yanında 600 px kopyası (o/); telefon küçüğünü, büyük ekran asılını seçer
-const galImg = (name, alt, sizes) => `<img src="/img/arsiv/${name}.webp" srcset="/img/arsiv/o/${name}.webp 600w, /img/arsiv/${name}.webp 941w" sizes="${sizes}" alt="${alt}" width="941" height="1672" loading="lazy">`;
+// Ana sayfa galerisi: asıl fotoğrafın (941 px) yanında 600 px kopyası (o/); telefon küçüğünü, büyük ekran asılını seçer.
+// wide: telefonda kart yatay (1.6), dikey fotoğrafın yalnız ortası görünür; oraya yatay kopya (g/, 3:2) iner
+const galImg = (name, alt, sizes, wide) => (wide ? `<picture><source media="(max-width: 700px)" srcset="/img/arsiv/g/${name}.webp">` : '')
+  + `<img src="/img/arsiv/${name}.webp" srcset="/img/arsiv/o/${name}.webp 600w, /img/arsiv/${name}.webp 941w" sizes="${sizes}" alt="${alt}" width="941" height="1672" loading="lazy">` + (wide ? '</picture>' : '');
 const sized = (src, dir) => {
   const small = /^\/img\/arsiv\/[\w-]+\.webp$/.test(src) ? src.replace('/img/arsiv/', `/img/arsiv/${dir}/`) : src;
   return imgSrc(small) + (small !== src ? ` onerror="this.onerror=null;this.src='${escapeHtml(src)}'"` : '');
@@ -188,7 +190,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
   const feat = products.find(p => p.id === featured) || products[0];
   const rest = products.filter(p => p !== feat);
   return page('Sipariş ver | Yeşil Hat Antalya', `
-<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <span class="op-when">${icon('box')} <span data-when>Bugün akşam teslim</span></span></div></header>
 <main id="icerik" class="order-app op-wrap" data-page="siparis">
   <h1 id="urunler">Kaç poşet <em>istersiniz?</em></h1>
@@ -212,7 +214,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
 // /siparislerim: bu telefondan verilen siparişler ve durumları (liste telefonda tutulur, durum Firestore'dan okunur)
 function renderMyOrders({ chat }) {
   return page('Siparişlerim | Yeşil Hat Antalya', `
-<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
 <main id="icerik" class="order-app op-wrap" data-page="siparislerim">
   <h1>Sipariş<em>lerim</em></h1>
@@ -227,7 +229,7 @@ function renderMyOrders({ chat }) {
 // /kvkk: kişisel verilerin korunması aydınlatma metni
 function renderKvkk() {
   return page('KVKK Aydınlatma Metni | Yeşil Hat Antalya', `
-<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
 <main id="icerik" class="order-app op-wrap legal">
   <h1>KVKK Aydınlatma Metni</h1>
@@ -308,9 +310,9 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
   <section class="origin section"><div class="wrap">
     <div class="section-head"><div><h2>Tarladan mutfağa</h2><p class="muted">Tarladan poşete, poşetten mutfağınıza.</p></div></div>
     <div class="origin-grid">
-      <figure>${galImg('duz-marul-tarla', 'Gün doğumunda marul tarlası, arkada Toroslar', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
-      <figure>${galImg('kivircik-poset', 'Poşetlenmiş kıvırcık marul', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
-      <figure>${galImg('kivircik-mal-kabul', 'Mutfakta mal kabul, yeşil kasa', '(max-width: 700px) 100vw, 33vw')}<figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
+      <figure>${galImg('duz-marul-tarla', 'Gün doğumunda marul tarlası, arkada Toroslar', '33vw', 1)}<figcaption><b>Tarlada</b>Taze toplanır, özenle ayıklanır.</figcaption></figure>
+      <figure>${galImg('kivircik-poset', 'Poşetlenmiş kıvırcık marul', '33vw', 1)}<figcaption><b>Poşette</b>10’lu poşetlerle, temiz ve sayılı.</figcaption></figure>
+      <figure>${galImg('kivircik-mal-kabul', 'Mutfakta mal kabul, yeşil kasa', '33vw', 1)}<figcaption><b>Mutfağınızda</b>16.00’ya kadar verilen sipariş aynı gün akşam.</figcaption></figure>
     </div>
   </div></section>
 
@@ -346,7 +348,7 @@ function siteFooter(canManage = false) {
 // Bilgi sayfası (KVKK düzeninde): başlık, metin, sipariş/iletişim kutusu, alt bilgi
 function infoPage(path, title, description, body) {
   return page(title + ' | Yeşil Hat Antalya', `
-<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
 <main id="icerik" class="order-app op-wrap legal">${body}
   <div class="info-cta"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(whatsapp(null, contactMessage))}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
@@ -392,7 +394,7 @@ function renderMessage(title, message, href = '/', label = 'Siteye dön') {
 
 function renderNotFound() {
   return page('Sayfa bulunamadı | Yeşil Hat Antalya', `
-<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
   <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
 <main id="icerik" class="order-app op-wrap legal">
   <h1>Sayfa bulunamadı</h1>
@@ -426,7 +428,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=13cbe696" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=0b58d710" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)

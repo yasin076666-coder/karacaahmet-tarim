@@ -3,6 +3,7 @@
   img/app-192.png, img/app-512.png   şeffaf köşeli rozet (manifest "any")
   img/app-maskable.png               512, rozet güvenli alanda (%80), köşeler rozet kenarının yeşili (manifest "maskable", Android)
   apple-touch-icon.png               180, opak (iPhone ana ekranı; şeffaf köşe siyah görünürdü)
+  img/logo-144.webp                  sayfa başlığındaki logo (en çok 48 px gösterilir, 3x ekranda net; 256'lık asıl ~4 kat ağır)
 Logo değişirse çalıştırın:  python3 -I scripts/uygulama-simgeleri.py
 """
 import pathlib
@@ -29,6 +30,7 @@ save(badge(192, 1), 'img/app-192.png')
 save(badge(512, 1), 'img/app-512.png')
 save(badge(512, .8, EDGE), 'img/app-maskable.png')
 save(badge(180, .92, EDGE), 'apple-touch-icon.png')
+logo.resize((144, 144), Image.LANCZOS).save(PUB / 'img/logo-144.webp', 'WEBP', quality=85, method=6)
 for f in ['img/app-192.png', 'img/app-512.png', 'img/app-maskable.png', 'apple-touch-icon.png']:
     with Image.open(PUB / f) as im:
         print(f, im.size, im.mode, (PUB / f).stat().st_size // 1024, 'KB')

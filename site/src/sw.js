@@ -2,7 +2,7 @@
 // Sayfa: son kopya hemen gösterilir, arkadan yenisi alınır (yeni sürüm bir sonraki açılışta). Sürümlü dosya ve görsel: kopya varsa ağa gitmez.
 // Katalog, fiyat ve sipariş Firestore'dan (başka adres): bu dosya onlara karışmaz.
 const CACHE = 'yh-__V__';
-const CORE = ['/', '/siparis', '/siparislerim', '/style.css?v=__V__', '/site.js?v=__V__', '/img/logo.webp', '/manifest.webmanifest'];
+const CORE = ['/', '/siparis', '/siparislerim', '/style.css?v=__V__', '/site.js?v=__V__', '/img/logo-144.webp', '/manifest.webmanifest'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));   // olmazsa sayfalar gezildikçe kopyalanır
@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
     if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
     return res;
   });
-  // shortcut: aynı adla değişen görsel, bir sonraki site sürümüne (kod/stil değişikliği) kadar eski görünür
+  // Görsel tarayıcıda da 1 yıl saklanır (firebase.json): içeriği değişen görsele yeni ad verilir, yoksa eskisi görünür
   if (url.searchParams.has('v') || url.pathname.startsWith('/img/')) return e.respondWith(caches.match(key).then(hit => hit || net()));
   const fresh = net();
   e.waitUntil(fresh.catch(() => {}));
