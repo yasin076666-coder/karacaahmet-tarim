@@ -1,6 +1,8 @@
 // Önce ağ, ağ yoksa ya da çok yavaşsa önbellek: internet iyiyken her zaman güncel dosya gelir,
 // internet yokken veya 3 sn içinde cevap gelmezse uygulama son çalışan sürümüyle açılır.
-const CACHE = 'kt-v32'; // sürüm yükselince eski dosyalar silinir
+// Ağa "değişti mi?" diye sorulur (no-cache): değişmeyen dosya için sunucu yalnız "aynı" der (304), dosya baştan inmez.
+// Bunun için firebase.json'da html/js no-cache değil (o zaman Hosting her seferinde dosyanın tamamını gönderiyor).
+const CACHE = 'kt-v33'; // sürüm yükselince eski dosyalar silinir
 const TIMEOUT = 3000;      // ağı bu kadar bekle
 const SLOW_WINDOW = 15000; // ağ bir kez yavaş kaldıysa bu süre boyunca önbellekten hemen ver
 // Önbelleğe alınacak dış kaynaklar (Firebase SDK, ikonlar). Firestore/kimlik istekleri asla önbelleğe girmez.
@@ -16,7 +18,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const same = new URL(url).origin === self.location.origin;
   if (!same && !CDN.some(p => url.startsWith(p))) return;
-  const net = fetch(same ? new Request(req, { cache: 'no-store' }) : req).then(res => {
+  const net = fetch(same ? new Request(req, { cache: 'no-cache' }) : req).then(res => {
     if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
     slowUntil = 0;
     return res;
