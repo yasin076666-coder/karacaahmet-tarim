@@ -78,13 +78,13 @@ function openCardPay(id, refund) {
   const c = cards.find(x => x.id === id), sd = cardStmtDebt(c);
   document.getElementById('cp-stmt-row').style.display = sd === null ? 'none' : 'flex';
   if (sd !== null) document.getElementById('cp-stmt').textContent = formatMoney(sd);
-  document.getElementById('cp-amount').value = refund ? '' : (sd !== null ? sd : Math.max(0, cardBal(id))) || '';
+  document.getElementById('cp-amount').value = '';   // hazır tutar yazılmaz: borç rakamı sanılıp ödenen tutar nota yazılıyordu (düğmeler doldurur)
   document.getElementById('cp-note').value = ''; document.getElementById('cp-bank').checked = false;
   const q = (t, fn) => `<button type="button" onclick="${fn}" class="px-2 py-1 rounded-lg bg-violet-50 text-violet-800 font-semibold">${t}</button>`;
   document.getElementById('cp-quick').innerHTML = (sd !== null && sd > 0.005 ? q('Ekstre borcu', "cpFill('stmt')") + q('Asgari', "cpFill('min')") : '') + q('Not: Asgari ödendi', "cpNote('Asgari ödendi')") + q('Not: Tamamı kapatıldı', "cpNote('Tamamı kapatıldı')");
   document.getElementById('cp-date').value = getTodayString();
   document.getElementById('cardpay-modal').style.display = 'flex';
-  if (refund) document.getElementById('cp-amount').focus();
+  document.getElementById('cp-amount').focus();
 }
 function saveCardPay() {
   const amt = parseFloat(document.getElementById('cp-amount').value);

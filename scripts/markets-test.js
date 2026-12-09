@@ -315,7 +315,12 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(!card15.includes('✎') && !card15.includes('🗑'), 'düzenle/sil düğmelerinde çift simge yok');
   check((await p.locator('#cards-sum').innerText()).includes('Toplam güncel borç'), 'kartlar sekmesi üstünde özet');
   await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('.kc-pay').click();
-  check(await p.inputValue('#cp-amount') === '1000', 'ödeme penceresi kesilen ekstre borcuyla açılıyor');
+  const nPay = await p.evaluate(() => cardPays.length);
+  check(await p.inputValue('#cp-amount') === '' && await p.evaluate(() => document.activeElement.id) === 'cp-amount', 'ödeme penceresinde tutar boş, imleç tutarda (hazır tutar borç sanılıp ödeme nota yazılıyordu)');
+  await p.fill('#cp-note', '13240,58'); await p.evaluate(() => saveCardPay());
+  check(await p.evaluate(() => cardPays.length) === nPay && await p.locator('#cardpay-modal').isVisible(), 'tutar nota yazılıp tutar boş kalınca kayıt olmuyor');
+  await p.click('#cp-quick button:has-text("Ekstre borcu")');
+  check(await p.inputValue('#cp-amount') === '1000' && await p.inputValue('#cp-note') === 'Ekstre borcu ödendi', '"Ekstre borcu" düğmesi kesilen ekstre borcunu yazıyor');
   await p.click('#cp-quick button:has-text("Asgari")'); 
   check(await p.inputValue('#cp-amount') === '200' && await p.inputValue('#cp-note') === 'Asgari ödendi', 'asgari (%20) ve not dolduruldu');
   await p.check('#cp-bank'); await p.evaluate(() => saveCardPay());
