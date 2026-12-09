@@ -1,8 +1,8 @@
 // Yeşil Hat sitesi: ana ekrandan ve zayıf çekimde anında açılış (sürümü build.mjs yazar; sürüm değişince eski kopyalar silinir).
 // Sayfa: son kopya hemen gösterilir, arkadan yenisi alınır (yeni sürüm bir sonraki açılışta). Sürümlü dosya ve görsel: kopya varsa ağa gitmez.
 // Katalog, fiyat ve sipariş Firestore'dan (başka adres): bu dosya onlara karışmaz.
-const CACHE = 'yh-08485306';
-const CORE = ['/', '/siparis', '/siparislerim', '/style.css?v=08485306', '/site.js?v=08485306', '/img/logo-144.webp', '/manifest.webmanifest'];
+const CACHE = 'yh-45814863';
+const CORE = ['/', '/siparis', '/siparislerim', '/style.css?v=45814863', '/site.js?v=45814863', '/img/logo-144.webp', '/manifest.webmanifest'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));   // olmazsa sayfalar gezildikçe kopyalanır

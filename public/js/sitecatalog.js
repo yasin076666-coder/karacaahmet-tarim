@@ -31,7 +31,7 @@ async function openSiteCatalog() {
     const snap = await siteDb().get({ source: 'server' });
     siteCat = Object.assign({}, SITE_DEFAULT, snap.exists ? snap.data() : {});
     siteCat.products = (siteCat.products || []).map(p => Object.assign({}, p));
-    siteCacheSave(siteCat); siteMsg(''); renderSiteCatalog();
+    siteCacheSave(siteCat); siteMsg(''); renderSiteCatalog(); siteInstallStats();
   } catch (e) { siteMsg('Site ürünleri okunamadı (internet bağlantısını kontrol edin): ' + e.message, 'err'); }
 }
 
@@ -202,6 +202,20 @@ function siteCacheSave(cat) {
 }
 async function siteRefreshCache() {
   try { const snap = await siteDb().get(); if (snap.exists) siteCacheSave(snap.data()); } catch (e) {}
+  if (window.tatilRefresh) tatilRefresh();   // tatil günleri (holidays.js)
+}
+// Siteyi uygulama olarak (ana ekrandan) açan cihazlar: site her cihazdan günde bir kez bildirir (users/{defter}/installs).
+// iPhone yükleme anını bildirmez: sayılan, uygulamayı en az bir kez açan cihazdır; silinen uygulama anlaşılamaz (bu yüzden son 30 gün ayrı).
+const INSTALL_NAMES = { ios: 'iPhone', android: 'Android', windows: 'Windows', mac: 'Mac', other: 'Diğer' };
+async function siteInstallStats() {
+  const el = document.getElementById('site-installs'); if (!el || !window.__ktBook) return;
+  try {
+    const snap = await firebase.firestore().collection('users').doc(window.__ktBook).collection('installs').get(), by = {}, now = Date.now();
+    let act = 0;
+    snap.forEach(d => { const x = d.data(), p = INSTALL_NAMES[x.p] ? x.p : 'other'; by[p] = (by[p] || 0) + 1; if (x.last && x.last.toMillis && now - x.last.toMillis() < 30 * 864e5) act++; });
+    el.innerHTML = snap.size ? `<b><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Uygulama olarak kullanan: ${snap.size} cihaz</b><span>${Object.keys(INSTALL_NAMES).filter(p => by[p]).map(p => `${INSTALL_NAMES[p]} ${by[p]}`).join(' · ')}</span><small>Son 30 günde açan: ${act} · iPhone yüklemeyi bildirmez; ana ekrandan en az bir kez açan sayılır.</small>`
+      : '<b><i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i> Uygulama olarak kullanan henüz yok</b><small>Müşteri siteyi ana ekrana ekleyip açınca burada sayılır.</small>';
+  } catch (e) { el.textContent = ''; }
 }
 // Sipariş satırı için satış birim fiyatı: satır adede çevrildiyse (1 poşet · 10 adet) poşet fiyatı / adet sayısı
 function sitePriceFor(line) {

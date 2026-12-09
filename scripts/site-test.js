@@ -559,13 +559,44 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await sc.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; Object.defineProperty(navigator, 'standalone', { get: () => true }); });
     const st = await sc.newPage();
     await st.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
-    check(await st.inputValue('#order-source') === 'Ana ekran', 'ana ekrandan verilen siparişin kaynağı "Ana ekran"');
-    await placeOrder(st, 'kivircik-marul');
+    check(await st.inputValue('#order-source') === 'Uygulama (Diğer)', 'ana ekrandan verilen siparişin kaynağı "Uygulama (cihaz türü)"');
+    const aid = await placeOrder(st, 'kivircik-marul');
+    const ad = (await (await api(`${DOCS}/users/${OWNER}/orders/${aid}`, {}, true)).json()).fields.data.mapValue.fields;
+    check(ad.source.stringValue === 'Uygulama (Diğer)', 'kayıtta kaynak "Uygulama (Diğer)" (kural sınırı 20 harf içinde)');
     check(await st.locator('#install-hint').isHidden(), 'ana ekrandan açılınca ekleme kartı yok');
     await st.evaluate(() => { window.addEventListener('click', e => { window.__waPrevented = e.defaultPrevented; e.preventDefault(); }); });
     await st.click('a.button.wide');
     check(await st.evaluate(() => window.__waPrevented === true) && st.context().pages().length === 1, 'ana ekranda "WhatsApp sohbetini aç" wa.me yerine doğrudan WhatsApp uygulamasını açar');
-    await sc.close(); }
+    // Uygulama sayımı: cihaz numarası + tür + ilk/son açılış (sunucu saati); aynı gün bir kez, ertesi gün yalnız "son" değişir
+    const installs = async () => (await (await api(`${DOCS}/users/${OWNER}/installs`, {}, true)).json()).documents || [];
+    const oldDay = () => st.evaluate(() => { const s = JSON.parse(localStorage.getItem('yeşil-hat-cihaz')); s.day = '2000-01-01'; localStorage.setItem('yeşil-hat-cihaz', JSON.stringify(s)); });
+    const pinged = () => st.waitForFunction(() => (JSON.parse(localStorage.getItem('yeşil-hat-cihaz') || '{}').day || '2000-01-01') !== '2000-01-01');
+    await pinged(); let ins = await installs(); const f0 = ins.length === 1 && ins[0].fields;
+    check(f0 && f0.p.stringValue === 'other' && !!f0.first.timestampValue && f0.first.timestampValue === f0.last.timestampValue && Object.keys(f0).length === 3, 'ana ekrandan açılan cihaz bir kez sayıldı (tür, ilk/son açılış; başka bilgi yok)');
+    await oldDay(); await st.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' }); await pinged();
+    ins = await installs(); const f1 = ins.length === 1 && ins[0].fields;
+    check(f1 && f1.first.timestampValue === f0.first.timestampValue && new Date(f1.last.timestampValue) > new Date(f0.last.timestampValue), 'ertesi gün aynı cihaz yeni kayıt açmaz, yalnız son açılış güncellenir');
+    await api(`${DOCS}/${ins[0].name.split('/documents/')[1]}`, { method: 'DELETE' }, true);
+    await oldDay(); await st.goto('http://localhost:8820/siparislerim', { waitUntil: 'networkidle' }); await pinged();
+    check((await installs()).length === 1, 'defterden silinen cihaz kaydı, cihaz yeniden açınca yeniden yazılır');
+    await sc.close();
+    // Kurallar: kimliksiz yalnız bu biçimde yazılır, okunamaz
+    const iname = x => `projects/karacaahmet-tarim/databases/(default)/documents/users/${OWNER}/installs/${x}`;
+    const now = f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' });
+    const iw = async w => (await api(`${DOCS}:commit`, { method: 'POST', body: JSON.stringify({ writes: [w] }) })).status;
+    const mk = (x, fields, tr = ['first', 'last']) => ({ update: { name: iname(x), fields }, updateTransforms: tr.map(now), currentDocument: { exists: false } });
+    check(await iw(mk('a'.repeat(20), { p: enc('ios') })) === 200, 'kurallar: geçerli cihaz kaydı yazılır');
+    check(await iw(mk('b'.repeat(20), { p: enc('linux-hack') })) === 403, 'kurallar: bilinmeyen cihaz türü reddedilir');
+    check(await iw(mk('c'.repeat(20), { p: enc('ios'), phone: enc('5321112233') })) === 403, 'kurallar: fazladan alan (kişi bilgisi) reddedilir');
+    check(await iw(mk('BAD-ID', { p: enc('ios') })) === 403, 'kurallar: biçimsiz cihaz numarası reddedilir');
+    check(await iw(mk('d'.repeat(20), { p: enc('ios'), first: { timestampValue: '2020-01-01T00:00:00Z' } }, ['last'])) === 403, 'kurallar: uydurma ilk açılış tarihi reddedilir');
+    check(await iw({ update: { name: iname('a'.repeat(20)), fields: { p: enc('android') } }, updateMask: { fieldPaths: ['p'] }, currentDocument: { exists: true } }) === 403, 'kurallar: kayıtlı cihazın türü sonradan değiştirilemez');
+    check((await api(`${DOCS}/users/${OWNER}/installs`)).status === 403 && (await api(`${DOCS}/users/${OWNER}/installs/${'a'.repeat(20)}`)).status === 403, 'kurallar: kimliksiz cihaz listesi okunamaz');
+    // Defter > Site penceresi: cihaz türüne göre sayı
+    await dp.evaluate(() => openSiteCatalog());
+    check(await dp.waitForFunction(() => /Uygulama olarak kullanan: 2 cihaz/.test(document.getElementById('site-installs').textContent), null, { timeout: 10000 }).then(() => true, () => false)
+      && /iPhone 1 · Diğer 1/.test(await dp.locator('#site-installs').textContent()) && /Son 30 günde açan: 2/.test(await dp.locator('#site-installs').textContent()), 'defterde "Uygulama olarak kullanan: 2 cihaz · iPhone 1 · Diğer 1"');
+    await dp.evaluate(() => closeModal('site-modal')); }
 
   console.log('15) Sipariş kaynağı sayfalar arasında korunur');
   { const kc = await b.newContext({ viewport: { width: 390, height: 844 } });
@@ -597,6 +628,96 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     const td = await (await api(`${DOCS}/users/${OWNER}/orders/${tid}`, {}, true)).json();
     check(tries === 2 && /Talebiniz kaydedildi/.test(await t.locator('h1').innerText()) && !!td.fields && secs < 25, `ilk deneme takıldı, 10 sn sonra ikinci denemede kaydedildi (${tries} deneme, ${secs.toFixed(1)} sn)`);
     await tc.close(); }
+
+  console.log('17) Tatil duyurusu ve teslim günü (defterden site/tatil)');
+  { const TT = [{ id: 'rb27', name: 'Ramazan Bayramı', show: 7, msg: 'Bayram boyunca teslimat yapılmaz.', days: [
+      { date: '2027-03-08', label: 'Arefe', mode: 'half', until: '12:00' }, { date: '2027-03-09', label: '1. gün', mode: 'off' },
+      { date: '2027-03-10', label: '2. gün', mode: 'off' }, { date: '2027-03-11', label: '3. gün', mode: 'open' }] }];
+    check((await api(`${DOCS}/site/tatil`, { method: 'PATCH', body: JSON.stringify({ fields: { list: enc(TT) } }) })).status === 403, 'kurallar: tatil duyurusunu kimliksiz kimse yazamaz');
+    await api(`${DOCS}/site/tatil`, { method: 'PATCH', body: JSON.stringify({ fields: { list: enc(TT) } }) }, true);
+    const errs = [];
+    const at = async (when, url = '/siparis', ctxOpts = {}) => {
+      const c = await b.newContext({ viewport: { width: 390, height: 844 }, ...ctxOpts });
+      await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+      await c.clock.setFixedTime(new Date(when));
+      const g = await c.newPage(); g.on('pageerror', e => errs.push(e.message));
+      await g.goto('http://localhost:8820' + url, { waitUntil: 'networkidle' }); return g;
+    };
+    const text = async (g, s) => (await g.locator(s).count()) ? (await g.locator(s).first().textContent()).replace(/\s+/g, ' ').trim() : '';
+    let g = await at('2027-02-27T10:00', '/');
+    check(await g.locator('details.tatil').count() === 0, 'duyuru 7 günden önce görünmez');
+    await g.context().close();
+    g = await at('2027-03-03T10:00', '/');
+    check(await text(g, '.tatil-t') === 'Ramazan Bayramı: 8 Mart yarım gün, 9–10 Mart teslimat yok' && await g.locator('details.tatil').evaluate(el => el.previousElementSibling.matches('.site-header')), 'ana sayfa: 5 gün kala başlığın altında "Ramazan Bayramı: 8 Mart yarım gün, 9–10 Mart teslimat yok"');
+    await g.click('details.tatil summary');
+    const tds = await g.locator('.td-strip li').evaluateAll(l => l.map(x => x.className + '|' + x.textContent));
+    check(tds.length === 4 && /td-half\|Pazartesi8 MartArefeYarım günSipariş 12\.00’ye kadar/.test(tds[0]) && /td-off/.test(tds[1]) && /td-off/.test(tds[2]) && /td-open\|.*Teslimat var/.test(tds[3])
+      && await g.locator('.tatil-body p').textContent() === 'Bayram boyunca teslimat yapılmaz.', 'dokununca duyuru metni ve gün gün durum (arefe yarım gün, sipariş 12.00’ye kadar)');
+    await g.context().close();
+    g = await at('2027-03-05T17:30');   // cuma akşamı: cumartesi atlanır, tatil daha gelmedi
+    check(await text(g, '[data-when]') === 'Pazar akşamı teslim' && await g.locator('.op-top + details.tatil').count() === 1, 'sipariş sayfası: şerit üstte; cuma 17.30 → "Pazar akşamı teslim" (tatilden önce)');
+    await g.context().close();
+    g = await at('2027-03-08T11:00');   // arefe, yarım gün saatinden önce
+    check(await text(g, '[data-when]') === 'Bugün teslim' && await text(g, '[data-cutoff-now]') === 'Şimdi verirseniz bugün teslim.', 'arefe 11.00 → "Bugün teslim" (yarım günde "akşam" yazmaz)');
+    await g.context().close();
+    g = await at('2027-03-08T12:30');   // arefe, yarım gün bitti
+    check(await text(g, '[data-when]') === '11 Mart akşamı teslim' && await text(g, '[data-cutoff-now]') === 'Şimdi verirseniz 11 Mart Perşembe akşamı teslim (Ramazan Bayramı nedeniyle).', 'arefe 12.30 → "11 Mart Perşembe akşamı teslim (Ramazan Bayramı nedeniyle)"');
+    const hid = await placeOrder(g, 'kivircik-marul');
+    check(/Talebiniz kaydedildi/.test(await g.locator('h1').innerText()) && !!(await (await api(`${DOCS}/users/${OWNER}/orders/${hid}`, {}, true)).json()).fields, 'tatilde de sipariş alınır');
+    await g.context().close();
+    g = await at('2027-03-11T10:00', '/');
+    check(await g.locator('details.tatil').count() === 0, 'son tatil günü geçince duyuru kalkar');
+    await g.context().close();
+    // Önce telefondaki kopyayla çizilir; belge silinince (404) şerit de kalkar
+    g = await at('2027-03-03T10:00', '/');
+    await api(`${DOCS}/site/tatil`, { method: 'DELETE' }, true);
+    await g.reload({ waitUntil: 'networkidle' });
+    check(await g.locator('details.tatil').count() === 0 && await g.evaluate(() => localStorage.getItem('yeşil-hat-tatil')) === '[]', 'defterden silinen duyuru sitede de kalkar');
+    await g.context().close();
+    check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2).join(' | ')); }
+
+  console.log('18) /uygulama: yükleme rehberi');
+  { const errs = [];
+    const guide = async (ctxOpts = {}, init) => {
+      const c = await b.newContext({ viewport: { width: 390, height: 844 }, ...ctxOpts });
+      await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+      if (init) await c.addInitScript(init);
+      const g = await c.newPage(); g.on('pageerror', e => errs.push(e.message));
+      await g.goto('http://localhost:8820/uygulama', { waitUntil: 'networkidle' }); return g;
+    };
+    const tab = g => g.locator('[data-ug-tab][aria-selected=true]').getAttribute('data-ug-tab');
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+    const INSTA = 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0 Mobile Safari/537.36 Instagram 330.0.0.0 Android';
+    let g = await guide();
+    check(/Uygulamayı yükleyin/.test(await g.locator('h1').textContent()) && await tab(g) === 'pc' && await g.locator('#ug-pc').isVisible() && await g.locator('#ug-ios').isHidden() && await g.locator('#ug-state').isHidden(), 'bilgisayarda "Bilgisayar" sekmesi açık, diğerleri gizli');
+    await g.click('[data-ug-tab=ios]');
+    check(await tab(g) === 'ios' && await g.locator('#ug-ios').isVisible() && await g.locator('#ug-ios .ug-steps > li').count() === 5 && await g.locator('#ug-pc').isHidden(), 'iPhone sekmesi: 5 adım');
+    await g.keyboard.press('ArrowRight');
+    check(await tab(g) === 'android' && await g.evaluate(() => document.activeElement.dataset.ugTab) === 'android', 'ok tuşuyla sekme değişir');
+    await g.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__prompted = 1; }; window.dispatchEvent(e); });
+    check(await g.locator('[data-ug=now]').isVisible(), 'tarayıcı yüklemeyi sunarsa "Şimdi yükle" kutusu');
+    await g.click('[data-ug-now]');
+    check(await g.evaluate(() => window.__prompted === 1) && await g.locator('#ug-state').isHidden(), '"Şimdi yükle" → tarayıcının yükleme penceresi');
+    await g.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+    check(await g.locator('[data-ug=done]').isVisible(), 'yüklenince "Uygulama yüklü" kutusu');
+    check(await g.locator('footer a[href="/uygulama"]').count() > 0 && await g.locator('.ug-qr img[src="/img/qr-uygulama.svg"]').count() === 1, 'alt bilgide rehber bağlantısı, bilgisayarda telefona geçmek için karekod');
+    check(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'telefonda yana kayma yok');
+    await g.context().close();
+    g = await guide({ userAgent: IPHONE });
+    check(await tab(g) === 'ios' && await g.locator('#ug-ios').isVisible(), 'iPhone\'dan açınca iPhone sekmesi seçili gelir');
+    await g.context().close();
+    g = await guide({ userAgent: INSTA });
+    check(await tab(g) === 'android' && await g.locator('[data-ug=inapp]').isVisible() && await g.locator('[data-ug-chrome]').isVisible(), 'Instagram içinden açılınca "Chrome\'da açın" uyarısı (Android)');
+    await g.click('[data-ug-copy]'); await g.waitForFunction(() => document.querySelector('[data-ug-copied]').textContent, null, { timeout: 5000 }).catch(() => {});
+    check(/kopyalandı|\/uygulama/.test(await g.locator('[data-ug-copied]').textContent()), 'bağlantıyı kopyala düğmesi çalışır (izin yoksa adresi gösterir)');
+    await g.context().close();
+    g = await guide({}, () => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    check(await g.locator('[data-ug=done]').isVisible(), 'uygulamanın içinden açılınca "Uygulama yüklü"');
+    await g.context().close();
+    const fj = JSON.parse(fs.readFileSync(path.join(ROOT, 'firebase.json'), 'utf8')), siteH = [].concat(fj.hosting).find(h => (h.public || '').includes('site'));
+    check(siteH.redirects.some(r => r.source === '/u' && r.destination === '/uygulama'), 'kısa adres /u → /uygulama (karekod)');
+    check(fs.readFileSync(path.join(ROOT, 'site/public/sitemap.xml'), 'utf8').includes('https://yesilhatantalya.com.tr/uygulama</loc>'), 'site haritasında /uygulama');
+    check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2).join(' | ')); }
 
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

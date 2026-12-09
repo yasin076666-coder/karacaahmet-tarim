@@ -316,7 +316,8 @@ function renderTodayCard(open) {
     lap ? item('td-risk', 'fa-user-clock', 'Uzun süredir almayan müşteri', lap, "switchTab('tab-orders',true)") : '',
     risky ? item('td-risk', 'fa-triangle-exclamation', `Borcu ${RISK_DAYS} günü ya da limiti geçen müşteri`, risky, "switchTab('tab-reports',true)") : '',
     ...cardAlerts().filter(a => a.k !== 'fee' || +today.slice(8) <= 7).map(a => item(a.k === 'late' ? 'td-risk' : 'td-warn', a.k === 'fee' ? 'fa-receipt' : 'fa-credit-card', esc(a.text), '', "switchTab('tab-cards',true)")),
-    ...alerts.map(a => item('td-warn', 'fa-chart-line', esc(marginText(a)), '', "switchTab('tab-tables',true)"))].filter(Boolean);
+    ...alerts.map(a => item('td-warn', 'fa-chart-line', esc(marginText(a)), '', "switchTab('tab-tables',true)")),
+    ...tatilAlerts().map(a => item('td-warn', a.icon, esc(a.text), a.n || '', a.go))].filter(Boolean);
   el.innerHTML = rows.length ? '<h3>Bugün yapılacaklar</h3>' + rows.join('') : '';
   el.classList.toggle('hidden', !rows.length);
 }
@@ -335,10 +336,11 @@ function dueCustomers(today = getTodayString()) {
   const tm = toDateStr(new Date(Date.parse(today + 'T12:00') + 864e5)), tpl = {};
   orders.forEach(o => { const k = fk(o.customer || o.business); if (o.weekly && o.state !== 'iptal' && (!tpl[k] || o.date > tpl[k].date)) tpl[k] = o; });
   const booked = new Set(orders.filter(o => { const d = o.state !== 'iptal' && deliveryDay(o); return d && toDateStr(d.day) === tm; }).map(o => fk(o.customer || o.business)));
-  const standing = Object.entries(tpl).filter(([k, o]) => o.weekly.includes(tomorrow) && !booked.has(k) && snooze[k] !== today)
+  const tmOff = (t => !!t && t.mode === 'off')(tatilDay(tm));   // yarın tatil: teslimat yok, düzenli sipariş hatırlatılmaz (pazarcının pazarı hatırlatılır)
+  const standing = Object.entries(tpl).filter(([k, o]) => !tmOff && o.weekly.includes(tomorrow) && !booked.has(k) && snooze[k] !== today)
     .map(([k, o]) => ({ key: k, name: o.customer || o.business, market: DAYS_TR[tomorrow], standing: o.id }));
   // Günü seçili cari (pazarcının pazar günü, diğerlerinin düzenli sipariş günü): yarın günü varsa ve bugün alım yapmadıysa (aralık hesabı yerine günler esas)
-  const markets = Object.keys(ct).filter(k => hasDays(k) && ct[k].days.includes(tomorrow)
+  const markets = Object.keys(ct).filter(k => hasDays(k) && ct[k].days.includes(tomorrow) && !(tmOff && ct[k].type !== 'pazarci')
     && !(by[k] && by[k].days.has(today)) && !openNames.has(k) && snooze[k] !== today && !tpl[k])   // yalnız bugünkü erteleme sayılır (eski 3 günlük erteleme pazarı gizlemez)
     .map(k => ({ key: k, name: ct[k].name, market: DAYS_TR[tomorrow], pz: ct[k].type === 'pazarci' }));
   return standing.concat(markets, Object.entries(by).map(([k, c]) => {
@@ -435,26 +437,23 @@ function orderWhatsApp(id) {
 const DELIVERY_CUTOFF = '16:00';                         // bu saate kadar verilen sipariş aynı gün teslim
 const PLANNED_DISTRICTS = ['Döşemealtı', 'Korkuteli'];   // sevkiyat günü ayrıca bildirilir
 const tlText = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
-// Siparişin teslim günü (16.00 ve cumartesi kuralı). Sevkiyat günlü ilçede ya da saati bilinmeyende null.
+// Siparişin teslim günü (16.00, cumartesi ve tatil günleri kuralı: holidays.js nextDeliveryDay). Sevkiyat günlü ilçede ya da saati bilinmeyende null.
 function deliveryDay(o) {
   if (o.deliver) return { day: new Date(o.deliver + 'T12:00'), late: false, sat: false };   // düzenli siparişten oluşturuldu: gün belli
   if (PLANNED_DISTRICTS.some(x => fk(x) === fk(o.district)) || !o.time) return null;
-  const late = o.time >= DELIVERY_CUTOFF, day = new Date(o.date + 'T12:00');
-  if (late) day.setDate(day.getDate() + 1);
-  const sat = day.getDay() === 6; if (sat) day.setDate(day.getDate() + 1);   // cumartesi teslimat yok → pazar akşamı
-  return { day, late, sat };
+  return nextDeliveryDay(o.date, o.time);
 }
 function deliveryLine(o, now) {
   const d = PLANNED_DISTRICTS.find(x => fk(x) === fk(o.district));
   if (d) return `${d} için sevkiyat gününü size ayrıca bildireceğiz.`;
   if (!o.time) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
-  const { day, late, sat } = deliveryDay(o);
-  const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day);
-  const why = sat ? 'Cumartesi teslimat olmadığı için ' : late ? 'Saat 16.00’dan sonra verildiği için ' : '';
-  if (when === today) return 'Bugün akşam teslim edilecek.';
-  if (when === tomorrow) return why + (sat ? 'yarın (pazar) akşam' : 'yarın akşam') + ' teslim edilecek.';
+  const { day, late, sat, hol, cut, half } = deliveryDay(o);
+  const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day), eve = half ? '' : ' akşam';
+  const why = hol ? hol + ' nedeniyle ' : sat ? 'Cumartesi teslimat olmadığı için ' : late ? 'Saat ' + saatEki(cut || DELIVERY_CUTOFF, 1) + ' sonra verildiği için ' : '';
+  if (when === today) return 'Bugün' + eve + ' teslim edilecek.';
+  if (when === tomorrow) return why + (sat && !hol ? 'yarın (pazar) akşam' : 'yarın' + eve) + ' teslim edilecek.';
   if (when < today) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
-  return why + ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı teslim edilecek.';
+  return why + (hol ? tatilDate(when) : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()]) + (half ? '' : ' akşamı') + ' teslim edilecek.';
 }
 // Teslim mesajı (fiş biçimi). Müşterinin açık bakiyesi varsa altına önceki bakiye / bu teslimat / ödenen / toplam yazılır; yoksa bakiye bölümü olmaz.
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];

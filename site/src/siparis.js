@@ -43,7 +43,7 @@ function make(tag, text, className) {
 }
 
 let landed = ''; try { landed = sessionStorage.getItem(SRC_KEY) || ''; } catch (e) {}   // rememberSource (cloud.js) girişte yazar
-sourceInput.value = landed || (isStandalone() ? 'Ana ekran' : '');  // ana ekrana eklenen siteden açıldı
+sourceInput.value = landed || (isStandalone() ? 'Uygulama (' + APP_NAME[appPlatform()] + ')' : '');  // ana ekrana eklenen siteden açıldı: hangi cihazda (en çok 20 harf)
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
@@ -208,23 +208,23 @@ for (const filter of filters) {
   });
 }
 
-// 16.00 kuralı: bu saate kadar verilen sipariş aynı gün teslim (Hesap Defterim'deki onay mesajıyla aynı)
-// Cumartesi teslimat yok: o güne düşen teslimat pazar akşamına kayar (defterdeki deliveryLine ile aynı kural)
-function deliveryDate() {
-  const day = new Date();
-  if (day.toTimeString().slice(0, 5) >= '16:00') day.setDate(day.getDate() + 1);
-  if (day.getDay() === 6) day.setDate(day.getDate() + 1);
-  return day;
-}
-function deliveryWhen() {
-  const now = new Date(), day = deliveryDate();
+// 16.00 kuralı, cumartesi ve tatil günleri: deliveryFrom (pages.js; defterdeki deliveryDay ile aynı kural)
+function deliveryDate() { return deliveryFrom(new Date()).day; }
+// "bugün akşam", "yarın akşam", "pazartesi akşamı"; tatil yüzünden kaydıysa tarihle ("11 Mart Perşembe akşamı", short: "11 Mart akşamı")
+function deliveryWhen(short) {
+  const now = new Date(), r = deliveryFrom(now), day = r.day, eve = r.half ? '' : ' akşam';
   const diff = Math.round((new Date(day.toDateString()) - new Date(now.toDateString())) / 864e5);
-  return diff === 0 ? 'bugün akşam' : diff === 1 ? 'yarın akşam' : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı';
+  if (r.why || diff > 6) return (short ? dayMonth(day) : dayLong(day)) + (r.half ? '' : ' akşamı');
+  return diff === 0 ? 'bugün' + eve : diff === 1 ? 'yarın' + eve : DAYS_TR[day.getDay()].toLocaleLowerCase('tr') + (r.half ? '' : ' akşamı');
 }
+const holidayNote = () => { const why = deliveryFrom(new Date()).why; return why ? ' (' + why + ' nedeniyle)' : ''; };
 const cutoffNow = document.querySelector('[data-cutoff-now]');
-if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim.'; cutoffNow.hidden = false; }
 const whenEl = document.querySelector('[data-when]');
-if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperCase('tr') + w.slice(1) + ' teslim'; }
+function syncWhen() {
+  if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim' + holidayNote() + '.'; cutoffNow.hidden = false; }
+  if (whenEl) { const w = deliveryWhen(true); whenEl.textContent = w[0].toLocaleUpperCase('tr') + w.slice(1) + ' teslim'; }
+}
+syncWhen();
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
@@ -244,7 +244,7 @@ function syncDistrict() {
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
     : FAR_DISTRICT[districtInput.value] ? FAR_DISTRICT[districtInput.value] + ' sevkiyat gününü size ayrıca bildireceğiz.'
-    : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir.';
+    : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir' + holidayNote() + '.';
   otherDistrict.required = other;
   otherDistrict.disabled = !other;
 }
@@ -379,6 +379,8 @@ if (need) {
 }
 bindNeed();
 // Canlı katalog ürün bölümünü yeniledi: kartları yeniden bağla, sepet aynen kalır (katalogdan çıkan ürün düşer), fiyatlar güncellenir
+// Tatil bilgisi geldi ya da değişti (cloud.js showTatil): teslim günü yazıları yeniden
+window.yhWhenChanged = () => { syncWhen(); syncDistrict(); updateCounts(); };
 window.yhProductsChanged = () => {
   readCards(); bindCards(); bindNeed();
   for (const id of [...cart.keys()]) if (!products.has(id) || products.get(id).out) cart.delete(id);   // katalogdan çıkan ya da bugün tükenen düşer

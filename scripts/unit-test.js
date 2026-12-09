@@ -99,3 +99,40 @@ assert.strictEqual(MT('kasada ne kadar', 'var'), 'kasada ne kadar var');     // 
 assert.strictEqual(MT('', 'Halil'), 'Halil');
 assert.strictEqual(MT('Halil 500', 'halil 500 ödedi'), 'halil 500 ödedi');   // büyük/küçük harf farkı
 console.log('Ses parçası birleştirme testleri geçti.');
+
+// ---- Tatil günleri: teslim günü ve duyuru metni (defter holidays.js, site pages.js aynı kuralı uygular) ----
+const D = (date, mode, label, until) => Object.assign({ date, mode, label }, until ? { until } : {});
+const RAMAZAN = { id: 'R', name: 'Ramazan Bayramı', show: 7, days: [D('2027-03-08', 'half', 'Arefe', '12:00'), D('2027-03-09', 'off', '1. gün'), D('2027-03-10', 'off', '2. gün'), D('2027-03-11', 'open', '3. gün')] };
+const hctx = { localStorage: { getItem: () => null, setItem: () => {} } };
+vm.createContext(hctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/util.js'), 'utf8'), hctx);
+vm.runInContext(`const DELIVERY_CUTOFF = '16:00'; const MONTHS_TR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık']; const DAYS_TR = ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];`
+  + fs.readFileSync(path.join(__dirname, '../public/js/holidays.js'), 'utf8') + '\nthis.H = { tatilMsg, tatilSummary, nextDeliveryDay, saatEki, setTatil, tatilTemplates };', hctx);
+const H = hctx.H, ND = (d, t) => { const r = H.nextDeliveryDay(d, t); return [hctx.toDateStr(r.day), r.hol, r.sat]; };
+assert.deepStrictEqual(ND('2027-03-05', '17:30'), ['2027-03-07', '', true]);              // tatil yok: cuma akşamı → pazar (cumartesi yok)
+H.setTatil([RAMAZAN]);
+assert.deepStrictEqual(ND('2027-03-08', '11:59'), ['2027-03-08', '', false]);             // arefe yarım gün: 12.00'den önce aynı gün
+assert.deepStrictEqual(ND('2027-03-08', '12:00'), ['2027-03-11', 'Ramazan Bayramı', false]); // sonra → bayram bitince
+assert.deepStrictEqual(ND('2027-03-07', '18:00'), ['2027-03-08', '', false]);             // pazar akşamı verilen → arefe
+assert.deepStrictEqual(ND('2027-03-09', '09:00'), ['2027-03-11', 'Ramazan Bayramı', false]); // bayramda verilen
+assert.strictEqual(H.tatilSummary(RAMAZAN), '8 Mart yarım gün, 9–10 Mart teslimat yok');
+assert.strictEqual(H.tatilMsg(RAMAZAN, [RAMAZAN]), 'Ramazan Bayramı nedeniyle 8 Mart Pazartesi (arefe) yarım gün çalışıyoruz; saat 12.00’ye kadar verilen siparişler aynı gün teslim edilir. 9 Mart Salı ve 10 Mart Çarşamba günleri teslimat yapılmayacaktır. 11 Mart Perşembe akşamından itibaren teslimat normal düzende devam eder; bu arada verilen siparişler o akşam teslim edilir. İyi bayramlar dileriz.');
+const YIL = { id: 'Y', name: 'Yılbaşı', days: [D('2027-01-01', 'off', '')] };
+assert.strictEqual(H.tatilMsg(YIL, [YIL]), 'Yılbaşı nedeniyle 1 Ocak Cuma günü teslimat yapılmayacaktır. Tatil öncesi teslim edilecek son siparişler 31 Aralık Perşembe saat 16.00’ya kadar alınır. 3 Ocak Pazar akşamından itibaren teslimat normal düzende devam eder; bu arada verilen siparişler o akşam teslim edilir. Mutlu yıllar dileriz.');
+for (const [hm, dat, abl] of [['16:00', '16.00’ya', '16.00’dan'], ['12:00', '12.00’ye', '12.00’den'], ['13:00', '13.00’e', '13.00’ten'], ['10:00', '10.00’a', '10.00’dan'], ['12:30', '12.30’a', '12.30’dan'], ['11:40', '11.40’a', '11.40’tan'], ['20:00', '20.00’ye', '20.00’den']])
+  assert.deepStrictEqual([H.saatEki(hm), H.saatEki(hm, 1)], [dat, abl], hm);
+assert.ok(H.tatilTemplates('2027-03-12').every(t => t.name !== 'Ramazan Bayramı'), 'geçmiş şablon listelenmez');
+// Site: aynı kural (pages.js deliveryFrom), kısa özet, duyuru penceresi
+const sctx = { URLSearchParams };
+vm.createContext(sctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../site/src/pages.js'), 'utf8') + '\nthis.S = { deliveryFrom, tatilSummary, tatilActive, saatEki, ymd, setT: l => { TATIL = l; } };', sctx);
+const SF = (k, hm) => { const r = sctx.S.deliveryFrom(new Date(k + 'T' + hm + ':00')); return [sctx.S.ymd(r.day), r.why, r.half]; };
+assert.deepStrictEqual(SF('2027-03-05', '17:30'), ['2027-03-07', '', false]);
+sctx.S.setT([RAMAZAN]);
+assert.deepStrictEqual(SF('2027-03-08', '11:59'), ['2027-03-08', '', true]);
+assert.deepStrictEqual(SF('2027-03-08', '12:00'), ['2027-03-11', 'Ramazan Bayramı', false]);
+assert.deepStrictEqual(SF('2027-03-06', '10:00'), ['2027-03-07', '', false]);               // cumartesi → pazar
+assert.strictEqual(sctx.S.tatilSummary(RAMAZAN), H.tatilSummary(RAMAZAN));
+assert.strictEqual(sctx.S.saatEki('12:00'), '12.00’ye');
+assert.deepStrictEqual(['2027-02-28', '2027-03-01', '2027-03-10', '2027-03-11'].map(k => sctx.S.tatilActive(k).length), [0, 1, 1, 0]);   // 7 gün önce başlar, son kapalı günde biter
+console.log('Tatil günleri testleri geçti.');

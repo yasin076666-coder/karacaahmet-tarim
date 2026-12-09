@@ -40,6 +40,14 @@ const icons = {
   leaf: '<path d="M5 19c7 0 13-5 14-14C10 6 5 12 5 19Zm0 0 7-7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  share: '<path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M8 11H6v9h12v-9h-2"/>',
+  dots: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  vdots: '<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>',
+  addsq: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/>',
+  install: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8m-4-4v4m0-12v5m0 0-2.5-2.5M12 13l2.5-2.5"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const brand = `<a class="brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="48" height="48" alt=""><span>Yeşil Hat <small>ANTALYA</small></span></a>`;
@@ -58,22 +66,80 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=08485306">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=45814863">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=08485306" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=45814863" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
 // Günlük fiyat: "150 ₺ (adet 15 ₺)". Adet sayısı birimden okunur ("1 poşet · 10 adet").
 const tl = n => n.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺';
 // Ana ekrana ekle kartı (cloud.js doldurur: Android'de "Ekle" düğmesi, iPhone'da Paylaş → Ana Ekrana Ekle tarifi; yüklüyse ya da kapatıldıysa gizli)
-const installHint = `<aside class="install-hint" id="install-hint" hidden><img src="/apple-touch-icon.png" width="44" height="44" alt=""><div><b>Yeşil Hat’ı ana ekranınıza ekleyin</b><p data-ih-how></p></div><button type="button" class="ih-add" data-ih-add hidden>Ekle</button><button type="button" class="ih-close" data-ih-close aria-label="Kapat">${icon('close')}</button></aside>`;
+const installHint = `<aside class="install-hint" id="install-hint" hidden><img src="/apple-touch-icon.png" width="44" height="44" alt=""><div><b>Yeşil Hat’ı ana ekranınıza ekleyin</b><p data-ih-how></p><a class="ih-guide" href="/uygulama">Adım adım göster ›</a></div><button type="button" class="ih-add" data-ih-add hidden>Ekle</button><button type="button" class="ih-close" data-ih-close aria-label="Kapat">${icon('close')}</button></aside>`;
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;   // ana ekrandan açıldı (yalnız tarayıcıda çağrılır)
 const DAYS_TR = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];   // getDay() sırası (siparis.js, cloud.js da kullanır)
 const todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// ---------- Bayram ve özel gün tatilleri: defterdeki "Tatil günleri" penceresi site/tatil belgesine yazar, cloud.js okur ----------
+// Gün: { date: 'YYYY-MM-DD', label: 'Arefe', mode: 'off' (teslimat yok) | 'half' (yarım gün: until saatine kadar verilen sipariş aynı gün) | 'open' }
+// Aynı teslim günü kuralı defterde public/js/holidays.js (tatilDay) ve orders.js (deliveryDay) içinde.
+let TATIL = [];
+const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const noon = k => new Date(k + 'T12:00:00');
+const dayMonth = d => d.getDate() + ' ' + MONTHS_TR[d.getMonth()];
+const dayLong = d => dayMonth(d) + ' ' + DAYS_TR[d.getDay()];   // "11 Mart Perşembe"
+function tatilDay(k) { for (const h of TATIL) for (const x of h.days || []) if (x.date === k) return Object.assign({ name: h.name }, x); return null; }
+// İlk teslimat günü: 16.00'dan (yarım günde o günün saatinden) sonra ertesi gün; cumartesi ve tatil günleri atlanır.
+// Tatilde "yarım" ya da "var" işaretlenen cumartesi teslimat günüdür. why: kaymaya yol açan tatilin adı.
+function deliveryFrom(now) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12), t = tatilDay(ymd(d));
+  if (now.toTimeString().slice(0, 5) >= ((t && t.mode === 'half' && t.until) || '16:00')) d.setDate(d.getDate() + 1);
+  let why = '';
+  for (let i = 0; i < 60; i++) {
+    const x = tatilDay(ymd(d));
+    if (x ? x.mode !== 'off' : d.getDay() !== 6) return { day: d, why, half: !!x && x.mode === 'half' };
+    if (x) why = x.name;
+    d.setDate(d.getDate() + 1);
+  }
+  return { day: d, why, half: false };
+}
+// "12:00" → "12.00’ye" (saatin okunuşuna göre yönelme eki: on ikiye, on altıya, on üçe, otuza)
+const SAAT_EK = ['a', 'e', 'ye', 'e', 'e', 'e', 'ya', 'ye', 'e', 'a'], SAAT_EK10 = ['a', 'a', 'ye', 'a', 'a', 'ye'];
+function saatEki(hm) {
+  const [h, m] = String(hm).split(':'), n = Number(m) || Number(h);
+  return h + '.' + m + '’' + (n % 10 || !n ? SAAT_EK[n % 10] : SAAT_EK10[n / 10]);
+}
+const tatilSorted = h => (h.days || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+// Duyuru sitede ilk kapalı/yarım günden "show" gün önce başlar, son kapalı/yarım günün sonunda biter
+function tatilActive(today) {
+  return TATIL.filter(h => {
+    const c = tatilSorted(h).filter(x => x.mode !== 'open'); if (!c.length) return false;
+    const start = noon(c[0].date); start.setDate(start.getDate() - (Number(h.show) || 7));
+    return today >= ymd(start) && today <= c[c.length - 1].date;
+  });
+}
+// Kısa özet: "8 Mart yarım gün, 9–10 Mart teslimat yok"
+function tatilSummary(h) {
+  const days = tatilSorted(h), out = days.filter(x => x.mode === 'half').map(x => dayMonth(noon(x.date)) + ' yarım gün'), groups = [];
+  for (const x of days.filter(y => y.mode === 'off')) {
+    const g = groups[groups.length - 1], d = noon(x.date);
+    if (g && (d - g.to) / 864e5 < 1.5) g.to = d; else groups.push({ from: d, to: d });
+  }
+  const range = g => +g.from === +g.to ? dayMonth(g.from) : g.from.getMonth() === g.to.getMonth() ? g.from.getDate() + '–' + dayMonth(g.to) : dayMonth(g.from) + '–' + dayMonth(g.to);
+  if (groups.length) out.push(groups.map(range).join(', ') + ' teslimat yok');
+  return out.join(', ');
+}
+function tatilStrip(h) {
+  return `<ol class="td-strip">${tatilSorted(h).map(x => { const d = noon(x.date);
+    return `<li class="td td-${escapeHtml(x.mode)}"><small>${DAYS_TR[d.getDay()]}</small><b>${dayMonth(d)}</b>${x.label ? `<span>${escapeHtml(x.label)}</span>` : ''}<em>${x.mode === 'off' ? 'Teslimat yok' : x.mode === 'half' ? 'Yarım gün' : 'Teslimat var'}</em>${x.mode === 'half' && x.until ? `<small>Sipariş ${escapeHtml(saatEki(x.until))} kadar</small>` : ''}</li>`; }).join('')}</ol>`;
+}
+// Sayfanın üstündeki ince şerit; dokununca duyuru metni ve gün gün durum açılır
+const tatilBanner = h => `<details class="tatil"><summary><span class="tatil-in">${icon('cal')}<span class="tatil-t"><b>${escapeHtml(h.name)}:</b> ${escapeHtml(tatilSummary(h))}</span><span class="tatil-more">Ayrıntı</span></span></summary>
+  <div class="tatil-body">${h.msg ? `<p>${escapeHtml(h.msg)}</p>` : ''}${tatilStrip(h)}</div></details>`;
 // "Bugün tükendi" (defterden işaretlenir): ürün görünür ama sipariş alınmaz; ertesi gün kendiliğinden satışa döner
 const soldOut = p => !!p.soldOut && p.soldOut === todayStr();
 const OUT_TAG = '<span class="tag out-tag">Bugün tükendi</span>';
@@ -207,7 +273,7 @@ function renderOrderPage({ products, chat, featured, campaigns = [] }) {
 </main>
 <a class="checkout-bar" href="#siparis" data-cart-link hidden><span class="cb-text"><span class="cb-total">Sepet</span><small data-cb-sub></small></span><span class="cb-count" id="cart-count" hidden></span><b data-cb-go>Devam et</b></a>
 <div class="visually-hidden" aria-live="polite" id="cart-status"></div>
-<footer class="oa-foot"><div class="op-wrap"><span><a href="/siparislerim">Siparişlerim</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/siparislerim">Siparişlerim</a> · <a href="/uygulama">Uygulamayı yükle</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
 `, { storefront: true, path: '/siparis', bodyClass: 'op-page op-fill', description: 'Yeşil Hat Antalya sipariş ekranı: ürünü ve poşet sayısını seçin, bugünün fiyatını görün, siparişinizi gönderin. 16.00’ya kadar verilen sipariş aynı gün akşam teslim edilir.' });
 }
 
@@ -222,7 +288,7 @@ function renderMyOrders({ chat }) {
   <div id="my-orders" class="my-orders" aria-live="polite"><p class="muted">Yükleniyor…</p></div>
   ${installHint}
 </main>
-<footer class="oa-foot"><div class="op-wrap"><span><a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
+<footer class="oa-foot"><div class="op-wrap"><span><a href="/uygulama">Uygulamayı yükle</a> · <a href="/kvkk">KVKK</a> · Sorunuz mu var? <a href="${escapeHtml(chat || '/iletisim')}" target="_blank" rel="noopener noreferrer">WhatsApp’tan yazın</a> · <a href="${TEL}">${PHONE}</a></span></div></footer>
 `, { storefront: true, admin: true, bodyClass: 'op-page op-fill', description: 'Bu telefondan verdiğiniz Yeşil Hat Antalya siparişleri ve durumları.' });
 }
 
@@ -242,6 +308,8 @@ function renderKvkk() {
   <p>Veriler, sipariş sisteminin barındırıldığı Google Firebase hizmetinin Avrupa’daki sunucularında saklanır. Bu nedenle verileriniz yurt dışına aktarılmış olur (KVKK m. 9). Siparişinizi WhatsApp üzerinden onayladığımızda mesajlaşma hizmeti olarak WhatsApp kullanılır. Verileriniz bunlar dışında üçüncü kişilerle paylaşılmaz, satılmaz.</p>
   <h2>Telefonunuzda tutulan bilgiler</h2>
   <p>Sonraki siparişlerinizi kolaylaştırmak için işletme bilgileriniz, son sepetiniz ve verdiğiniz siparişlerin listesi yalnızca sizin telefonunuzun tarayıcısında saklanır. Tarayıcı verilerini silerek bunları kaldırabilirsiniz.</p>
+  <h2>Uygulama olarak kullanım</h2>
+  <p>Siteyi ana ekrana ekleyip uygulama olarak açtığınızda, kaç cihazda kullanıldığını görebilmek için cihaz türü (iPhone, Android, Windows, Mac) ile ilk ve son açılış tarihi, kimliğinizle ilişkilendirilmeyen rastgele bir numarayla kaydedilir. Bu şekilde verilen siparişe “Uygulama (iPhone)” gibi bir kaynak bilgisi eklenir.</p>
   <h2>Saklama süresi</h2>
   <p>Sipariş ve cari hesap kayıtları, ilgili mevzuatın öngördüğü süreler boyunca saklanır; süre dolduğunda silinir veya anonim hale getirilir.</p>
   <h2>Haklarınız</h2>
@@ -297,6 +365,7 @@ function renderStorefront({ categories, products, campaigns, canManage, chat }) 
       <li><span>3</span><h3>Onayı WhatsApp’tan alın</h3><p>Siparişiniz bize anında düşer; teslimat gününü WhatsApp’tan onaylarız.</p></li>
     </ol>
     <a class="button primary wide-mobile" href="/siparis">${icon('basket')} Sipariş ekranını aç</a>
+    <p class="steps-app"><a href="/uygulama">Telefonunuza uygulama olarak ekleyin ›</a></p>
   </div></section>
 
   <section class="kitchens wrap"><div class="section-head"><div><h2>Servise hazırlık</h2><p class="muted">Antalya’daki profesyonel mutfakların her gün kullandığı yeşillik.</p></div></div>
@@ -343,7 +412,7 @@ function siteFooter(canManage = false) {
   <p><b>Telefon / WhatsApp:</b> <a href="${TEL}">${PHONE}</a></p>
   <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')}</p>
   <p><b>Sipariş:</b> her gün site ve WhatsApp’tan · <b>Teslimat:</b> akşam, cumartesi hariç</p></div>
-  <div class="footer-links"><a href="/iletisim">İletişim</a><a href="/teslimat-bolgeleri">Teslimat bölgeleri</a><a href="/donerciler-icin-kivircik-marul">Dönerciler için</a><a href="/restoran-kafe-toptan-marul">Restoran ve kafeler</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a><a href="/kvkk">KVKK</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>`;
+  <div class="footer-links"><a href="/iletisim">İletişim</a><a href="/uygulama">Uygulamayı yükle</a><a href="/teslimat-bolgeleri">Teslimat bölgeleri</a><a href="/donerciler-icin-kivircik-marul">Dönerciler için</a><a href="/restoran-kafe-toptan-marul">Restoran ve kafeler</a><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a><a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a><a href="/kvkk">KVKK</a>${canManage ? '<a href="/yonetim">Yönetim alanı</a>' : ''}</div></div></footer>`;
 }
 // Bilgi sayfası (KVKK düzeninde): başlık, metin, sipariş/iletişim kutusu, alt bilgi
 function infoPage(path, title, description, body) {
@@ -383,6 +452,78 @@ function renderRestaurantPage() {
   <h2>Nasıl çalışıyoruz?</h2><p>${deliveryRule} Haftalık ihtiyacınızı yazarsanız düzenli tedarik planı çıkarırız.</p>
   <h2>Fiyat</h2><p>Güncel poşet fiyatı <a href="/siparis">sipariş ekranında</a> yazar.</p>
   <h2>Teslimat yaptığımız ilçeler</h2>${deliveryList()}`);
+}
+
+// ---------- /uygulama: siteyi ana ekrana ekleme rehberi ----------
+// Çizimler gerçek ekran görüntüsü değil: ekranın sade taslağı, dokunulacak yer halkayla işaretli (cloud.js initGuide sekmeleri açar)
+const APP_ICON = '<img src="/img/app-192.png" width="40" height="40" alt="" loading="lazy" decoding="async">';
+const ugKey = name => `<span class="ug-k">${icon(name)}</span>`;   // metindeki düğme simgesi
+const mkPage = '<span class="mk-page"><i></i><i></i><i class="s"></i></span>';
+const mkPhone = (inner, cls = '') => `<div class="mk mk-phone${cls}" aria-hidden="true"><div class="mk-scr">${inner}</div></div>`;
+const mkHome = mkPhone(`<span class="mk-home">${'<i></i>'.repeat(6)}<span class="mk-app mk-hit">${APP_ICON}<small>Yeşil Hat</small></span><i></i></span>`);
+const mkDialog = (title, btns, cls = '') => `<span class="mk-dlg${cls}"><b>${title}</b><span class="mk-dlg-app">${APP_ICON}<span>Yeşil Hat<small>yesilhatantalya.com.tr</small></span></span><span class="mk-dlg-btns">${btns}</span></span>`;
+const GUIDE = {
+  ios: { title: 'iPhone ve iPad', sub: 'Safari', steps: [
+    ['Alttaki ' + ugKey('dots') + ' düğmesine dokunun.', 'Eski iOS sürümlerinde bu düğme yoktur: alttaki ' + ugKey('share') + ' Paylaş düğmesine dokunup 3. adıma geçin.',
+      mkPhone(mkPage + `<span class="mk-bbar"><span class="mk-btn">‹</span><span class="mk-url">yesilhatantalya.com.tr</span><span class="mk-btn mk-hit">${icon('dots')}</span></span>`)],
+    ['Açılan menüde <b>Paylaş</b>’a dokunun.', '',
+      mkPhone(mkPage + `<span class="mk-menu mk-menu-b"><span class="mk-hit">${icon('share')}Paylaş</span><i></i><i></i><i></i></span>`, ' mk-dim')],
+    ['Listeyi yukarı kaydırın, <b>Ana Ekrana Ekle</b>’yi seçin.', '',
+      mkPhone(`<span class="mk-sheet"><span class="mk-apps">${'<i></i>'.repeat(4)}</span><i></i><span class="mk-hit">${icon('addsq')}Ana Ekrana Ekle</span><i></i></span>`, ' mk-dim')],
+    ['<b>Web Uygulaması Olarak Aç</b> açık kalsın, sağ üstteki <b>Ekle</b>’ye dokunun.', '',
+      mkPhone(`<span class="mk-add"><span class="mk-add-top"><small>Vazgeç</small><b>Ana Ekrana Ekle</b><span class="mk-hit">Ekle</span></span><span class="mk-dlg-app">${APP_ICON}<span>Yeşil Hat<small>yesilhatantalya.com.tr</small></span></span><span class="mk-tog">Web Uygulaması Olarak Aç<i></i></span></span>`)],
+    ['Ana ekranınızda <b>Yeşil Hat</b> simgesi belirir. Sipariş için ona dokunmanız yeterli.', '', mkHome],
+  ], note: 'iPhone’da Chrome kullanıyorsanız: adres çubuğundaki ' + ugKey('share') + ' Paylaş düğmesine dokunun, ardından <b>Ana Ekrana Ekle</b>.' },
+  android: { title: 'Android', sub: 'Chrome', steps: [
+    ['Sağ üstteki ' + ugKey('vdots') + ' menüsüne dokunun.', '',
+      mkPhone(`<span class="mk-tbar"><span class="mk-url">yesilhatantalya.com.tr</span><span class="mk-btn mk-tab">1</span><span class="mk-btn mk-hit">${icon('vdots')}</span></span>` + mkPage)],
+    ['<b>Uygulamayı yükle</b>’yi seçin.', 'Bazı telefonlarda bu seçeneğin adı <b>Ana ekrana ekle</b>’dir.',
+      mkPhone(`<span class="mk-tbar"><span class="mk-url">yesilhatantalya.com.tr</span></span><span class="mk-menu mk-menu-t"><i></i><i></i><span class="mk-hit">${icon('install')}Uygulamayı yükle</span><i></i></span>`, ' mk-dim')],
+    ['Açılan pencerede <b>Yükle</b>’ye dokunun.', '',
+      mkPhone(mkDialog('Uygulama yüklensin mi?', '<small>İptal</small><span class="mk-hit">Yükle</span>'), ' mk-dim')],
+    ['Simge ana ekranınıza ve uygulama listenize eklenir.', '', mkHome],
+  ], note: 'Samsung İnternet’te: alttaki menü düğmesi → <b>Sayfayı ekle</b> → <b>Ana ekran</b>.' },
+  pc: { title: 'Bilgisayar', sub: 'Windows ve Mac · Chrome, Edge', steps: [
+    ['Adres çubuğunun sağındaki ' + ugKey('install') + ' yükle simgesine tıklayın.', '',
+      `<div class="mk mk-pc" aria-hidden="true"><div class="mk-scr"><span class="mk-tabs"><i></i><span>Yeşil Hat Antalya</span></span><span class="mk-addr"><span class="mk-url">yesilhatantalya.com.tr</span><span class="mk-btn mk-hit">${icon('install')}</span><span class="mk-btn">${icon('vdots')}</span></span>${mkPage}</div></div>`],
+    ['Açılan pencerede <b>Yükle</b>’ye tıklayın.', '',
+      `<div class="mk mk-pc mk-dim" aria-hidden="true"><div class="mk-scr">${mkDialog('Uygulama yüklensin mi?', '<span class="mk-hit">Yükle</span><small>İptal</small>', ' mk-dlg-pc')}</div></div>`],
+    ['Yeşil Hat kendi penceresinde açılır; masaüstünüzde ve Başlat menüsünde simgesi olur.', '',
+      `<div class="mk mk-pc" aria-hidden="true"><div class="mk-scr mk-desk"><span class="mk-app mk-hit">${APP_ICON}<small>Yeşil Hat</small></span><span class="mk-task"><i></i><i></i>${APP_ICON}<i></i></span></div></div>`],
+  ], note: 'Simge görünmüyorsa tarayıcı menüsünde <b>Uygulama olarak yükle</b> seçeneğini arayın. Mac’te Safari kullanıyorsanız: <b>Dosya</b> menüsü → <b>Dock’a Ekle</b>.' },
+};
+function renderInstallGuide() {
+  const tab = (id, ic, label) => `<button type="button" role="tab" id="ugt-${id}" aria-controls="ug-${id}" aria-selected="false" data-ug-tab="${id}">${icon(ic)}${label}</button>`;
+  const panel = id => { const g = GUIDE[id];
+    return `<section class="ug-panel" id="ug-${id}" role="tabpanel" aria-labelledby="ugt-${id}"><h2>${g.title} <small>${g.sub}</small></h2>
+    <ol class="ug-steps">${g.steps.map(([t, more, mock]) => `<li><div class="ug-txt"><p>${t}</p>${more ? `<p class="ug-more">${more}</p>` : ''}</div>${mock}</li>`).join('')}</ol>
+    <p class="ug-note">${g.note}</p>${id === 'pc' ? `<div class="ug-qr"><img src="/img/qr-uygulama.svg" width="132" height="132" alt="Yükleme rehberinin karekodu" loading="lazy"><p><b>Telefona yüklemek için</b> telefonunuzun kamerasıyla bu karekodu okutun; bu sayfa telefonda açılır.</p></div>` : ''}</section>`; };
+  return page('Uygulamayı Yükleyin: iPhone, Android, Bilgisayar | Yeşil Hat Antalya', `
+<header class="op-top"><div class="op-wrap op-bar"><a class="op-brand" href="/" aria-label="Yeşil Hat Antalya ana sayfa"><img src="/img/logo-144.webp" width="36" height="36" alt=""><span>Yeşil Hat<small>ANTALYA</small></span></a>
+  <a class="op-mine" href="/siparis">Sipariş ver</a></div></header>
+<main id="icerik" class="order-app op-wrap ug" data-page="uygulama">
+  <h1>Uygulamayı <em>yükleyin</em></h1>
+  <p class="op-sub">App Store ya da Play Store gerekmez, ücretsizdir. Bir dakikada ana ekranınıza eklenir; sipariş ekranı tek dokunuşla açılır.</p>
+  <div id="ug-state" class="ug-state" aria-live="polite" hidden>
+    <div data-ug="now" hidden><p><b>Bu cihazda tek dokunuşla yükleyebilirsiniz.</b></p><button type="button" class="button primary" data-ug-now>${icon('install')} Şimdi yükle</button></div>
+    <div data-ug="done" class="ug-done" hidden>${icon('check')}<p><b>Uygulama bu cihazda yüklü.</b> Ana ekranınızdaki Yeşil Hat simgesinden açabilirsiniz.</p></div>
+    <div data-ug="inapp" class="ug-warn" hidden><p><b>Instagram ya da TikTok içinden yüklenemez.</b> Sağ üstteki menüden “Tarayıcıda aç”ı seçin ya da bağlantıyı kopyalayıp Safari veya Chrome’a yapıştırın.</p>
+      <div class="ug-row"><button type="button" class="button outline" data-ug-copy>Bağlantıyı kopyala</button><a class="button outline" data-ug-chrome hidden href="intent://yesilhatantalya.com.tr/uygulama#Intent;scheme=https;package=com.android.chrome;end">Chrome’da aç</a></div>
+      <p class="ug-copied" data-ug-copied role="status"></p></div>
+  </div>
+  <div class="ug-tabs" role="tablist" aria-label="Cihazınızı seçin" hidden>${tab('ios', 'phone', 'iPhone')}${tab('android', 'phone', 'Android')}${tab('pc', 'install', 'Bilgisayar')}</div>
+  ${panel('ios')}${panel('android')}${panel('pc')}
+  <section class="ug-after"><h2>Yükledikten sonra</h2>
+    <ul><li>Simgeye dokununca doğrudan sipariş ekranı açılır.</li><li>İşletme bilgileriniz ve son sepetiniz hatırlanır; tekrar sipariş birkaç saniye sürer.</li><li><a href="/siparislerim">Siparişlerim</a>’de siparişinizin durumunu görürsünüz.</li></ul>
+    <p class="ug-more">iPhone’da ana ekrandan açılan uygulama Safari’den ayrı çalışır: işletme bilgilerinizi ilk siparişte bir kez daha yazmanız gerekir.</p></section>
+  <section class="ug-faq"><h2>Sık sorulanlar</h2>
+    <details><summary>Ücretli mi?</summary><p>Hayır, ücretsizdir. Mağazadan indirme ya da üyelik yoktur.</p></details>
+    <details><summary>Telefonumda yer kaplar mı?</summary><p>Neredeyse hiç. Mağaza uygulaması gibi kurulmaz; site, ana ekranınızda kendi simgesiyle açılır.</p></details>
+    <details><summary>Nasıl kaldırırım?</summary><p>Simgeye basılı tutun: iPhone’da <b>Uygulamayı Sil</b>, Android’de <b>Kaldır</b>’ı seçin. Bilgisayarda uygulamanın menüsünden kaldırabilirsiniz.</p></details>
+  </section>
+  <div class="info-cta"><a class="button primary" href="/siparis">${icon('basket')} Sipariş oluştur</a><a class="button outline" href="${escapeHtml(whatsapp(null, contactMessage))}" target="_blank" rel="noopener noreferrer">${icon('chat')} WhatsApp’tan yaz</a></div>
+</main>
+${siteFooter()}`, { storefront: true, path: '/uygulama', bodyClass: 'op-page', description: 'Yeşil Hat Antalya sipariş ekranını telefonunuza ya da bilgisayarınıza uygulama gibi ekleyin: iPhone, Android ve bilgisayar için resimli, adım adım anlatım. Mağaza gerekmez, ücretsiz.' });
 }
 
 function renderMessage(title, message, href = '/', label = 'Siteye dön') {
@@ -428,7 +569,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=08485306" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=45814863" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -476,7 +617,7 @@ function make(tag, text, className) {
 }
 
 let landed = ''; try { landed = sessionStorage.getItem(SRC_KEY) || ''; } catch (e) {}   // rememberSource (cloud.js) girişte yazar
-sourceInput.value = landed || (isStandalone() ? 'Ana ekran' : '');  // ana ekrana eklenen siteden açıldı
+sourceInput.value = landed || (isStandalone() ? 'Uygulama (' + APP_NAME[appPlatform()] + ')' : '');  // ana ekrana eklenen siteden açıldı: hangi cihazda (en çok 20 harf)
 
 try {
   const state = JSON.parse(sessionStorage.getItem('yeşil-hat-sepet') || '[]');
@@ -641,23 +782,23 @@ for (const filter of filters) {
   });
 }
 
-// 16.00 kuralı: bu saate kadar verilen sipariş aynı gün teslim (Hesap Defterim'deki onay mesajıyla aynı)
-// Cumartesi teslimat yok: o güne düşen teslimat pazar akşamına kayar (defterdeki deliveryLine ile aynı kural)
-function deliveryDate() {
-  const day = new Date();
-  if (day.toTimeString().slice(0, 5) >= '16:00') day.setDate(day.getDate() + 1);
-  if (day.getDay() === 6) day.setDate(day.getDate() + 1);
-  return day;
-}
-function deliveryWhen() {
-  const now = new Date(), day = deliveryDate();
+// 16.00 kuralı, cumartesi ve tatil günleri: deliveryFrom (pages.js; defterdeki deliveryDay ile aynı kural)
+function deliveryDate() { return deliveryFrom(new Date()).day; }
+// "bugün akşam", "yarın akşam", "pazartesi akşamı"; tatil yüzünden kaydıysa tarihle ("11 Mart Perşembe akşamı", short: "11 Mart akşamı")
+function deliveryWhen(short) {
+  const now = new Date(), r = deliveryFrom(now), day = r.day, eve = r.half ? '' : ' akşam';
   const diff = Math.round((new Date(day.toDateString()) - new Date(now.toDateString())) / 864e5);
-  return diff === 0 ? 'bugün akşam' : diff === 1 ? 'yarın akşam' : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()] + ' akşamı';
+  if (r.why || diff > 6) return (short ? dayMonth(day) : dayLong(day)) + (r.half ? '' : ' akşamı');
+  return diff === 0 ? 'bugün' + eve : diff === 1 ? 'yarın' + eve : DAYS_TR[day.getDay()].toLocaleLowerCase('tr') + (r.half ? '' : ' akşamı');
 }
+const holidayNote = () => { const why = deliveryFrom(new Date()).why; return why ? ' (' + why + ' nedeniyle)' : ''; };
 const cutoffNow = document.querySelector('[data-cutoff-now]');
-if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim.'; cutoffNow.hidden = false; }
 const whenEl = document.querySelector('[data-when]');
-if (whenEl) { const w = deliveryWhen(); whenEl.textContent = w[0].toLocaleUpperCase('tr') + w.slice(1) + ' teslim'; }
+function syncWhen() {
+  if (cutoffNow) { cutoffNow.textContent = 'Şimdi verirseniz ' + deliveryWhen() + ' teslim' + holidayNote() + '.'; cutoffNow.hidden = false; }
+  if (whenEl) { const w = deliveryWhen(true); whenEl.textContent = w[0].toLocaleUpperCase('tr') + w.slice(1) + ' teslim'; }
+}
+syncWhen();
 const districtInput = form.elements.namedItem('district');
 const otherDistrict = form.elements.namedItem('otherDistrict');
 const phone = form.elements.namedItem('phone');
@@ -677,7 +818,7 @@ function syncDistrict() {
   hint.hidden = !districtInput.value;
   hint.textContent = other ? 'Bu ilçe için teslimat uygunluğunu WhatsApp’ta görüşelim.'
     : FAR_DISTRICT[districtInput.value] ? FAR_DISTRICT[districtInput.value] + ' sevkiyat gününü size ayrıca bildireceğiz.'
-    : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir.';
+    : 'Şimdi verirseniz ' + deliveryWhen() + ' teslim edilir' + holidayNote() + '.';
   otherDistrict.required = other;
   otherDistrict.disabled = !other;
 }
@@ -812,6 +953,8 @@ if (need) {
 }
 bindNeed();
 // Canlı katalog ürün bölümünü yeniledi: kartları yeniden bağla, sepet aynen kalır (katalogdan çıkan ürün düşer), fiyatlar güncellenir
+// Tatil bilgisi geldi ya da değişti (cloud.js showTatil): teslim günü yazıları yeniden
+window.yhWhenChanged = () => { syncWhen(); syncDistrict(); updateCounts(); };
 window.yhProductsChanged = () => {
   readCards(); bindCards(); bindNeed();
   for (const id of [...cart.keys()]) if (!products.has(id) || products.get(id).out) cart.delete(id);   // katalogdan çıkan ya da bugün tükenen düşer
@@ -1033,14 +1176,16 @@ function initContact() {
 // ---------- Ana ekrana ekle (onay sayfası ve Siparişlerim'deki kart) ----------
 const IH_KEY = 'yeşil-hat-ekle-kapali';
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const appPlatform = () => isIOS ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other';
+const APP_NAME = { ios: 'iPhone', android: 'Android', windows: 'Windows', mac: 'Mac', other: 'Diğer' };   // siparişte kaynak: "Uygulama (iPhone)"
+const inAppBrowser = () => /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\//.test(navigator.userAgent);   // uygulama içi tarayıcı ana ekrana ekleyemez
 let installEvent = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; initInstallHint(); });   // Chrome/Android: kendi kartımızda sorulur
-window.addEventListener('appinstalled', () => { const box = document.querySelector('#install-hint'); if (box) box.hidden = true; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; initInstallHint(); initGuide(); });   // Chrome/Android: kendi kartımızda sorulur
+window.addEventListener('appinstalled', () => { const box = document.querySelector('#install-hint'); if (box) box.hidden = true; initGuide(true); });
 function initInstallHint() {
   const box = document.querySelector('#install-hint'); if (!box) return;
   let closed = false; try { closed = !!localStorage.getItem(IH_KEY); } catch (e) {}
-  const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\//.test(navigator.userAgent);   // uygulama içi tarayıcı ana ekrana ekleyemez
-  box.hidden = closed || isStandalone() || inApp || !(installEvent || isIOS);
+  box.hidden = closed || isStandalone() || inAppBrowser() || !(installEvent || isIOS);
   if (box.hidden) return;
   box.querySelector('[data-ih-how]').textContent = installEvent ? 'Sonraki siparişte uygulama gibi tek dokunuşla açılır.'
     : 'Paylaş düğmesine dokunup “Ana Ekrana Ekle”yi seçin; sonraki siparişte uygulama gibi açılır.';
@@ -1084,10 +1229,89 @@ const SRC_KEY = 'yeşil-hat-kaynak';
   if (s) try { sessionStorage.setItem(SRC_KEY, s); } catch (e) {}
 })();
 
+// ---------- Tatil duyurusu (site/tatil, defterdeki "Tatil günleri"): üstte ince şerit, sipariş ekranında teslim günü tatili atlar ----------
+const TATIL_KEY = 'yeşil-hat-tatil';
+function showTatil(list) {
+  TATIL = Array.isArray(list) ? list : [];
+  document.querySelectorAll('details.tatil').forEach(el => el.remove());
+  const head = document.querySelector('.op-top, .site-header'), html = tatilActive(localDay()).map(tatilBanner).join('');
+  if (head && html) head.insertAdjacentHTML('afterend', html);
+  if (window.yhWhenChanged) window.yhWhenChanged();
+}
+async function loadTatil() {
+  let cached = null; try { cached = JSON.parse(localStorage.getItem(TATIL_KEY) || 'null'); } catch (e) {}
+  if (Array.isArray(cached)) showTatil(cached);   // beklemeden, son bilinenle
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch(`${YH.base}${YH_DOCS}/site/tatil?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!res.ok && res.status !== 404) return;
+    const f = res.ok ? (await res.json()).fields || {} : {}, list = f.list ? fsDec(f.list) : [];
+    try { localStorage.setItem(TATIL_KEY, JSON.stringify(list)); } catch (e) {}
+    if (JSON.stringify(list) !== JSON.stringify(cached)) showTatil(list);
+  } catch (e) {}
+}
+
+// ---------- Uygulama sayımı: ana ekrandan açılan cihaz günde bir kez bildirir ----------
+// Yalnız rastgele bir cihaz numarası, cihaz türü ve ilk/son açılış zamanı (sunucu saati); kişi bilgisi yok. Defter > Site penceresi sayar.
+const APP_KEY = 'yeşil-hat-cihaz';
+async function pingInstall() {
+  if (!isStandalone() || yhMoveTarget(location)) return;
+  let st; try { st = JSON.parse(localStorage.getItem(APP_KEY) || '{}') || {}; } catch (e) { return; }   // depolama yoksa sayılmaz
+  if (st.day === localDay()) return;
+  if (!/^[a-z0-9]{20}$/.test(st.id || '')) st = { id: Array.from(crypto.getRandomValues(new Uint8Array(20)), x => (x % 36).toString(36)).join('') };
+  const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/installs/${st.id}`, now = { setToServerValue: 'REQUEST_TIME' };
+  const make = { update: { name, fields: { p: fsEnc(appPlatform()) } }, updateTransforms: [Object.assign({ fieldPath: 'first' }, now), Object.assign({ fieldPath: 'last' }, now)], currentDocument: { exists: false } };
+  const touch = { transform: { document: name, fieldTransforms: [Object.assign({ fieldPath: 'last' }, now)] }, currentDocument: { exists: true } };
+  const send = w => commitOnce(JSON.stringify({ writes: [w] }));
+  try {
+    let r = await send(st.made ? touch : make);
+    if (!r.ok && r.status < 500) r = await send(st.made ? make : touch);   // kayıt silinmişse yeniden ekle; zaten varsa yalnız son açılış
+    if (r.ok) { st.made = 1; st.day = localDay(); localStorage.setItem(APP_KEY, JSON.stringify(st)); }
+  } catch (e) {}
+}
+
+// ---------- /uygulama: yükleme rehberi (sekmeler, "Şimdi yükle", uygulama içi tarayıcı uyarısı, yüklü durumu) ----------
+function initGuide(installed) {
+  const box = document.querySelector('#ug-state'); if (!box) return;
+  const tabs = [...document.querySelectorAll('[data-ug-tab]')];
+  if (tabs.length && !initGuide.tabs) {
+    initGuide.tabs = true;
+    const pick = id => tabs.forEach(t => { const on = t.dataset.ugTab === id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; document.getElementById('ug-' + t.dataset.ugTab).hidden = !on; });
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => pick(t.dataset.ugTab));
+      t.addEventListener('keydown', e => { const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (k) { const n = tabs[(i + k + tabs.length) % tabs.length]; pick(n.dataset.ugTab); n.focus(); } });
+    });
+    document.querySelector('.ug-tabs').hidden = false;
+    pick(isIOS ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'pc');
+  }
+  const show = name => { for (const el of box.children) el.hidden = el.dataset.ug !== name; box.hidden = !name; };
+  if (installed || isStandalone()) return show('done');
+  if (inAppBrowser()) {
+    show('inapp');
+    const intent = box.querySelector('[data-ug-chrome]'); if (intent) intent.hidden = !/Android/.test(navigator.userAgent);
+    const copy = box.querySelector('[data-ug-copy]');
+    if (copy && !copy.onclick) copy.onclick = async () => {
+      const url = location.origin + '/uygulama', st = box.querySelector('[data-ug-copied]');
+      try { await navigator.clipboard.writeText(url); st.textContent = 'Bağlantı kopyalandı. Safari ya da Chrome’u açıp adres çubuğuna yapıştırın.'; }
+      catch (e) { st.textContent = url; }
+    };
+    return;
+  }
+  if (installEvent) {
+    show('now');
+    box.querySelector('[data-ug-now]').onclick = () => { const ev = installEvent; installEvent = null; show(''); if (ev) ev.prompt(); };
+    return;
+  }
+  show('');
+}
+
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
 if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 (async function boot() {
+  loadTatil(); pingInstall();
   if (document.querySelector('#copy-text')) return initContact();
+  if (document.querySelector('[data-page="uygulama"]')) return initGuide();
   if (document.querySelector('[data-page="siparislerim"]')) { initInstallHint(); return renderMine(); }
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;

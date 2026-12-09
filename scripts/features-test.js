@@ -1,4 +1,4 @@
-// Bugünün teslimatları, sipariş zamanı gelenler, toplu sipariş indirimi, ürün bazlı kâr.
+// Bugünün teslimatları, sipariş zamanı gelenler, toplu sipariş indirimi, ürün bazlı kâr, tatil günleri.
 // node scripts/features-test.js public <tohum.json>
 const { chromium } = require('playwright'); const http = require('http'), fs = require('fs'), path = require('path');
 const [dir, seedFile] = process.argv.slice(2); const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
@@ -94,6 +94,39 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   const al = await p.evaluate(() => marginAlerts().map(marginText));
   check(al.some(t => t.includes('Göbek') && t.includes('%20 arttı') && t.includes('marj %8')), 'alış %20 arttı, marj %8 uyarısı → ' + al.find(t => t.includes('Göbek')));
   check((await p.locator('#today-card').innerText()).includes('Bugün yapılacaklar') && (await p.locator('#today-card').innerText()).includes('Göbek'), 'ana ekranda "Bugün yapılacaklar" kartında uyarı');
+  console.log('6) Tatil günleri (yarın başlayan 2 günlük özel tatil; giriş yok → telefona kaydedilir)');
+  await p.evaluate(() => { switchTab('tab-orders', true); localStorage.removeItem('tp_tatil'); tatilList = null; });
+  await p.click('text=Tatil ve bayram günleri'); await p.click('#tt-main >> text=Tatil ekle');
+  await p.selectOption('#tt-tpl', 'ozel'); await p.fill('#tt-name', 'Test Tatili'); await p.fill('#tt-first', '2026-12-03'); await p.selectOption('#tt-n', '2');
+  let msg = await p.inputValue('#tt-text');
+  check(msg.startsWith('Test Tatili nedeniyle 3 Aralık Perşembe ve 4 Aralık Cuma günleri teslimat yapılmayacaktır.') && msg.includes('son siparişler 2 Aralık Çarşamba saat 16.00’ya kadar') && msg.includes('6 Aralık Pazar akşamından itibaren'), 'metin kendiliğinden: kapalı günler, son sipariş, cumartesiyi atlayan dönüş günü');
+  await p.click('.tt-day:nth-child(1) >> text=Yarım'); await p.fill('.tt-until input', '13:00'); await p.dispatchEvent('.tt-until input', 'change');
+  msg = await p.inputValue('#tt-text');
+  check(msg.includes('3 Aralık Perşembe yarım gün çalışıyoruz; saat 13.00’e kadar') && msg.includes('4 Aralık Cuma günü teslimat yapılmayacaktır'), 'yarım gün ve saati metne geçti (13.00’e)');
+  check((await p.locator('#tt-prev').innerText()).includes('3 Aralık yarım gün, 4 Aralık teslimat yok'), 'sitedeki görünüm önizlemesi');
+  await p.click('#tt-save');
+  check((await p.locator('#tt-msg').innerText()).includes('Telefona kaydedildi') && (await p.locator('#tt-list').innerText()).includes('Test Tatili'), 'girişsiz: telefona kaydedildi, listede');
+  const dl = await p.evaluate(() => { const o = { date: '2026-12-03', time: '14:00', district: 'Kepez' }; return [toDateStr(deliveryDay(o).day), deliveryLine(o, new Date('2026-12-03T14:00')), deliveryLine({ date: '2026-12-03', time: '12:30', district: 'Kepez' }, new Date('2026-12-03T12:30'))]; });
+  check(dl[0] === '2026-12-06' && dl[1] === 'Test Tatili nedeniyle 6 Aralık Pazar akşamı teslim edilecek.' && dl[2] === 'Bugün teslim edilecek.', 'teslim günü tatili atlıyor; yarım günde "akşam" yok → ' + dl.slice(1).join(' | '));
+  const tc = await p.locator('#today-card').innerText();
+  check(tc.includes('Yarın yarım gün (Test Tatili): saat 13.00’e kadar') && tc.includes('Test Tatili duyurusunu müşterilere gönderin'), 'Bugün yapılacaklar: yarın yarım gün + duyuru hatırlatması');
+  await p.locator('#tt-list button', { hasText: 'Duyur' }).click();
+  const before = opened.length; await p.locator('#tt-ann-list button', { hasText: 'Gönder' }).first().click();
+  const wa = decodeURIComponent(opened[before] || '');
+  check(wa.includes('Test Tatili nedeniyle') && wa.includes('Sipariş: https://yesilhatantalya.com.tr/siparis') && (await p.locator('#tt-ann-list').innerText()).includes('✓ Tekrar'), 'WhatsApp duyurusu (sipariş bağlantısıyla), gönderilen işaretli');
+  const mk = await p.evaluate(() => { setCustInfo('Pazarcı Ali', { type: 'pazarci' }); return tatilWaText(getTatil()[0], 'Pazarcı Ali'); });
+  check(!mk.includes('Sipariş:') && !mk.includes('yesilhat') && mk.startsWith('Merhaba Pazarcı Ali'), 'pazarcıya site/işletme adı yok');
+  const std = await p.evaluate(() => {   // perşembe düzenli sipariş: yarın yarım günse hatırlatılır, kapalıysa hatırlatılmaz
+    orders.unshift(normOrder({ id: 'W1', business: 'Haftalık Kafe', date: toDateStr(new Date(Date.now() - 6 * 864e5)), time: '09:00', state: 'teslim', weekly: [4], lines: [{ prod: 'Kıvırcık Marul', qty: 2, unit: '1 poşet · 10 adet', price: 0 }] }));
+    const has = () => dueCustomers().some(x => x.standing && x.name === 'Haftalık Kafe'), a = has();
+    const t = getTatil(); t[0].days[0].mode = 'off'; setTatil(t); const b = has();
+    orders = orders.filter(o => o.id !== 'W1'); return [a, b];
+  });
+  check(std[0] === true && std[1] === false, 'düzenli sipariş yarın tatilse hatırlatılmıyor');
+  await p.evaluate(() => { tatilShow('main'); renderTatilList(); });
+  await p.locator('#tt-list button[aria-label$="sil"]').click();   // onay penceresi otomatik kabul
+  check((await p.locator('#tt-list').innerText()).includes('Kayıtlı tatil yok') && (await p.evaluate(() => toDateStr(deliveryDay({ date: '2026-12-03', time: '14:00', district: 'Kepez' }).day))) === '2026-12-03', 'silinince teslim günü normale döndü (16.00 öncesi: aynı gün)');
+  await p.evaluate(() => closeModal('tatil-modal'));
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

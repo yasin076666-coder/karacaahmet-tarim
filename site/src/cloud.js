@@ -200,14 +200,16 @@ function initContact() {
 // ---------- Ana ekrana ekle (onay sayfası ve Siparişlerim'deki kart) ----------
 const IH_KEY = 'yeşil-hat-ekle-kapali';
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const appPlatform = () => isIOS ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : /Macintosh/.test(navigator.userAgent) ? 'mac' : 'other';
+const APP_NAME = { ios: 'iPhone', android: 'Android', windows: 'Windows', mac: 'Mac', other: 'Diğer' };   // siparişte kaynak: "Uygulama (iPhone)"
+const inAppBrowser = () => /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\//.test(navigator.userAgent);   // uygulama içi tarayıcı ana ekrana ekleyemez
 let installEvent = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; initInstallHint(); });   // Chrome/Android: kendi kartımızda sorulur
-window.addEventListener('appinstalled', () => { const box = document.querySelector('#install-hint'); if (box) box.hidden = true; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; initInstallHint(); initGuide(); });   // Chrome/Android: kendi kartımızda sorulur
+window.addEventListener('appinstalled', () => { const box = document.querySelector('#install-hint'); if (box) box.hidden = true; initGuide(true); });
 function initInstallHint() {
   const box = document.querySelector('#install-hint'); if (!box) return;
   let closed = false; try { closed = !!localStorage.getItem(IH_KEY); } catch (e) {}
-  const inApp = /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\//.test(navigator.userAgent);   // uygulama içi tarayıcı ana ekrana ekleyemez
-  box.hidden = closed || isStandalone() || inApp || !(installEvent || isIOS);
+  box.hidden = closed || isStandalone() || inAppBrowser() || !(installEvent || isIOS);
   if (box.hidden) return;
   box.querySelector('[data-ih-how]').textContent = installEvent ? 'Sonraki siparişte uygulama gibi tek dokunuşla açılır.'
     : 'Paylaş düğmesine dokunup “Ana Ekrana Ekle”yi seçin; sonraki siparişte uygulama gibi açılır.';
@@ -251,10 +253,89 @@ const SRC_KEY = 'yeşil-hat-kaynak';
   if (s) try { sessionStorage.setItem(SRC_KEY, s); } catch (e) {}
 })();
 
+// ---------- Tatil duyurusu (site/tatil, defterdeki "Tatil günleri"): üstte ince şerit, sipariş ekranında teslim günü tatili atlar ----------
+const TATIL_KEY = 'yeşil-hat-tatil';
+function showTatil(list) {
+  TATIL = Array.isArray(list) ? list : [];
+  document.querySelectorAll('details.tatil').forEach(el => el.remove());
+  const head = document.querySelector('.op-top, .site-header'), html = tatilActive(localDay()).map(tatilBanner).join('');
+  if (head && html) head.insertAdjacentHTML('afterend', html);
+  if (window.yhWhenChanged) window.yhWhenChanged();
+}
+async function loadTatil() {
+  let cached = null; try { cached = JSON.parse(localStorage.getItem(TATIL_KEY) || 'null'); } catch (e) {}
+  if (Array.isArray(cached)) showTatil(cached);   // beklemeden, son bilinenle
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch(`${YH.base}${YH_DOCS}/site/tatil?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    if (!res.ok && res.status !== 404) return;
+    const f = res.ok ? (await res.json()).fields || {} : {}, list = f.list ? fsDec(f.list) : [];
+    try { localStorage.setItem(TATIL_KEY, JSON.stringify(list)); } catch (e) {}
+    if (JSON.stringify(list) !== JSON.stringify(cached)) showTatil(list);
+  } catch (e) {}
+}
+
+// ---------- Uygulama sayımı: ana ekrandan açılan cihaz günde bir kez bildirir ----------
+// Yalnız rastgele bir cihaz numarası, cihaz türü ve ilk/son açılış zamanı (sunucu saati); kişi bilgisi yok. Defter > Site penceresi sayar.
+const APP_KEY = 'yeşil-hat-cihaz';
+async function pingInstall() {
+  if (!isStandalone() || yhMoveTarget(location)) return;
+  let st; try { st = JSON.parse(localStorage.getItem(APP_KEY) || '{}') || {}; } catch (e) { return; }   // depolama yoksa sayılmaz
+  if (st.day === localDay()) return;
+  if (!/^[a-z0-9]{20}$/.test(st.id || '')) st = { id: Array.from(crypto.getRandomValues(new Uint8Array(20)), x => (x % 36).toString(36)).join('') };
+  const name = `projects/${YH.project}/databases/(default)/documents/users/${YH.owner}/installs/${st.id}`, now = { setToServerValue: 'REQUEST_TIME' };
+  const make = { update: { name, fields: { p: fsEnc(appPlatform()) } }, updateTransforms: [Object.assign({ fieldPath: 'first' }, now), Object.assign({ fieldPath: 'last' }, now)], currentDocument: { exists: false } };
+  const touch = { transform: { document: name, fieldTransforms: [Object.assign({ fieldPath: 'last' }, now)] }, currentDocument: { exists: true } };
+  const send = w => commitOnce(JSON.stringify({ writes: [w] }));
+  try {
+    let r = await send(st.made ? touch : make);
+    if (!r.ok && r.status < 500) r = await send(st.made ? make : touch);   // kayıt silinmişse yeniden ekle; zaten varsa yalnız son açılış
+    if (r.ok) { st.made = 1; st.day = localDay(); localStorage.setItem(APP_KEY, JSON.stringify(st)); }
+  } catch (e) {}
+}
+
+// ---------- /uygulama: yükleme rehberi (sekmeler, "Şimdi yükle", uygulama içi tarayıcı uyarısı, yüklü durumu) ----------
+function initGuide(installed) {
+  const box = document.querySelector('#ug-state'); if (!box) return;
+  const tabs = [...document.querySelectorAll('[data-ug-tab]')];
+  if (tabs.length && !initGuide.tabs) {
+    initGuide.tabs = true;
+    const pick = id => tabs.forEach(t => { const on = t.dataset.ugTab === id; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; document.getElementById('ug-' + t.dataset.ugTab).hidden = !on; });
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => pick(t.dataset.ugTab));
+      t.addEventListener('keydown', e => { const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (k) { const n = tabs[(i + k + tabs.length) % tabs.length]; pick(n.dataset.ugTab); n.focus(); } });
+    });
+    document.querySelector('.ug-tabs').hidden = false;
+    pick(isIOS ? 'ios' : /Android/.test(navigator.userAgent) ? 'android' : 'pc');
+  }
+  const show = name => { for (const el of box.children) el.hidden = el.dataset.ug !== name; box.hidden = !name; };
+  if (installed || isStandalone()) return show('done');
+  if (inAppBrowser()) {
+    show('inapp');
+    const intent = box.querySelector('[data-ug-chrome]'); if (intent) intent.hidden = !/Android/.test(navigator.userAgent);
+    const copy = box.querySelector('[data-ug-copy]');
+    if (copy && !copy.onclick) copy.onclick = async () => {
+      const url = location.origin + '/uygulama', st = box.querySelector('[data-ug-copied]');
+      try { await navigator.clipboard.writeText(url); st.textContent = 'Bağlantı kopyalandı. Safari ya da Chrome’u açıp adres çubuğuna yapıştırın.'; }
+      catch (e) { st.textContent = url; }
+    };
+    return;
+  }
+  if (installEvent) {
+    show('now');
+    box.querySelector('[data-ug-now]').onclick = () => { const ev = installEvent; installEvent = null; show(''); if (ev) ev.prompt(); };
+    return;
+  }
+  show('');
+}
+
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
 if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 (async function boot() {
+  loadTatil(); pingInstall();
   if (document.querySelector('#copy-text')) return initContact();
+  if (document.querySelector('[data-page="uygulama"]')) return initGuide();
   if (document.querySelector('[data-page="siparislerim"]')) { initInstallHint(); return renderMine(); }
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;

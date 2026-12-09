@@ -89,6 +89,11 @@
       ],
       "redirects": [
         {
+          "source": "/u",
+          "destination": "/uygulama",
+          "type": 302
+        },
+        {
           "source": "/b",
           "destination": "/siparis?utm_source=brosur",
           "type": 302

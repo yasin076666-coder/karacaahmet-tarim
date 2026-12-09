@@ -161,6 +161,7 @@
       <div class="or-tools">
         <button type="button" onclick="openDayPrices()" class="or-tool"><i class="fa-solid fa-tags" aria-hidden="true"></i>Bugünün fiyatları</button>
         <button type="button" onclick="openSiteCatalog()" class="or-tool"><i class="fa-solid fa-store" aria-hidden="true"></i>Ürünler ve site fiyatları</button>
+          <button type="button" onclick="openHolidays()" class="or-tool or-tool-wide"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>Tatil ve bayram günleri</button>
         <button type="button" id="notify-btn" onclick="askOrderNotify()" class="or-tool or-tool-wide hidden"><i class="fa-solid fa-bell" aria-hidden="true"></i>Yeni siparişte bildirim al</button>
       </div>
       <div id="due-customers" class="due-box hidden"></div>
@@ -675,6 +676,45 @@
     </div>
   </div>
 
+  <!-- MODAL: TATİL VE BAYRAM GÜNLERİ (holidays.js): sitede duyuru, teslim günü hesabı, müşterilere WhatsApp duyurusu -->
+  <div id="tatil-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-sm text-slate-800">Tatil ve bayram günleri</h3>
+        <button type="button" onclick="closeModal('tatil-modal')" aria-label="Kapat" class="text-slate-400 text-2xl leading-none">&times;</button></div>
+      <div id="tt-msg" class="sc-msg" role="status"></div>
+      <div id="tt-main" class="space-y-3">
+        <p class="text-slate-500">Seçtiğiniz günler sitede duyurulur. O günlere teslimat verilmez; teslim günü sitede ve defterde buna göre hesaplanır. Sipariş almaya devam edilir.</p>
+        <div id="tt-list" class="space-y-2"></div>
+        <button type="button" onclick="tatilEditOpen('')" class="w-full py-2.5 text-white bg-slate-900 rounded-xl font-bold"><i class="fa-solid fa-plus"></i> Tatil ekle</button>
+      </div>
+      <form id="tt-form" class="space-y-3 hidden" onsubmit="tatilSave(event)">
+        <h4 id="tt-form-title" class="font-bold text-slate-800">Tatil ekle</h4>
+        <label class="sc-f">Hazır şablon<select id="tt-tpl" onchange="tatilPickTpl()"></select></label>
+        <label class="sc-f">Adı<input id="tt-name" maxlength="60" placeholder="Örn: Ramazan Bayramı" oninput="tatilFormInput()"></label>
+        <div class="tt-2"><label class="sc-f">İlk gün<input id="tt-first" type="date" onchange="tatilFormInput()"></label>
+          <label class="sc-f">Gün sayısı<select id="tt-n" onchange="tatilFormInput()"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label></div>
+        <div><p class="tt-h">Teslimat: <b>Yok</b> · <b>Yarım</b> gün · <b>Var</b></p><div id="tt-days"></div></div>
+        <label class="sc-f">Sitede kaç gün önceden duyurulsun<select id="tt-show" onchange="tatilFormInput()"><option value="3">3 gün</option><option value="5">5 gün</option><option value="7">7 gün</option><option value="10">10 gün</option><option value="14">14 gün</option></select></label>
+        <label class="sc-f">Duyuru metni<textarea id="tt-text" rows="6" maxlength="600" oninput="tatilTextInput()"></textarea></label>
+        <button type="button" class="or-btn" onclick="tatilAuto(true)"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Metni yeniden oluştur</button>
+        <div class="tt-prev"><p class="tt-h">Sitede böyle görünür</p><div id="tt-prev"></div></div>
+        <div class="flex gap-2">
+          <button type="submit" id="tt-save" class="w-1/2 py-2.5 text-white bg-slate-900 rounded-xl font-bold">Kaydet ve yayınla</button>
+          <button type="button" onclick="tatilShow('main'); tatilNote('')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
+        </div>
+      </form>
+      <div id="tt-ann" class="space-y-3 hidden">
+        <h4 id="tt-ann-title" class="font-bold text-slate-800"></h4>
+        <p class="text-slate-500">Sırayla <b>Gönder</b>’e basın; WhatsApp’ta duyuru hazır açılır, geri dönünce sıradaki işaretlidir. Pazarcılara işletme ve site adı yazılmaz.</p>
+        <p id="tt-ann-text" class="tt-ann-text"></p>
+        <button type="button" class="or-btn" onclick="tatilCopy()"><i class="fa-regular fa-copy" aria-hidden="true"></i> Metni kopyala (WhatsApp durumu için)</button>
+        <div id="tt-ann-sum" class="font-semibold text-slate-700"></div>
+        <div id="tt-ann-list"></div>
+        <button type="button" onclick="tatilShow('main'); renderTatilList()" class="w-full py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Geri</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: BUGÜNÜN FİYATLARI -->
   <div id="dayp-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <form onsubmit="saveDayPricesForm(event)" class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">
@@ -722,6 +762,7 @@
       <div id="site-msg" class="sc-msg" role="status"></div>
       <div id="site-main" class="space-y-3">
         <p id="site-date" class="text-slate-500"></p>
+        <div id="site-installs" class="sc-inst" aria-live="polite"></div>
         <div id="site-list" class="space-y-2"></div>
         <button type="button" onclick="sitePublishPrices()" class="w-full py-2.5 text-white bg-slate-900 rounded-xl font-bold">Günlük fiyatları yayınla</button>
         <div class="sc-camp">
@@ -809,6 +850,7 @@
   <script src="js/assistant.js"></script>
   <script src="js/orders.js"></script>
   <script src="js/sitecatalog.js"></script>
+  <script src="js/holidays.js"></script>
 
   <!-- Firebase bulut ayarları: küçük ayar simgesinden açılır; yerel kayıtlar korunur. -->
   <div id="firebase-panel" role="dialog" aria-label="Hesap Defterim bulut ayarları" aria-modal="false" style="display:none;position:fixed;z-index:99999;top:calc(72px + env(safe-area-inset-top));right:12px;width:min(370px,calc(100vw - 24px));max-height:calc(100dvh - 110px - env(safe-area-inset-top));overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 12px 35px #21352930;padding:14px;font:13px/1.45 system-ui,sans-serif;color:#213529">

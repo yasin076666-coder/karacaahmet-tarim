@@ -78,7 +78,20 @@ service cloud.firestore {
     // Site kataloğu: herkes okur, yalnızca defter sahibi yazar. Ürün fotoğrafları ayrı belgede (foto-<ürün>): katalog küçük kalır.
     match /site/{doc} {
       allow read: if true;
-      allow write: if canUse(siteOwner()) && (doc == 'catalog' || doc.matches('^foto-[a-z0-9-]{1,48}$'));
+      allow write: if canUse(siteOwner()) && (doc == 'catalog' || doc == 'tatil' || doc.matches('^foto-[a-z0-9-]{1,48}$'));   // tatil: bayram/özel gün duyurusu
+    }
+
+    // Siteyi uygulama olarak (ana ekrandan) kullanan cihazlar: kimliksiz sayım (cihaz türü, ilk ve son açılış).
+    // Ziyaretçi yalnız kendi cihaz kaydını ekler, sonra yalnız son açılış zamanını ilerletir; tarihleri sunucu yazar. Defter okur.
+    match /users/{userId}/installs/{docId} {
+      allow read, delete: if canUse(userId);
+      allow create: if request.auth == null && userId == siteOwner() && docId.matches('^[a-z0-9]{20}$')
+        && request.resource.data.keys().hasOnly(['p', 'first', 'last'])
+        && request.resource.data.p in ['ios', 'android', 'windows', 'mac', 'other']
+        && request.resource.data.first == request.time && request.resource.data.last == request.time;
+      allow update: if request.auth == null && userId == siteOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last'])
+        && request.resource.data.last == request.time;
     }
 
     // Telefon bildirim abonelikleri (Web Push). Sunucu kodu (Cloud Functions) yönetici yetkisiyle okur.
