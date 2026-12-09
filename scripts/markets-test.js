@@ -328,6 +328,14 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => openStatement('card', 'CTEST'));
   const st15 = await p.locator('#stmt-body').innerText();
   check(st15.includes('Gelecek taksitler') && st15.includes('Asgari ödendi'), 'kart ekstresinde gelecek taksitler ve ödeme notu');
+  const pay15 = await p.evaluate(() => cardPays[cardPays.length - 1].id);
+  await p.locator('#stmt-body [onclick^="editStmtPay"]').first().click();
+  check(await p.locator('#cardpay-modal').isVisible() && !(await p.locator('#stmt-modal').isVisible()) && await p.locator('#cp-title').innerText() === 'Kart Ödemesini Düzenle' && await p.inputValue('#cp-amount') === '200' && await p.inputValue('#cp-note') === 'Asgari ödendi' && await p.isChecked('#cp-bank') && !(await p.locator('#cp-all').isVisible()) && await p.locator('#cp-quick button').count() === 0, 'ekstrede "Düzenle": ödeme penceresi kayıtla dolu açılıyor, hazır tutar düğmeleri yok');
+  await p.fill('#cp-amount', '250'); await p.evaluate(() => saveCardPay());
+  check(await p.evaluate(id => { const m = cardPays.filter(x => x.id === id); return m.length === 1 && m[0].amount === 250 && m[0].via === 'banka' && m[0].note === 'Asgari ödendi'; }, pay15) && await p.evaluate(() => cardPays.length) === nPay + 1, 'düzenlenen kart ödemesi yerinde güncellendi (yeni kayıt açılmadı)');
+  await p.evaluate(id => { cardPays.find(x => x.id === id).amount = 200; saveAll(); openCardPay('CTEST'); }, pay15);   // sonraki kontroller 200 bekliyor
+  check(await p.locator('#cp-all').isVisible() && await p.locator('#cp-quick button').count() > 0 && await p.locator('#cp-title').innerText() === 'Kart Borcu Öde', 'yeni ödemede "Tamamı" ve hazır tutar düğmeleri yine var');
+  await p.evaluate(() => closeModal('cardpay-modal'));
   await p.evaluate(() => closeModal('stmt-modal'));
   await p.locator('#cards-list > div', { hasText: 'Test Kart' }).locator('text=+ Harcama').click();
   check(await p.locator('#expense-modal').isVisible() && await p.inputValue('#expense-card') === 'CTEST' && await p.evaluate(() => expMethod === 'card'), 'karttan gider: form bu kartla açılıyor');

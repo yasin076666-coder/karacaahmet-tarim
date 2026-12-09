@@ -67,10 +67,10 @@ function deleteCard(id) {
   if (!confirm('Kart silinsin mi?')) return;
   cards = cards.filter(c => c.id !== id); saveAll(); applyFilters();
 }
-let cardRefund = false;
-function openCardPay(id, refund) {
-  cardPayId = id; cardRefund = !!refund;
-  document.getElementById('cp-title').textContent = refund ? 'Karta İade Ekle' : 'Kart Borcu Öde';
+let cardRefund = false, cardPayEdit = null;
+function openCardPay(id, refund, edit) {   // edit: düzenlenen ödeme kaydı (ekstreden)
+  cardPayId = id; cardRefund = !!refund; cardPayEdit = edit ? edit.id : null;
+  document.getElementById('cp-title').textContent = edit ? (refund ? 'Kart İadesini Düzenle' : 'Kart Ödemesini Düzenle') : refund ? 'Karta İade Ekle' : 'Kart Borcu Öde';
   document.getElementById('cp-refund-info').style.display = refund ? '' : 'none';
   document.querySelectorAll('.cp-payonly').forEach(x => { x.style.display = refund ? 'none' : ''; });
   document.getElementById('cp-name').textContent = cardName(id);
@@ -78,18 +78,20 @@ function openCardPay(id, refund) {
   const c = cards.find(x => x.id === id), sd = cardStmtDebt(c);
   document.getElementById('cp-stmt-row').style.display = sd === null ? 'none' : 'flex';
   if (sd !== null) document.getElementById('cp-stmt').textContent = formatMoney(sd);
-  document.getElementById('cp-amount').value = '';   // hazır tutar yazılmaz: borç rakamı sanılıp ödenen tutar nota yazılıyordu (düğmeler doldurur)
-  document.getElementById('cp-note').value = ''; document.getElementById('cp-bank').checked = false;
+  document.getElementById('cp-amount').value = edit ? edit.amount : '';   // hazır tutar yazılmaz: borç rakamı sanılıp ödenen tutar nota yazılıyordu (düğmeler doldurur)
+  document.getElementById('cp-note').value = edit ? edit.note : ''; document.getElementById('cp-bank').checked = !!edit && edit.via === 'banka';
+  if (edit) document.getElementById('cp-all').style.display = 'none';   // düzenlerken borç bu ödemeyle hesaplı: hazır tutarlar yanlış olurdu
   const q = (t, fn) => `<button type="button" onclick="${fn}" class="px-2 py-1 rounded-lg bg-violet-50 text-violet-800 font-semibold">${t}</button>`;
-  document.getElementById('cp-quick').innerHTML = (sd !== null && sd > 0.005 ? q('Ekstre borcu', "cpFill('stmt')") + q('Asgari', "cpFill('min')") : '') + q('Not: Asgari ödendi', "cpNote('Asgari ödendi')") + q('Not: Tamamı kapatıldı', "cpNote('Tamamı kapatıldı')");
-  document.getElementById('cp-date').value = getTodayString();
+  document.getElementById('cp-quick').innerHTML = edit ? '' : (sd !== null && sd > 0.005 ? q('Ekstre borcu', "cpFill('stmt')") + q('Asgari', "cpFill('min')") : '') + q('Not: Asgari ödendi', "cpNote('Asgari ödendi')") + q('Not: Tamamı kapatıldı', "cpNote('Tamamı kapatıldı')");
+  document.getElementById('cp-date').value = edit ? edit.date : getTodayString();
   document.getElementById('cardpay-modal').style.display = 'flex';
   document.getElementById('cp-amount').focus();
 }
 function saveCardPay() {
   const amt = parseFloat(document.getElementById('cp-amount').value);
   if (!(amt > 0)) return alert('Geçerli bir tutar girin.');
-  cardPays.push({ id: newId('CP'), cardId: cardPayId, date: validDate(document.getElementById('cp-date').value), amount: round2(amt), note: document.getElementById('cp-note').value.trim(), ...(cardRefund ? { refund: 1 } : document.getElementById('cp-bank').checked ? { via: 'banka' } : {}) });
+  const rec = { id: cardPayEdit || newId('CP'), cardId: cardPayId, date: validDate(document.getElementById('cp-date').value), amount: round2(amt), note: document.getElementById('cp-note').value.trim(), ...(cardRefund ? { refund: 1 } : document.getElementById('cp-bank').checked ? { via: 'banka' } : {}) };
+  if (cardPayEdit) cardPays = cardPays.map(p => p.id === cardPayEdit ? rec : p); else cardPays.push(rec);
   saveAll(); closeModal('cardpay-modal'); applyFilters();
 }
 
@@ -753,7 +755,7 @@ function renderStatement() {
           ${d.st && !d.filtered ? `<tr class="bg-slate-50 text-slate-500"><td class="py-1.5 pr-1">${sd(d.st)}</td><td class="pr-1 italic" colspan="2">Devir bakiye</td><td class="text-right font-semibold">${formatMoney(d.opening)}</td><td class="no-print"></td></tr>` : ''}
           ${d.rows.map((r, i) => `<tr class="border-b border-slate-100 align-top ${i % 2 ? 'bg-slate-50/60' : ''}">
             <td class="py-1.5 pr-1 text-slate-500 whitespace-nowrap">${sd(r.date)}</td>
-            <td class="py-1.5 pr-1 break-words"><span class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mr-1 ${r.inc ? 'bg-slate-200 text-slate-700' : r.label ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${r.label || (r.inc ? d.L[0] : d.L[1])}</span>${r.branch ? `<span class="text-[10px] font-bold text-slate-600">${esc(r.branch)} şubesi</span>` : ''}${r.items && r.items.length ? itemsHtml(r.items) : esc(r.desc)}${(x => x ? `<div class="text-[10px] font-semibold mt-0.5 ${x.cls}">${esc(x.txt)}</div>` : '')(stLine(r))}</td>
+            <td class="py-1.5 pr-1 break-words"><span class="inline-block text-[9px] font-bold px-1.5 py-0.5 rounded mr-1 ${r.inc ? 'bg-slate-200 text-slate-700' : r.label ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${r.label || (r.inc ? d.L[0] : d.L[1])}</span>${r.branch ? `<span class="text-[10px] font-bold text-slate-600">${esc(r.branch)} şubesi</span>` : ''}${r.items && r.items.length ? itemsHtml(r.items) : esc(r.desc)}${(x => x ? `<div class="text-[10px] font-semibold mt-0.5 ${x.cls}">${esc(x.txt)}</div>` : '')(stLine(r))}${r.del && r.del[0] === 'cp' ? `<button type="button" onclick="editStmtPay(${i})" class="no-print block mt-1 px-2 py-1 rounded-lg bg-violet-50 text-violet-800 text-[11px] font-semibold">Düzenle</button>` : ''}</td>
             <td class="py-1.5 pr-1 text-right font-bold whitespace-nowrap ${r.inc ? 'text-slate-800' : 'text-emerald-600'}">${r.inc ? formatMoney(r.inc) : '-' + formatMoney(r.dec)}</td>
             <td class="py-1.5 text-right font-semibold whitespace-nowrap text-slate-700">${formatMoney(r.bal)}</td>
             <td class="no-print">${r.del ? `<button onclick="delStmtPay(${i})" class="text-slate-300 hover:text-rose-500 px-1">×</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-400">Bu aralıkta hareket yok.</td></tr>'}
@@ -765,6 +767,11 @@ function renderStatement() {
     <div class="px-4 pb-3 text-[10px] text-slate-400">Bu ekstre ${today} tarihinde ${biz ? esc(biz) + ' tarafından ' : ''}düzenlenmiştir.</div>
     <div class="print-only px-4 pb-6"><div class="grid grid-cols-2 gap-10 pt-12 text-[10px] text-slate-500 text-center"><div class="border-t border-slate-400 pt-1">Düzenleyen</div><div class="border-t border-slate-400 pt-1">Mutabakat / İmza</div></div></div>
   </div>`;
+}
+function editStmtPay(i) {   // kart ödemesi: ekstre kapanır (pencere altında kalırdı), ödeme penceresi kayıtla açılır
+  const r = stmtRowsCur[i], p = r && r.del && r.del[0] === 'cp' && cardPays.find(x => x.id === r.del[1]);
+  if (!p) return;
+  closeModal('stmt-modal'); openCardPay(p.cardId, p.refund, p);
 }
 function delStmtPay(i) {
   const r = stmtRowsCur[i];
