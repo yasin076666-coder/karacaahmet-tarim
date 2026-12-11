@@ -309,8 +309,17 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.click('#pv-banka'); await p.fill('#pay-modal-amount', '50'); await p.evaluate(() => confirmPayment());
   check(await p.evaluate(([c0, b0]) => round2(cashTotal() - c0) === 0 && round2(bankTotal(cashRows()) - b0) === 50, [cash0, bank0]) && (await p.locator('#cash-bank').innerText()).includes('Banka'), 'bankaya tahsilat nakit kasayı değiştirmedi, banka toplamına eklendi');
   check(await p.evaluate(id => { const s = sales.find(x => x.id === id); return s.payments[s.payments.length - 1].via === 'banka' && normSale(JSON.parse(JSON.stringify(s))).payments.some(p => p.via === 'banka'); }, sid14), 'banka bilgisi kayıtta ve yeniden yüklemede korunuyor');
-  await p.evaluate(() => { prompt = () => '100'; bankDeposit(); });
-  check(await p.evaluate(([c0, b0]) => round2(cashTotal() - c0) === -100 && round2(bankTotal(cashRows()) - b0) === 150, [cash0, bank0]), 'bankaya yatır: nakitten 100 çıktı, bankaya 100 girdi');
+  await p.evaluate(() => bankDeposit());
+  check(await p.locator('#bank-modal').isVisible() && await p.evaluate(() => document.activeElement.id === 'bd-amt') && await p.locator('#bd-save').isDisabled(), 'bankaya yatır penceresi açıldı: tutar kutusu hazır, kaydet kapalı');
+  const cashNow = await p.evaluate(() => cashTotal());
+  if (cashNow > 0) { await p.click('#bd-quick button'); check(Number(await p.inputValue('#bd-amt')) === cashNow, '"Kasadaki tamamı" kasadaki nakdi yazdı'); }
+  await p.fill('#bd-amt', String(Math.max(cashNow, 0) + 1000));
+  check(await p.locator('#bd-over').isVisible(), 'kasadakinden fazla yazılınca uyarı çıktı');
+  await p.fill('#bd-amt', '100');
+  const bd14 = await p.locator('#bd-plan').innerText();
+  check(bd14.includes('− ₺100,00') && bd14.includes('+ ₺100,00') && !(await p.locator('#bd-over').isVisible()) && (await p.locator('#bd-save').innerText()).includes('₺100,00 bankaya yatır'), 'önizleme: kasadan 100 çıkacak, bankaya 100 girecek');
+  await p.click('#bd-save');
+  check(!(await p.locator('#bank-modal').isVisible()) && await p.evaluate(([c0, b0]) => round2(cashTotal() - c0) === -100 && round2(bankTotal(cashRows()) - b0) === 150 && cashMoves[0].date === getTodayString(), [cash0, bank0]), 'bankaya yatır: nakitten 100 çıktı, bankaya 100 girdi');
   await p.evaluate(() => openCount());
   const exp = await p.evaluate(() => cashTotal());
   await p.fill('#count-real', String(exp - 40));

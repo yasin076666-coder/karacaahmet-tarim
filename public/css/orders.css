@@ -579,8 +579,8 @@ body:not([data-tab="tab-home"]) main{margin-top:12px}
 .bp-rv{flex-shrink:0;display:grid;justify-items:end;gap:4px;text-align:right}
 .bp-rv b{font-size:14px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums}
 .bp-rv em{padding:2px 8px;border-radius:99px;background:var(--k-soft);color:var(--k-muted);font-size:11.5px;font-style:normal;font-weight:600;white-space:nowrap}
-.bp-done{background:var(--k-pos-bg)}
-.bp-done em{background:var(--k-surface);color:var(--k-pos)}
+.bp-done,.bp-in{background:var(--k-pos-bg)}
+.bp-done em,.bp-in em{background:var(--k-surface);color:var(--k-pos)}
 .bp-part em{background:var(--k-warn-bg);color:var(--k-warn)}
 .bp-rv small{font-size:11.5px;color:var(--k-warn);white-space:nowrap}
 .bp-none .bp-rt b,.bp-none .bp-rv b{color:var(--k-muted);font-weight:500}

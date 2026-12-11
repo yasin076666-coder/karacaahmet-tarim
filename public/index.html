@@ -662,6 +662,22 @@
     </div>
   </div>
 
+  <!-- MODAL: BANKAYA YATIR (cash.js bankDeposit): nakitten çıkış + bankaya giriş, önizlemeli -->
+  <div id="bank-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bp bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl overflow-y-auto max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="bd-title">
+      <div class="bp-h"><div class="min-w-0"><h3 id="bd-title">Bankaya yatır</h3><p>Kasadaki nakit banka hesabına geçer.</p></div>
+        <button type="button" onclick="closeModal('bank-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <label for="bd-amt" class="bp-lbl">Yatırılan tutar</label>
+      <div class="bp-amt"><input id="bd-amt" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off" oninput="bankPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();saveBankDeposit()}"><span aria-hidden="true">₺</span></div>
+      <div id="bd-quick" class="bp-quick"></div>
+      <label><span class="bp-lbl">Tarih</span><input type="date" id="bd-date" class="bp-date"></label>
+      <div class="bp-lbl" id="bd-plan-l">Şu an</div>
+      <ul id="bd-plan" class="bp-plan" aria-labelledby="bd-plan-l"></ul>
+      <p id="bd-over" class="bp-over" hidden></p>
+      <div class="bp-acts"><button type="button" onclick="closeModal('bank-modal')" class="pn-btn">Vazgeç</button><button type="button" id="bd-save" onclick="saveBankDeposit()" class="pn-btn pn-btn-main" disabled>Önce tutarı yazın</button></div>
+    </div>
+  </div>
+
   <!-- MODAL: AY SONU EKSTRELERİ -->
   <div id="monthend-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">

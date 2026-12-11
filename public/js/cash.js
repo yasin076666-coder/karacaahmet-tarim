@@ -78,13 +78,32 @@ async function archiveRecords() {
 
 const bankTotal = rows => round2(rows.filter(x => x.bank).reduce((a, x) => a + x.amount, 0));
 const cashTotal = () => round2(cashRows().filter(x => !x.bank).reduce((a, x) => a + x.amount, 0));
-// Nakdi bankaya yatırma: nakitten çıkış + bankaya giriş
+// Nakdi bankaya yatırma: nakitten çıkış + bankaya giriş (pencere: tutar, tarih, kasa/banka önizlemesi)
 function bankDeposit() {
-  const amt = round2(num((prompt('Bankaya yatırılan nakit (₺):') || '').replace(',', '.')));
-  if (!(amt > 0)) return;
-  const d = getTodayString();
+  document.getElementById('bd-amt').value = '';
+  document.getElementById('bd-date').value = getTodayString();
+  bankPreview(); openModal('bank-modal');
+  document.getElementById('bd-amt').focus();   // dokunuşun içinde: iPhone'da klavye hemen açılır
+}
+function bankPreview() {
+  const cash = cashTotal(), bank = bankTotal(cashRows()), amt = round2(num(document.getElementById('bd-amt').value)), on = amt > 0;
+  const row = (t, now, sign, cls) => `<li class="bp-r ${on ? cls : ''}"><div class="bp-rt"><b>${t}</b>${on ? `<small>şimdi ${formatMoney(now)}</small>` : ''}</div>`
+    + `<div class="bp-rv"><b>${formatMoney(on ? round2(now + sign * amt) : now)}</b>${on ? `<em>${sign > 0 ? '+' : '−'} ${formatMoney(amt)}</em>` : ''}</div></li>`;
+  document.getElementById('bd-plan-l').textContent = on ? 'Yatırınca' : 'Şu an';
+  document.getElementById('bd-plan').innerHTML = row('Kasada nakit', cash, -1, '') + row('Bankada', bank, 1, 'bp-in');
+  document.getElementById('bd-quick').innerHTML = cash > 0 ? `<button type="button" onclick="bankFill(${cash})"><small>Kasadaki tamamı</small><b>${formatMoney(cash)}</b></button>` : '';
+  const over = document.getElementById('bd-over');
+  over.hidden = !(amt > cash + 0.005);
+  over.textContent = `Kasada ${formatMoney(cash)} nakit görünüyor; bu tutarla kasa eksiye düşer.`;
+  const b = document.getElementById('bd-save');
+  b.disabled = !on; b.textContent = on ? formatMoney(amt) + ' bankaya yatır' : 'Önce tutarı yazın';
+}
+function bankFill(v) { document.getElementById('bd-amt').value = v; bankPreview(); }
+function saveBankDeposit() {
+  const amt = round2(num(document.getElementById('bd-amt').value)); if (!(amt > 0)) return;
+  const d = validDate(document.getElementById('bd-date').value);
   cashMoves.unshift({ id: newId('M'), date: d, amount: -amt, note: 'Bankaya yatırıldı' }, { id: newId('M'), date: d, amount: amt, note: 'Nakitten yatırıldı', via: 'banka' });
-  saveAll(); applyFilters();
+  saveAll(); closeModal('bank-modal'); applyFilters();
 }
 // ===== Gün sonu sayım: beklenen nakit ile sayılan karşılaştırılır, fark gider ya da kasa farkı olarak kapatılır =====
 function openCount() { document.getElementById('count-real').value = ''; renderCount(); openModal('count-modal'); }
