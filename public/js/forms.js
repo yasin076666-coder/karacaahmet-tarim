@@ -376,11 +376,19 @@ function confirmPayment() {
     const date = document.getElementById('pay-modal-date').value;
     const disc = activePaymentContext.type === 'sale' ? Math.max(0, parseFloat(document.getElementById('pay-discount').value) || 0) : 0;
     if (amt <= 0 && disc <= 0) return alert('Eklenecek tutar sıfırdan büyük olmalı.');
-    const rem = round2(rec.total - (rec.paid || 0));
-    if (amt + disc > rem + 0.005 && !confirm(`Tahsilat ve kesinti toplamı (${formatMoney(amt + disc)}) kalan borçtan (${formatMoney(Math.max(0, rem))}) fazla. Yine de kaydedilsin mi?`)) return;
-    const n0 = rec.payments.length;
-    if (amt > 0) setPaidTo(rec, round2((rec.paid || 0) + amt), date, 'Tahsilat/Ödeme');
+    const rem = round2(rec.total - (rec.paid || 0)), isSale = activePaymentContext.type === 'sale', party = isSale ? rec.customer : rec.supplier;
+    // Kalandan fazlası aynı carinin diğer açık kayıtlarına (eskiden yeniye) geçer: iki faturanın parası tek faturaya yazılmasın
+    const others = amt + disc > rem + 0.005 ? openRecs(isSale ? 'customer' : 'supplier', party).filter(r => r !== rec) : [];
+    const extra = round2(amt - Math.min(amt, Math.max(0, round2(rem - disc)))), moved = Math.min(extra, round2(others.reduce((a, r) => a + r.total - (r.paid || 0), 0)));
+    if (moved > 0.005) {
+      const stay = round2(extra - moved);
+      if (!confirm(`Bu ${isSale ? 'satışın' : 'alışın'} kalanı ${formatMoney(Math.max(0, rem))}. Fazla ${formatMoney(moved)}, ${party} için diğer açık ${isSale ? 'satışlara' : 'alışlara'} en eskiden başlayarak işlenecek.`
+        + (stay > 0.005 ? ` Artan ${formatMoney(stay)} bu kayıtta fazla ${isSale ? 'tahsilat' : 'ödeme'} olarak kalacak.` : '') + ' Onaylıyor musunuz?')) return;
+    } else if (amt + disc > rem + 0.005 && !confirm(`Tahsilat ve kesinti toplamı (${formatMoney(amt + disc)}) kalan borçtan (${formatMoney(Math.max(0, rem))}) fazla. Yine de kaydedilsin mi?`)) return;
+    const n0 = rec.payments.length, here = moved > 0.005 ? round2(amt - moved) : amt;
+    if (here > 0) setPaidTo(rec, round2((rec.paid || 0) + here), date, 'Tahsilat/Ödeme');
     if (payVia === 'banka') rec.payments.slice(n0).forEach(p => { p.via = 'banka'; });
+    if (moved > 0.005) payFifo(others, moved, x => ({ id: newId('PY'), date: validDate(date), amount: x, note: 'Tahsilat/Ödeme', ...(payVia === 'banka' ? { via: 'banka' } : {}) }));
     if (disc > 0) {
       rec.payments.push({ id: newId('PY'), date: validDate(date), amount: round2(disc), note: 'Kesinti: ' + document.getElementById('pay-discount-reason').value, kind: 'kesinti' });
       rec.paid = sumPay(rec.payments);

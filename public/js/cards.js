@@ -166,6 +166,8 @@ function renderExtras(fExp, fSal, fPur) {
     });
     const arr = Object.values(m).sort((a, b) => (b.tot - b.paid) - (a.tot - a.paid));
     partyNames[kind] = arr.map(x => x.name); partyBal[kind] = arr.map(x => x.tot - x.paid);
+    // Liste bakiyeye göre sıralı: tahsilattan/eşitlemeden sonra açık ekstre başka cariye kaymasın
+    if (stmtCtx && stmtCtx.kind === kind && stmtCtx.name) { const j = partyNames[kind].findIndex(n => fk(n) === fk(stmtCtx.name)); if (j >= 0) stmtCtx.ref = j; }
     return arr.map((x, i) => ({ html: crRow(kind, x, i), bal: x.tot - x.paid, name: x.name, late: x.tot - x.paid > 0.005 && x.old && daysSince(x.old) > RISK_DAYS }));
   };
   // Liste: borçlular üstte, "Borcu olmayanlar" ayracı, altta toplam
@@ -234,14 +236,14 @@ function stmtAllRows(kind, ref) {
   return rows.sort((a, b) => a.date.localeCompare(b.date) || ((b.inc > 0) - (a.inc > 0)));
 }
 function openStatement(kind, ref) {
-  stmtCtx = { kind, ref };
+  stmtCtx = { kind, ref, name: kind === 'card' ? '' : partyNames[kind][ref] || '' };   // name: liste yeniden sıralanınca ref'i bulmak için
   stmtFilter = 'all';
   document.getElementById('stmt-biz').value = getBiz();
   document.getElementById('stmt-contact').style.display = kind === 'customer' ? 'flex' : 'none';
   document.getElementById('stmt-cust-wrap').style.display = kind === 'customer' ? 'grid' : 'none';
   document.getElementById('stmt-sup-edit').style.display = kind === 'supplier' ? 'flex' : 'none';
   document.getElementById('stmt-bulk').style.display = kind === 'card' ? 'none' : '';
-  document.getElementById('stmt-bulk-btn').textContent = kind === 'customer' ? 'Toplu tahsilat' : 'Toplu ödeme';
+  stmtBulkDone = '';
   if (kind === 'customer') { document.getElementById('stmt-phone').value = getPhones()[fk(partyNames.customer[ref] || '')] || ''; renderStmtCust(); }
   document.getElementById('stmt-start').value = '';
   document.getElementById('stmt-end').value = '';
@@ -720,7 +722,7 @@ function renderStatement() {
   const d = stmtData();
   if (!d) { stmtRowsCur = []; return; }
   stmtRowsCur = d.rows;
-  updateFilterUi();
+  updateFilterUi(); renderStmtBulk();
   const biz = stmtBiz(), today = formatDate(getTodayString()), bal = d.closing;
   const kindLabel = { customer: 'Müşteri', supplier: 'Tedarikçi', card: 'Kart' }[stmtCtx.kind];
   const rng0 = (d.st || d.en) ? `${d.st ? formatDate(d.st) : '...'} - ${d.en ? formatDate(d.en) : '...'}` : 'Tüm zamanlar';
@@ -820,19 +822,100 @@ document.getElementById('expense-amount').addEventListener('input', updInstPrevi
 
 const daysLabel = t => t === 'pazarci' ? 'Pazar günleri' : 'Düzenli sipariş günleri';
 
-// ===== Toplu tahsilat / ödeme: en eski açık kayıttan başlayarak kapatır =====
-function stmtBulkPay() {
-  if (!stmtCtx || stmtCtx.kind === 'card') return;
-  const kind = stmtCtx.kind, c = kind === 'customer', name = partyNames[kind][stmtCtx.ref], el = document.getElementById('stmt-bulk-amt'), amt = round2(num(el.value));
-  if (!(amt > 0)) return alert('Tutarı yazın.');
-  const open = openRecs(kind, name), debt = round2(open.reduce((a, r) => a + r.total - (r.paid || 0), 0)), w = c ? 'tahsilat' : 'ödeme';
-  if (!open.length) return alert(`${name} için açık ${c ? 'alacak' : 'borç'} yok.`);
-  const pay = Math.min(amt, debt);
-  if (!confirm(`${name}: ${formatMoney(pay)} ${w}, ${open.length} açık kayda en eskiden başlayarak işlenecek.` + (amt > debt + 0.005 ? ` Toplam ${c ? 'alacak' : 'borç'} ${formatMoney(debt)}; fazlası işlenmeyecek.` : '') + ' Onaylıyor musunuz?')) return;
-  const bank = document.getElementById('stmt-bulk-bank').checked;
-  payFifo(open, pay, p => ({ id: newId('PY'), date: getTodayString(), amount: p, note: 'Toplu ' + w, ...(bank ? { via: 'banka' } : {}) }));
-  document.getElementById('stmt-bulk-bank').checked = false;
-  el.value = ''; saveAll(); applyFilters(); renderStatement();
+// ===== Toplu tahsilat / ödeme: ekstrede özet kart, ayrı pencerede tutar + dağılım önizlemesi (en eski açık kayıttan başlar) =====
+let bulkVia = 'nakit', stmtBulkDone = '';
+const bulkKind = () => stmtCtx && (stmtCtx.kind === 'customer' || stmtCtx.kind === 'supplier') ? stmtCtx.kind : '';
+const bulkName = () => partyNames[bulkKind()][stmtCtx.ref] || '';
+const openDebt = open => round2(open.reduce((a, r) => a + r.total - (r.paid || 0), 0));
+// Tutarından fazla tahsilat/ödeme yazılmış kayıtlar (ör. iki faturanın parası tek faturaya girilmiş)
+function overpaidRecs(kind, name) {
+  const c = kind === 'customer';
+  return (c ? sales : purchases).filter(r => fk(c ? r.customer : r.supplier) === fk(name) && (r.paid || 0) > r.total + 0.005);
+}
+function renderStmtBulk() {
+  const el = document.getElementById('stmt-bulk'), kind = bulkKind();
+  if (!kind) { el.innerHTML = ''; return; }
+  const c = kind === 'customer', name = bulkName(), open = openRecs(kind, name), debt = openDebt(open), w = c ? 'satış' : 'alış', t = c ? 'tahsilat' : 'ödeme';
+  const over = open.length ? round2(overpaidRecs(kind, name).reduce((a, r) => a + r.paid - r.total, 0)) : 0;
+  el.innerHTML = (stmtBulkDone ? `<p class="sb-done" role="status"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${esc(stmtBulkDone)}</p>` : '')
+    + (over > 0.005 ? `<div class="sb-warn"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div><b>Fazla ${t}: ${formatMoney(over)}</b><span>Bir ${w}a tutarından fazla ${t} yazılmış, bu yüzden diğer ${w}lar açık görünüyor.</span><button type="button" onclick="stmtMoveOver()">Fazlasını açık ${w}lara aktar</button></div></div>` : '')
+    + (over > 0.005 ? '' : `<div class="sb-card${open.length ? '' : ' sb-ok'}"><div class="sb-top"><span class="pn-ic ${open.length ? 'pn-ic-o' : 'pn-ic-g'}"><i class="fa-solid fa-${open.length ? (c ? 'hand-holding-dollar' : 'money-bill-transfer') : 'check'}" aria-hidden="true"></i></span>`
+    + (open.length
+      ? `<div class="sb-tt"><small>Açık ${c ? 'alacak' : 'borç'}</small><b>${formatMoney(debt)}</b><span>${open.length} açık ${w} · en eskisi ${esc(dayTitle(open[0].date).replace(/^(Bugün|Dün)$/, x => x.toLocaleLowerCase('tr')))}</span></div></div>
+        <button type="button" id="stmt-bulk-btn" class="pn-btn pn-btn-main sb-go" onclick="openBulkPay()"><i class="fa-solid fa-coins" aria-hidden="true"></i> Toplu ${c ? 'tahsilat al' : 'ödeme yap'}</button></div>`
+      : `<div class="sb-tt"><small>Açık ${c ? 'alacak' : 'borç'} yok</small><b>Tüm ${w}lar ${c ? 'tahsil edildi' : 'ödendi'}</b></div></div></div>`));
+}
+function openBulkPay() {
+  const kind = bulkKind(); if (!kind) return;
+  const c = kind === 'customer';
+  document.getElementById('bp-title').textContent = c ? 'Toplu tahsilat' : 'Toplu ödeme';
+  document.getElementById('bp-name').textContent = bulkName();
+  document.getElementById('bp-amt-l').textContent = c ? 'Alınan tutar' : 'Ödenen tutar';
+  document.getElementById('bp-amt').value = '';
+  document.getElementById('bp-date').value = getTodayString();
+  setBulkVia('nakit'); bulkPreview();
+  openModal('bulk-modal');
+  document.getElementById('bp-amt').focus();   // dokunuşun içinde: iPhone klavyeyi hemen açar
+}
+function setBulkVia(v) {
+  bulkVia = v;
+  document.querySelectorAll('#bp-via button').forEach(b => { const on = b.dataset.via === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+}
+function bulkFill(v) { document.getElementById('bp-amt').value = v; bulkPreview(); }
+// Yazılan tutar hangi kaydı kapatır: eskiden yeniye (payFifo ile aynı sıra)
+function bulkPreview() {
+  const kind = bulkKind(); if (!kind) return;
+  const c = kind === 'customer', open = openRecs(kind, bulkName()), debt = openDebt(open), w = c ? 'satış' : 'alış';
+  const amt = round2(num(document.getElementById('bp-amt').value)), pay = Math.min(Math.max(amt, 0), debt);
+  document.getElementById('bp-debt-l').textContent = 'Açık ' + (c ? 'alacak' : 'borç');
+  document.getElementById('bp-debt').textContent = formatMoney(debt);
+  document.getElementById('bp-debt-n').textContent = `${open.length} açık ${w}`;
+  const r0 = open.length ? round2(open[0].total - (open[0].paid || 0)) : 0;
+  document.getElementById('bp-quick').innerHTML = open.length ? `<button type="button" onclick="bulkFill(${debt})"><small>Tamamı</small><b>${formatMoney(debt)}</b></button>`
+    + (open.length > 1 ? `<button type="button" onclick="bulkFill(${r0})"><small>En eski ${w}</small><b>${formatMoney(r0)}</b></button>` : '') : '';
+  let left = pay;
+  document.getElementById('bp-plan').innerHTML = open.map(r => {
+    const rem = round2(r.total - (r.paid || 0)), p = round2(Math.min(left, rem)), st = !(amt > 0) ? '' : p >= rem - 0.005 ? 'done' : p > 0.005 ? 'part' : 'none';
+    left = round2(left - p);
+    return `<li class="bp-r${st ? ' bp-' + st : ''}"><div class="bp-rt"><b>${esc(dayTitle(r.date))}${r.branch ? ' · ' + esc(r.branch) : ''}</b><small>${esc(r.items.map(i => i.prod).join(', '))}</small></div>`
+      + `<div class="bp-rv"><b>${formatMoney(rem)}</b>${st ? `<em>${st === 'done' ? '<i class="fa-solid fa-check" aria-hidden="true"></i> Kapanır' : st === 'part' ? formatMoney(p) + ' işlenir' : 'Açık kalır'}</em>` : ''}${st === 'part' ? `<small>kalan ${formatMoney(round2(rem - p))}</small>` : ''}</div></li>`;
+  }).join('');
+  const over = document.getElementById('bp-over'); over.hidden = !(amt > debt + 0.005);
+  over.textContent = `Fazla ${formatMoney(round2(amt - debt))} işlenmez: başka açık ${w} yok.`;
+  const save = document.getElementById('bp-save'); save.disabled = !(pay > 0);
+  save.textContent = pay > 0 ? `${formatMoney(pay)} ${c ? 'tahsilatı' : 'ödemeyi'} kaydet` : 'Önce tutarı yazın';
+}
+function saveBulkPay() {
+  const kind = bulkKind(); if (!kind) return;
+  const c = kind === 'customer', open = openRecs(kind, bulkName()), pay = Math.min(round2(num(document.getElementById('bp-amt').value)), openDebt(open));
+  if (!(pay > 0)) { document.getElementById('bp-amt').focus(); return; }
+  const date = validDate(document.getElementById('bp-date').value), w = c ? 'tahsilat' : 'ödeme', bank = bulkVia === 'banka', before = open.map(r => r.paid || 0);
+  payFifo(open, pay, p => ({ id: newId('PY'), date, amount: p, note: 'Toplu ' + w, ...(bank ? { via: 'banka' } : {}) }));
+  const n = open.filter((r, i) => (r.paid || 0) !== before[i]).length;
+  stmtBulkDone = `${formatMoney(pay)} ${w}${bank ? ' (banka)' : ''} ${n} ${c ? 'satışa' : 'alışa'} işlendi.`;
+  saveAll(); applyFilters(); closeModal('bulk-modal'); renderStatement();
+}
+// Fazla yazılmış tahsilatı/ödemeyi aynı carinin açık kayıtlarına taşır (tarih ve nakit/banka aynı kalır, kasa değişmez)
+function stmtMoveOver() {
+  const kind = bulkKind(); if (!kind) return;
+  const c = kind === 'customer', name = bulkName(), over = overpaidRecs(kind, name);
+  const ex0 = Math.min(round2(over.reduce((a, r) => a + r.paid - r.total, 0)), openDebt(openRecs(kind, name)));
+  if (!(ex0 > 0.005) || !confirm(`Fazla ${formatMoney(ex0)} ${c ? 'tahsilat' : 'ödeme'}, açık ${c ? 'satışlara' : 'alışlara'} en eskiden başlayarak aktarılsın mı? Tarihler ve kasa değişmez.`)) return;
+  let moved = 0;
+  over.forEach(r => {
+    let ex = round2(r.paid - r.total);
+    for (let i = r.payments.length - 1; i >= 0 && ex > 0.005; i--) {
+      const p = r.payments[i]; if (p.kind === 'kesinti' || !(p.amount > 0)) continue;
+      const m = payFifo(openRecs(kind, name), Math.min(ex, p.amount), x => ({ id: newId('PY'), date: p.date, amount: x, note: p.note, ...(p.via ? { via: p.via } : {}) }));
+      if (!(m > 0)) break;
+      p.amount = round2(p.amount - m); ex = round2(ex - m); moved = round2(moved + m);
+      if (p.amount <= 0.005) r.payments.splice(i, 1);
+    }
+    r.paid = sumPay(r.payments);
+  });
+  if (!(moved > 0)) return;   // yalnız kesinti fazlası: taşınacak tahsilat yok
+  stmtBulkDone = `Fazla ${formatMoney(moved)} açık ${c ? 'satışlara' : 'alışlara'} aktarıldı.`;
+  saveAll(); applyFilters(); renderStatement();
 }
 
 // ===== Ay sonu ekstreleri: açık bakiyesi olan müşterilere sırayla WhatsApp =====

@@ -597,10 +597,7 @@
         <input type="date" id="stmt-start" onchange="renderStatement()" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs">
         <input type="date" id="stmt-end" onchange="renderStatement()" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs">
       </div>
-      <div id="stmt-bulk" class="no-print mb-2 text-xs" style="display:none">
-        <div class="flex gap-1.5"><input id="stmt-bulk-amt" type="number" min="0" step="any" inputmode="decimal" placeholder="Toplu tutar (₺)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"><label class="flex items-center gap-1 font-semibold text-slate-600"><input type="checkbox" id="stmt-bulk-bank"> 🏦</label><button type="button" id="stmt-bulk-btn" onclick="stmtBulkPay()" class="nc-save px-3 rounded-xl">Toplu tahsilat</button></div>
-        <p class="text-[10px] text-slate-400 mt-0.5">Tutar en eski borçtan başlayarak açık kayıtlara dağıtılır. 🏦 işaretliyse bankaya yazılır.</p>
-      </div>
+      <div id="stmt-bulk" class="no-print sb" style="display:none"></div>
       <div id="stmt-filter" class="no-print mb-2"><div class="grid grid-cols-3 bg-slate-100 p-1 rounded-xl text-[11px] font-semibold text-center">
         <button type="button" id="sf-all" onclick="setStmtFilter('all')"></button>
         <button type="button" id="sf-open" onclick="setStmtFilter('open')"></button>
@@ -673,6 +670,26 @@
       <p class="text-slate-500">Açık bakiyesi olan müşteriler. Sırayla <b>Gönder</b>'e basın; WhatsApp'ta hesap özeti hazır açılır, geri dönünce sıradaki işaretlidir.</p>
       <div id="monthend-sum" class="font-semibold text-slate-700"></div>
       <div id="monthend-list"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: TOPLU TAHSİLAT / ÖDEME (cards.js openBulkPay): tutar en eski açık kayıttan başlayarak dağıtılır, önizlemeli -->
+  <div id="bulk-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bp bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl overflow-y-auto max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="bp-title">
+      <div class="bp-h"><div class="min-w-0"><h3 id="bp-title">Toplu tahsilat</h3><p id="bp-name"></p></div>
+        <button type="button" onclick="closeModal('bulk-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <div class="bp-debt"><span id="bp-debt-l">Açık alacak</span><b id="bp-debt"></b><small id="bp-debt-n"></small></div>
+      <label for="bp-amt" id="bp-amt-l" class="bp-lbl">Alınan tutar</label>
+      <div class="bp-amt"><input id="bp-amt" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off" oninput="bulkPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();saveBulkPay()}"><span aria-hidden="true">₺</span></div>
+      <div id="bp-quick" class="bp-quick"></div>
+      <div class="bp-two">
+        <div><span class="bp-lbl" id="bp-via-l">Nereye</span><div id="bp-via" class="seg" role="group" aria-labelledby="bp-via-l"><button type="button" data-via="nakit" onclick="setBulkVia('nakit')">Nakit</button><button type="button" data-via="banka" onclick="setBulkVia('banka')">Banka</button></div></div>
+        <label><span class="bp-lbl">Tarih</span><input type="date" id="bp-date" class="bp-date"></label>
+      </div>
+      <div class="bp-lbl">Dağılım <span>en eski kayıttan başlar</span></div>
+      <ul id="bp-plan" class="bp-plan"></ul>
+      <p id="bp-over" class="bp-over" hidden></p>
+      <div class="bp-acts"><button type="button" onclick="closeModal('bulk-modal')" class="pn-btn">Vazgeç</button><button type="button" id="bp-save" onclick="saveBulkPay()" class="pn-btn pn-btn-main" disabled>Önce tutarı yazın</button></div>
     </div>
   </div>
 

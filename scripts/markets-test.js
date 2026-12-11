@@ -243,8 +243,41 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
     sales.unshift(mk('2026-10-01', 100), mk('2026-11-01', 200), mk(t, 300)); saveAll(); switchTab('tab-reports', true); applyFilters();
     openStatement('customer', partyNames.customer.indexOf('Fifo Lokanta'));
   });
-  await p.fill('#stmt-bulk-amt', '250'); await p.click('#stmt-bulk-btn');
+  const sbAmt = () => p.locator('#stmt-bulk .sb-tt b').innerText();
+  check(await sbAmt() === '₺600,00' && /Açık alacak/.test(await p.locator('#stmt-bulk .sb-tt small').innerText()) && /3 açık satış/.test(await p.locator('#stmt-bulk').innerText()), 'ekstrede açık alacak kartı: 600 ₺, 3 açık satış');
+  await p.click('#stmt-bulk-btn');
+  check(await p.locator('#bulk-modal').isVisible() && await p.evaluate(() => document.activeElement.id === 'bp-amt') && await p.locator('#bp-save').isDisabled(), 'Toplu tahsilat penceresi açıldı, tutar kutusu seçili, tutar yokken kaydet kapalı');
+  await p.fill('#bp-amt', '250');
+  const plan = await p.locator('#bp-plan li').evaluateAll(l => l.map(x => x.className + '|' + x.innerText.replace(/\s+/g, ' ')));
+  check(plan.length === 3 && /bp-done\|.*Kapanır/.test(plan[0]) && /bp-part/.test(plan[1]) && plan[1].includes('₺150,00 işlenir') && plan[1].includes('kalan ₺50,00') && /bp-none\|.*Açık kalır/.test(plan[2]) && /250,00 tahsilatı kaydet/.test(await p.locator('#bp-save').innerText()), 'önizleme: en eski kapanır, ikinciye 150 işlenir, üçüncü açık kalır');
+  await p.fill('#bp-amt', '900');
+  check(await p.locator('#bp-over').isVisible() && /600,00 tahsilatı kaydet/.test(await p.locator('#bp-save').innerText()), 'açık alacaktan fazlası işlenmez uyarısı, kaydet tutarı 600 ₺');
+  await p.fill('#bp-amt', '250'); await p.click('#bp-via [data-via=banka]');
+  const y13 = await p.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return toDateStr(d); }); await p.fill('#bp-date', y13);
+  await p.click('#bp-save');
   check(await p.evaluate(() => { const r = sales.filter(s => s.customer === 'Fifo Lokanta').sort((a, b) => a.date.localeCompare(b.date)).map(s => s.paid); return r.join() === '100,150,0'; }), 'toplu 250 ₺: en eski fatura kapandı, ikinciye 150 işlendi');
+  check(await p.evaluate(d => sales.filter(s => s.customer === 'Fifo Lokanta').flatMap(s => s.payments).every(x => x.via === 'banka' && x.date === d && x.note === 'Toplu tahsilat'), y13) && await p.locator('#bulk-modal').isHidden()
+    && /250,00 tahsilat \(banka\) 2 satışa işlendi/.test(await p.locator('#stmt-bulk .sb-done').innerText()) && await sbAmt() === '₺350,00' && (await p.locator('#stmt-body').innerText()).includes('Fifo Lokanta'), 'bankaya, seçilen tarihle kaydedildi; ekstre aynı müşteride kaldı, "2 satışa işlendi" ve kalan 350 ₺');
+  await p.evaluate(() => closeModal('stmt-modal'));
+  // Tek satışa iki faturanın parası girilirse fazlası diğer açık satışa geçer; eskiden kalan fazla tahsilat ekstreden aktarılır
+  await p.evaluate(() => {
+    const mk = (d, tot, pays = []) => ({ id: newId('S'), date: d, customer: 'Fazla Kafe', items: [{ prod: 'Kıvırcık', qty: 1, unit: 'poşet', price: tot, total: tot }], total: tot, paid: sumPay(pays), payments: pays });
+    sales.unshift(mk('2026-11-02', 100), mk('2026-11-05', 200)); saveAll();
+  });
+  await p.evaluate(() => { const s = sales.find(x => x.customer === 'Fazla Kafe' && x.total === 200); openPaymentModal('sale', s.id); });
+  await p.fill('#pay-modal-amount', '300'); await p.evaluate(() => confirmPayment());
+  check(await p.evaluate(() => sales.filter(s => s.customer === 'Fazla Kafe').every(s => s.paid === s.total)), 'tek satışa 300 ₺ girildi: kalanı (200) bu satışa, fazlası (100) diğer açık satışa işlendi');
+  await p.evaluate(() => {
+    const mk = (d, tot, pays = []) => ({ id: newId('S'), date: d, customer: 'Eski Fazla', items: [{ prod: 'Kıvırcık', qty: 1, unit: 'poşet', price: tot, total: tot }], total: tot, paid: sumPay(pays), payments: pays });
+    sales.unshift(mk('2026-11-03', 5000, [{ id: newId('PY'), date: '2026-11-10', amount: 18300, note: 'Tahsilat/Ödeme', via: 'banka' }]), mk('2026-11-06', 13300)); saveAll(); applyFilters();
+    openStatement('customer', partyNames.customer.indexOf('Eski Fazla'));
+  });
+  check(/Fazla tahsilat: ₺13\.300,00/.test(await p.locator('#stmt-bulk .sb-warn').innerText()), 'ekstrede "Fazla tahsilat: 13.300 ₺" uyarısı');
+  const cash15 = await p.evaluate(() => [cashTotal(), bankTotal(cashRows())]);
+  await p.click('#stmt-bulk .sb-warn button');
+  check(await p.evaluate(() => { const l = sales.filter(s => s.customer === 'Eski Fazla'); return l.every(s => s.paid === s.total) && l.flatMap(s => s.payments).every(x => x.date === '2026-11-10' && x.via === 'banka'); })
+    && await p.locator('#stmt-bulk .sb-warn').count() === 0 && /Tüm satışlar tahsil edildi/.test(await p.locator('#stmt-bulk').innerText()), 'fazlası açık satışa aktarıldı: ikisi de tahsil edildi, tarih ve banka korundu');
+  check(await p.evaluate(c0 => cashTotal() === c0[0] && bankTotal(cashRows()) === c0[1], cash15), 'aktarma kasayı ve bankayı değiştirmedi');
   await p.evaluate(() => closeModal('stmt-modal'));
   await p.evaluate(() => { Object.defineProperty(navigator, 'standalone', { value: false, configurable: true }); setPhone('Fifo Lokanta', '0532 999 88 77'); openMonthEnd(); });
   const me = await p.evaluate(() => meList.find(x => x.name === 'Fifo Lokanta'));
