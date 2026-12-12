@@ -43,10 +43,11 @@ function waPhone(s) {
 }
 // WhatsApp'ı hazır mesajla açar. Ana ekrana eklenmiş uygulamada (iPhone) wa.me sayfası uygulamanın içinde açılıp
 // WhatsApp'a geçince beyaz ekran kalıyordu; orada doğrudan WhatsApp uygulaması açılır, defter yerinde kalır.
+// num boşsa WhatsApp mesajın gideceği kişiyi seçtirir
 function openWhatsApp(num, text) {
   const standalone = navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  if (standalone) location.href = 'whatsapp://send?phone=' + num + '&text=' + encodeURIComponent(text);
-  else window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(text), '_blank');
+  if (standalone) location.href = 'whatsapp://send?' + (num ? 'phone=' + num + '&' : '') + 'text=' + encodeURIComponent(text);
+  else window.open('https://wa.me/' + (num || '') + '?text=' + encodeURIComponent(text), '_blank');
 }
 // Türkçe harfleri sadeleştirip küçült (aramada "sukru" = "Şükrü")
 const foldTr = s => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');

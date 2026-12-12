@@ -460,16 +460,27 @@ function setPhone(name, tel) {
   try { localStorage.setItem('tp_phones', JSON.stringify(p)); } catch (e) {}
   saveCust(getCust());
 }
-// Kayıtlı numaraya WhatsApp mesajı açar; numara yoksa sorup kaydeder. Gönderildiyse true.
-function waTo(name, text) {
-  let tel = getPhones()[fk(name)];
-  if (!waPhone(tel)) {
-    tel = (prompt(`${name} için cep telefonu (WhatsApp):`) || '').trim();
-    if (!waPhone(tel)) { if (tel) alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).'); return false; }
-    setPhone(name, tel);
-  }
-  openWhatsApp(waPhone(tel), text);
-  return true;
+// Kayıtlı numaraya WhatsApp mesajı açar. Numara yoksa pencerede sorar (cariye kaydedilir) ya da WhatsApp'ta kişi seçtirir.
+// done: mesaj WhatsApp'ta açılınca çağrılır (gönderildi işareti, erteleme)
+let waNext = null;
+function waTo(name, text, done) {
+  const tel = waPhone(getPhones()[fk(name)]);
+  if (tel) { openWhatsApp(tel, text); if (done) done(); return; }
+  waNext = { name, text, done };
+  document.getElementById('wa-name').textContent = name;
+  document.getElementById('wa-tel').value = '';
+  document.getElementById('wa-err').hidden = true;
+  openModal('wa-modal');
+  document.getElementById('wa-tel').focus();   // dokunuşun içinde: iPhone'da klavye hemen açılır
+}
+function waSend(pick) {
+  const w = waNext; if (!w) return;
+  const v = document.getElementById('wa-tel').value.trim(), tel = pick ? '' : waPhone(v);
+  if (!pick && !tel) { document.getElementById('wa-err').hidden = false; return; }
+  if (tel) setPhone(w.name, v);
+  waNext = null; closeModal('wa-modal');
+  openWhatsApp(tel, w.text);   // numarasızsa WhatsApp kişi seçtirir
+  if (w.done) w.done();
 }
 function savePhone() {
   const name = stmtCtx && partyNames.customer[stmtCtx.ref]; if (!name) return;
@@ -630,24 +641,32 @@ function custRisk(name) {
 const RISK_DAYS = 30;
 const riskText = r => `⚠ Açık borç ${formatMoney(r.bal)}` + (r.late ? ` · en eskisi ${r.days} gün` : '') + (r.over ? ` · limit ${formatMoney(r.lim)} aşıldı` : '');
 
-// Satış fişi mesajı: kalemler, bu satış, ödenen, önceki ve toplam bakiye (bakiye yoksa bakiye satırları yok)
+// Satış mesajı (pazarcıya "Satış fişi", diğerlerine "Teslim edildi"): kalemler, bu satış, ödenen, önceki ve toplam bakiye (bakiye yoksa bakiye satırları yok)
 function marketSaleText(s) {
   const lines = s.items.map(i => `• ${i.prod} ${i.qty} ${i.unit}` + (i.gift ? ' (hediye)' : ` × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`));
   const total = round2(sales.filter(x => fk(x.customer) === fk(s.customer)).reduce((a, x) => a + Math.max(0, x.total - (x.paid || 0)), 0));
   const rem = round2(Math.max(0, s.total - (s.paid || 0))), prev = round2(total - rem);
-  const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer}${branchOf(s)},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
+  const out = [`${isMarket(s.customer) ? '🧾 *Satış fişi*' : '✅ *Teslim edildi*'} · ${formatDate(s.date)}`, `Merhaba ${s.customer}${branchOf(s)},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
   if (s.paid > 0) out.push(`Ödenen: ${formatMoney(s.paid)}`);
   if (total > 0) { if (prev > 0) out.push(`Önceki bakiye: ${formatMoney(prev)}`); out.push(`*Toplam bakiye: ${formatMoney(total)}*`); }
   out.push('', isMarket(s.customer) ? 'Teşekkür ederiz.' : `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
   return out.join('\n');
 }
-function sendMarketWhatsApp(id) { const s = sales.find(x => x.id === id); if (s) waTo(s.customer, marketSaleText(s)); }
+function sendMarketWhatsApp(id) {
+  const s = sales.find(x => x.id === id); if (!s) return;
+  const o = orders.find(x => x.saleId === id), ot = o && waPhone(o.phone), saved = getPhones()[fk(s.customer)];
+  if (ot && !waPhone(saved)) {   // siparişten gelen satış: numara siparişte yazılı (kayıtlı sabit hat varsa üzerine yazılmaz)
+    if (!saved) setPhone(s.customer, o.phone);
+    return openWhatsApp(ot, marketSaleText(s));
+  }
+  waTo(s.customer, marketSaleText(s));
+}
 // Satış kaydedilince altta çıkan öneri: dokununca WhatsApp hazır mesajla açılır
 function offerMarketWhatsApp(id) {
   const s = sales.find(x => x.id === id); if (!s) return;
   let t = document.getElementById('market-wa');
   if (!t) { t = document.createElement('div'); t.id = 'market-wa'; t.className = 'mk-offer'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.innerHTML = `<span><b>${esc(s.customer)}</b><small>${CUST_TYPES[custType(s.customer)] || 'Müşteri'}: satış fişini gönderin</small></span>
+  t.innerHTML = `<span><b>${esc(s.customer)}</b><small>${CUST_TYPES[custType(s.customer)] || 'Müşteri'}: ${isMarket(s.customer) ? 'satış fişini' : 'teslim mesajını'} gönderin</small></span>
     <button type="button" class="mk-send" onclick="sendMarketWhatsApp('${s.id}');this.parentNode.classList.remove('show')"><i class="fa-brands fa-whatsapp"></i> Gönder</button>
     <button type="button" class="mk-x" aria-label="Kapat" onclick="this.parentNode.classList.remove('show')">×</button>`;
   t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 20000);
@@ -942,10 +961,12 @@ function renderMonthEnd() {
 }
 function openMonthEnd() { renderMonthEnd(); openModal('monthend-modal'); }
 function sendMonthEnd(i) {
-  const x = meList[i]; if (!x || !waTo(x.name, monthEndText(x))) return;
-  let sent = {}; try { sent = JSON.parse(localStorage.getItem(meKey()) || '{}'); } catch (e) {}
-  sent[x.key] = 1; try { localStorage.setItem(meKey(), JSON.stringify(sent)); } catch (e) {}
-  renderMonthEnd();
+  const x = meList[i]; if (!x) return;
+  waTo(x.name, monthEndText(x), () => {
+    let sent = {}; try { sent = JSON.parse(localStorage.getItem(meKey()) || '{}'); } catch (e) {}
+    sent[x.key] = 1; try { localStorage.setItem(meKey(), JSON.stringify(sent)); } catch (e) {}
+    renderMonthEnd();
+  });
 }
 
 // ===== Bugünün fiyatları: sabah bir kez girilir, yeni satışlarda önerilir (iki telefonda eşitlenir) =====

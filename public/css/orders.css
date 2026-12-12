@@ -590,3 +590,8 @@ body:not([data-tab="tab-home"]) main{margin-top:12px}
 .bp-acts .pn-btn-main{white-space:normal;line-height:1.25;text-align:center;padding:6px 14px}
 .bp-acts .pn-btn-main:disabled{background:var(--k-seg);color:var(--k-muted)}
 .bp-x:focus-visible,.bp-quick button:focus-visible,.sb-warn button:focus-visible,.bp-date:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}
+/* WhatsApp numarası penceresi (cards.js waTo): numara yoksa sorulur ve kaydedilir; bilinmiyorsa WhatsApp'ta kişi seçilir */
+.bp-tel{width:100%;height:52px;margin-top:-8px;font-size:18px;font-variant-numeric:tabular-nums}
+.bp-err{margin:-8px 0 0;font-size:13px;font-weight:600;color:var(--k-neg)}
+.bp-note{margin:-6px 0 0;font-size:12.5px;line-height:1.4;color:var(--k-muted)}
+.bp-pick{width:100%;height:auto;min-height:48px;padding:8px 14px;white-space:normal;line-height:1.3;text-align:center}

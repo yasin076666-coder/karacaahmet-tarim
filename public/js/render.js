@@ -113,6 +113,7 @@ function recMenu(kind, id, payLabel) {
   const b = (fn, ic, t, cls = '') => `<button type="button"${cls} onclick="this.closest('details').open=false;${fn}('${kind}','${id}')"><i class="${ic}" aria-hidden="true"></i>${t}</button>`;
   return `<details class="rc-more"><summary aria-label="Diğer işlemler"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></summary><div class="rc-menu">`
     + b('editRecord', 'fa-regular fa-pen-to-square', 'Düzenle') + (payLabel ? b('openPaymentModal', 'fa-solid fa-coins', payLabel) : '')
+    + (kind === 'sale' ? `<button type="button" onclick="this.closest('details').open=false;sendMarketWhatsApp('${id}')"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Teslim mesajı gönder</button>` : '')
     + b('copyRecord', 'fa-regular fa-copy', 'Bugüne kopyala') + b('deleteRecord', 'fa-regular fa-trash-can', 'Sil', ' class="rc-del"') + '</div></details>';
 }
 // Satış/alış kartı: cari ve tutar (dokununca düzenle), altta durum ve menü; açık kayıtta ödeme düğmesi

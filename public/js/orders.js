@@ -378,7 +378,7 @@ function needText(name, c = {}) {
 }
 function askNeedWhatsApp(key) {
   const c = dueCustomers().find(x => x.key === key) || { name: key };
-  if (waTo(c.name, needText(c.name, c))) snoozeDue(key);
+  waTo(c.name, needText(c.name, c), () => snoozeDue(key));
 }
 // Düzenli siparişten yarın teslim edilecek yeni sipariş (fiyatsız: satışa çevirirken güncel fiyat önerilir)
 function makeStanding(key) {
@@ -404,6 +404,7 @@ function setOrderState(id, state) {
   const tel = waPhone(o.phone);
   if (state === 'hazir' && tel && confirm('Müşteriye "siparişiniz hazır, teslimat rotasındasınız" mesajı gönderilsin mi?')) openWhatsApp(tel, readyText(o));
   if (state === 'yolda' && tel && confirm('Müşteriye "siparişiniz yola çıktı" mesajı gönderilsin mi?')) openWhatsApp(tel, onWayText(o));
+  if (state === 'teslim' && tel && confirm('Müşteriye "teslim edildi" mesajı gönderilsin mi?')) openWhatsApp(tel, deliveredText(o));
 }
 // Hazırlanıyor mesajı (pazarcıya site/işletme adı yok)
 function readyText(o, now = new Date()) {

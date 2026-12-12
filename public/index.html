@@ -678,6 +678,20 @@
     </div>
   </div>
 
+  <!-- MODAL: WHATSAPP NUMARASI (cards.js waTo): carinin numarası yoksa sorulur ve kaydedilir; bilinmiyorsa WhatsApp'ta kişi seçilir -->
+  <div id="wa-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[70] items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bp bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl overflow-y-auto max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="wa-title">
+      <div class="bp-h"><div class="min-w-0"><h3 id="wa-title">WhatsApp numarası</h3><p id="wa-name"></p></div>
+        <button type="button" onclick="closeModal('wa-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <label for="wa-tel" class="bp-lbl">Cep telefonu</label>
+      <input id="wa-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="0532 123 45 67" class="pn-input bp-tel" aria-describedby="wa-err wa-note" oninput="document.getElementById('wa-err').hidden=true" onkeydown="if(event.key==='Enter'){event.preventDefault();waSend()}">
+      <p id="wa-err" class="bp-err" hidden>Geçerli bir cep telefonu yazın (örn. 0532 123 45 67).</p>
+      <p id="wa-note" class="bp-note">Numara bu cariye kaydedilir; sonraki mesajlar doğrudan gider.</p>
+      <div class="bp-acts"><button type="button" onclick="closeModal('wa-modal')" class="pn-btn">Vazgeç</button><button type="button" id="wa-save" onclick="waSend()" class="pn-btn pn-btn-main"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Kaydet ve gönder</button></div>
+      <button type="button" id="wa-pick" onclick="waSend(1)" class="pn-btn bp-pick">Numarayı bilmiyorum, WhatsApp'ta kişiyi seçeceğim</button>
+    </div>
+  </div>
+
   <!-- MODAL: AY SONU EKSTRELERİ -->
   <div id="monthend-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">

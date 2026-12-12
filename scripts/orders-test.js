@@ -111,6 +111,12 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.locator('#sale-form').evaluate(f => f.requestSubmit());
   const linked = await p.evaluate(id => { const x = orders.find(y => y.id === id); const s = sales.find(z => z.id === x.saleId); return { state: x.state, sale: !!s, total: s && s.total }; }, o.id);
   check(linked.state === 'teslim' && linked.sale, `kaydedilince sipariş "Teslim edildi" ve satışa bağlı (${linked.total} ₺)`);
+  // satıştan sonra altta teslim mesajı önerisi: numara siparişte yazılı olduğundan pencere sormadan WhatsApp açılır
+  const wa = await p.evaluate(() => { window.__wa = []; window.open = u => { window.__wa.push(u); return null; }; const had = getPhones()[fk('Kor ateş')]; return { strip: (document.querySelector('#market-wa.show') || {}).textContent || '', want: 'https://wa.me/' + (waPhone(had) || waPhone('0532 111 22 33')) }; });
+  check(wa.strip.includes('teslim mesajını'), 'satışa çevirince altta "teslim mesajını gönderin" önerisi');
+  await p.click('#market-wa .mk-send');
+  const wu = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || ''));
+  check(wu.startsWith(wa.want) && wu.includes('Teslim edildi') && await p.locator('#wa-modal').isHidden(), 'öneriden "Gönder": siparişteki numarayla teslim mesajı açıldı → ' + wu.slice(0, 40));
 
   console.log('4b) Teslim mesajında bakiye');
   const dm = () => p.evaluate(id => deliveredText(orders.find(x => x.id === id), new Date('2026-12-02T18:00')), o.id);

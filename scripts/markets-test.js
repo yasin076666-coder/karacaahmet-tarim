@@ -64,17 +64,27 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   const u3 = decodeURIComponent(opened.pop() || '');
   check(u3.includes('Toplam bakiye: ₺500,00') && u3.includes('Ödenen: ₺150,00'), 'peşin ödenen satış: bakiye değişmedi (500)');
 
-  console.log('4) Pazarcı olmayan müşteri ve telefonsuz pazarcı');
+  console.log('4) Normal müşteriye teslim mesajı, telefonsuz pazarcı (numara penceresi)');
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); });
   await addSale('Normal Müşteri', 5, 15, 0);
-  check(!(await p.locator('#market-wa.show').count()), 'pazarcı olmayan müşteride öneri çıkmıyor');
+  check(await p.locator('#market-wa.show').isVisible() && (await p.locator('#market-wa').innerText()).includes('teslim mesajını'), 'normal müşteriye satışta da "teslim mesajını gönderin" önerisi');
+  await p.click('#market-wa .mk-send');
+  check(await p.locator('#wa-modal').isVisible() && (await p.locator('#wa-name').innerText()) === 'Normal Müşteri' && await p.evaluate(() => document.activeElement.id === 'wa-tel'), 'numara yoksa uygulama içi pencere açılıyor, telefon kutusu odaklı');
+  await p.click('#wa-pick');
+  const un = decodeURIComponent(opened.pop() || '');
+  check(un.startsWith('https://wa.me/?text=') && un.includes('✅ *Teslim edildi*') && !un.includes('Satış fişi') && await p.locator('#wa-modal').isHidden() && !(await p.evaluate(() => getPhones()[fk('Normal Müşteri')])), '"Numarayı bilmiyorum": WhatsApp kişi seçtirerek açılıyor, mesaj "Teslim edildi", numara kaydedilmiyor');
   await p.evaluate(() => setCustType('Telefonsuz Pazar', 'pazarci'));
   await addSale('Telefonsuz Pazar', 5, 20, 100);
-  prompts.push('0533 777 88 99');
   await p.click('#market-wa .mk-send');
+  const n0 = opened.length;
+  await p.fill('#wa-tel', '123'); await p.click('#wa-save');
+  check(await p.locator('#wa-err').isVisible() && await p.locator('#wa-modal').isVisible() && opened.length === n0, 'geçersiz numarada uyarı, pencere açık kalıyor, WhatsApp açılmıyor');
+  await p.fill('#wa-tel', '0533 777 88 99');
+  check(await p.locator('#wa-err').isHidden(), 'yazınca uyarı kalkıyor');
+  await p.click('#wa-save');
   const u4 = decodeURIComponent(opened.pop() || '');
-  check(u4.startsWith('https://wa.me/905337778899') && await p.evaluate(() => getPhones()[fk('Telefonsuz Pazar')] === '0533 777 88 99'), 'telefon yoksa sorup kaydediyor ve WhatsApp açılıyor');
-  check(!u4.includes('bakiye'), 'tamamı ödenen satışta bakiye satırı yok');
+  check(u4.startsWith('https://wa.me/905337778899') && await p.locator('#wa-modal').isHidden() && await p.evaluate(() => getPhones()[fk('Telefonsuz Pazar')] === '0533 777 88 99'), 'telefon yoksa pencerede sorup kaydediyor ve WhatsApp açılıyor');
+  check(u4.includes('Satış fişi') && !u4.includes('bakiye'), 'pazarcıya "Satış fişi"; tamamı ödenen satışta bakiye satırı yok');
 
   console.log('5) İşareti kaldırma ve kalıcılık');
   await p.reload({ waitUntil: 'networkidle' }); await p.evaluate(() => switchTab('tab-reports', true));
@@ -88,6 +98,11 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.locator('#market-wa.show').isVisible() && (await p.locator('#market-wa').innerText()).includes('Yemek şirketi'), 'yemek şirketine satışta da fiş önerisi');
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); switchTab('tab-sales', true); currentFilterMode = 'all'; applyFilters(); });
   check((await p.locator('#sales-list').innerText()).includes('Yemek şirketi') && (await p.locator('#sales-list').innerText()).includes('Pazarcı'), 'satış kartlarında tür etiketi');
+  const lc = p.locator('#sales-list .rc', { hasText: 'Lezzet Catering' }).first();
+  await lc.locator('.rc-more summary').click(); await lc.locator('.rc-menu button', { hasText: 'Teslim mesajı gönder' }).click();
+  await p.fill('#wa-tel', '0532 999 88 77'); await p.click('#wa-save');
+  const ul = decodeURIComponent(opened.pop() || '');
+  check(ul.startsWith('https://wa.me/905329998877') && ul.includes('✅ *Teslim edildi*') && ul.includes('Kıvırcık 20 adet'), 'satış kartı ⋯ "Teslim mesajı gönder": numara sorulup kaydedildi, mesaj "Teslim edildi"');
   // özel fiyat
   await p.evaluate(() => switchTab('tab-reports', true));
   const li = await p.evaluate(() => partyNames.customer.findIndex(x => x === 'Lezzet Catering'));
