@@ -287,6 +287,7 @@
         <p id="cr-none" class="cr-empty" hidden>Aramaya uyan cari yok.</p>
       </section>
       <button type="button" class="pn pn-link" onclick="openMonthEnd()"><span class="pn-ic pn-ic-wa" aria-hidden="true"><i class="fa-brands fa-whatsapp"></i></span><span class="pn-tt"><b>Ay sonu ekstreleri</b><small>Borcu olan müşterilere sırayla WhatsApp'tan gönderin</small></span><i class="fa-solid fa-chevron-right pn-chev" aria-hidden="true"></i></button>
+      <button type="button" class="pn pn-link" onclick="openInvite()"><span class="pn-ic pn-ic-wa" aria-hidden="true"><i class="fa-solid fa-mobile-screen-button"></i></span><span class="pn-tt"><b>Uygulamaya davet</b><small>Siteden sipariş vermeyen yemek şirketlerine sırayla WhatsApp'tan davet gönderin</small></span><i class="fa-solid fa-chevron-right pn-chev" aria-hidden="true"></i></button>
       <section class="pn">
         <div class="pn-h"><span class="pn-ic" aria-hidden="true"><i class="fa-regular fa-trash-can"></i></span><span class="pn-tt"><b>Çöp kutusu</b><small>Silinen kayıtlar 15 gün durur</small></span>
           <button type="button" id="trash-empty" onclick="emptyTrash()" class="hidden pn-btn pn-btn-del">Boşalt</button></div>
@@ -700,6 +701,16 @@
       <p class="text-slate-500">Açık bakiyesi olan müşteriler. Sırayla <b>Gönder</b>'e basın; WhatsApp'ta hesap özeti hazır açılır, geri dönünce sıradaki işaretlidir.</p>
       <div id="monthend-sum" class="font-semibold text-slate-700"></div>
       <div id="monthend-list"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: UYGULAMAYA DAVET (orders.js openInvite): yemek şirketleri davet edilmedi / davet gitti / uygulamada; mesaj WhatsApp'ta sırayla açılır -->
+  <div id="invite-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bp bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl overflow-y-auto max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="inv-title">
+      <div class="bp-h"><div class="min-w-0"><h3 id="inv-title">Uygulamaya davet</h3><p id="inv-sum"></p></div>
+        <button type="button" onclick="closeModal('invite-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <p class="bp-note">Sırayla <b>Gönder</b>'e basın: WhatsApp'ta her zamanki siparişini anan davet hazır açılır. Siteden ilk siparişi gelince müşteri "Uygulamada"ya geçer.</p>
+      <div id="inv-list"></div>
     </div>
   </div>
 

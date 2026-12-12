@@ -115,6 +115,8 @@ function matchOrderCustomer(o) {
   if (same) return { name: same, known: true, by: 'isim' };
   return { name: o.business, known: false, by: '' };
 }
+// Siparişin carisi: yapıştırırken eşleşen; siteden gelende kayıtlı telefon ya da aynı ad, yoksa işletme adı
+const orderCust = o => o.customer || matchOrderCustomer(o).name;
 
 // ---------- Yapıştırma penceresi ----------
 function openOrderPaste() {
@@ -396,6 +398,55 @@ function stopWeekly(id) {
   saveAll(); renderOrders();
 }
 
+// ---------- Uygulamaya davet: siteden sipariş vermeyen yemek şirketlerine sırayla WhatsApp ----------
+// Davet günü custInfo.invited (iki telefonda eşitlenir); siteden siparişi olan (cari adı ya da telefonu eşleşen) "Uygulamada" sayılır
+function inviteList() {
+  const tel = {}, app = {}, ph = getPhones();
+  Object.keys(ph).forEach(k => { const t = waPhone(ph[k]); if (t) tel[t] = k; });
+  orders.forEach(o => [fk(o.customer || o.business), tel[waPhone(o.phone)]].forEach(k => { if (k && !(app[k] >= o.date)) app[k] = o.date; }));
+  const since = toDateStr(new Date(Date.now() - 60 * 864e5)), vol = {};
+  sales.forEach(s => { if (s.date >= since) vol[fk(s.customer)] = (vol[fk(s.customer)] || 0) + s.total; });
+  return Object.entries(getCust()).filter(([, v]) => v.type === 'yemek' && v.name)
+    .map(([k, v]) => ({ key: k, name: v.name, app: app[k] || '', invited: v.invited || '', vol: vol[k] || 0 }))
+    .sort((a, b) => !!a.app - !!b.app || !!a.invited - !!b.invited || b.vol - a.vol);   // önce davet edilmemiş, en çok alan başta
+}
+// Her zamanki sipariş: son 5 satışın en az yarısındaki ürünler, ortanca miktarla ("30 adet Kıvırcık, 10 adet Düz marul")
+function usualOrder(name) {
+  const last = sales.filter(s => fk(s.customer) === fk(name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), m = new Map();
+  last.forEach(s => {
+    const one = new Map();
+    s.items.forEach(i => { if (i.gift || !(i.qty > 0)) return; const n = prodName(i.prod).trim(), k = fk(n) + '|' + i.unit; one.set(k, { n, u: i.unit, q: round2(((one.get(k) || {}).q || 0) + i.qty) }); });
+    one.forEach((v, k) => { const e = m.get(k) || { n: v.n, u: v.u, qs: [] }; e.qs.push(v.q); m.set(k, e); });
+  });
+  return [...m.values()].filter(e => e.qs.length * 2 >= last.length).sort((a, b) => b.qs.length - a.qs.length).slice(0, 3)
+    .map(e => `${e.qs.sort((a, b) => a - b)[(e.qs.length - 1) >> 1]} ${e.u} ${e.n}`).join(', ');
+}
+function inviteText(x) {
+  const usual = usualOrder(x.name), sp = Object.keys(custInfo(x.name).prices || {}).length;
+  return [`Merhaba ${x.name},`, `${usual ? `Her zamanki siparişinizi (${usual})` : 'Marul siparişlerinizi'} artık telefondan, gece bile verebilirsiniz:`, 'yesilhatantalya.com.tr/siparis', '',
+    '• Bir kez verdikten sonra "Geçen siparişi tekrarla" ile tek dokunuş', '• Sipariş anında bize ulaşır, yazılı kalır', '• "Hazırlanıyor – Yolda" diye takip edersiniz',
+    '• 16.00’ya kadar verilen sipariş aynı gün akşam kapınızda', sp ? '• Size özel fiyatınız aynen geçerli' : null, '',
+    'Telefonunuza uygulama olarak eklemek için: yesilhatantalya.com.tr/uygulama', 'İsterseniz bir sonraki teslimatta birlikte kuralım.', `${getBiz() || 'Yeşil Hat Antalya'} 🌿`].filter(x => x !== null).join('\n');
+}
+let invList = [];
+function renderInvite() {
+  invList = inviteList();
+  const n = { todo: 0, sent: 0, app: 0 }, st = x => x.app ? 'app' : x.invited ? 'sent' : 'todo', next = invList.findIndex(x => st(x) === 'todo');
+  invList.forEach(x => n[st(x)]++);
+  document.getElementById('inv-sum').textContent = invList.length ? `Yemek şirketleri: ${n.app} / ${invList.length} uygulamada` : '';
+  const row = (x, i) => `<div class="due-row${i === next ? ' me-next' : ''}"><div><b>${esc(x.name)}</b><small>${x.app ? 'Uygulamadan son sipariş: ' + dayTitle(x.app)
+    : (x.invited ? `Davet gitti: ${dayTitle(x.invited)} · henüz sipariş yok` : esc(usualOrder(x.name)) || 'Son satış yok') + (waPhone(getPhones()[x.key]) ? '' : ' · telefon yok')}</small></div>`
+    + (x.app ? '<i class="fa-solid fa-circle-check inv-ok" aria-label="Uygulamada"></i>' : `<button type="button" class="oc-btn ${x.invited ? '' : 'oc-btn-wa'}" onclick="sendInvite(${i})">${x.invited ? 'Tekrar' : '<i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Gönder'}</button>`) + '</div>';
+  const sec = (k, t) => n[k] ? `<h4 class="inv-h">${t} <b>${n[k]}</b></h4>` + invList.map((x, i) => st(x) === k ? row(x, i) : '').join('') : '';
+  document.getElementById('inv-list').innerHTML = invList.length ? sec('todo', 'Davet edilmedi') + sec('sent', 'Davet gitti') + sec('app', 'Uygulamada')
+    : '<p class="bp-note">Yemek şirketi yok. Cari ekstresinden müşterinin türünü "Yemek şirketi" yapın.</p>';
+}
+function openInvite() { renderInvite(); openModal('invite-modal'); }
+function sendInvite(i) {
+  const x = invList[i]; if (!x) return;
+  waTo(x.name, inviteText(x), () => { setCustInfo(x.name, { invited: getTodayString() }); renderInvite(); });
+}
+
 // ---------- İşlemler ----------
 function findOrder(id) { return orders.find(o => o.id === id); }
 function setOrderState(id, state) {
@@ -487,7 +538,7 @@ function orderConfirmText(o, now = new Date()) {
   const name = o.contact || o.business;
   const items = linesText(o);
   if (o.state === 'teslim') return deliveredText(o, now);
-  const quote = orderQuote(o), mk = isMarket(o.customer || o.business);
+  const quote = orderEstimate(o), mk = isMarket(o.customer || o.business);
   return [`✅ *Siparişiniz alındı*`, `Merhaba ${name}, teşekkür ederiz.`, '',
     `🥬 ${items}`, quote ? `💰 Tahmini tutar: ${tlText(quote)}` : null, o.district ? `📍 Teslimat: ${o.district}` : null,
     `🚚 ${deliveryLine(o, now)}`, o.weekly ? `🔁 Düzenli sipariş: her hafta ${weekText(o)}` : null, mk ? null : `🧾 Sipariş kodu: ${o.id.slice(0, 8)}`, '',
@@ -500,30 +551,32 @@ async function orderToSale(id) {
   if (window.firebase && firebase.apps.length && firebase.auth().currentUser) await Promise.race([siteRefreshCache(), new Promise(r => setTimeout(r, 2000))]);
   openModal('sale-modal');
   orderSaleFor = id;
-  const quote = orderQuote(o), cur = [];
-  document.getElementById('sale-customer').value = o.customer || o.business;
+  const quote = orderQuote(o), cur = [], rowP = [], spl = [];
+  const cust = orderCust(o), sps = custInfo(cust).prices || {};
+  document.getElementById('sale-customer').value = cust;
   document.getElementById('sale-date').value = getTodayString();
   const cont = document.getElementById('sale-items-container');
   cont.innerHTML = '';
   const camp = bulkCampaign(o), perOf = l => num(((l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1] || '1').replace(',', '.')) || 1;
   const off = (l, p) => camp && p ? round2(Math.max(0, p - camp.discount / perOf(l))) : p;   // poşet başı indirim → adet başına
   o.lines.forEach(l => {
-    const it = orderLineToItem(l), sp = (custInfo(o.customer || o.business).prices || {})[fk(it.prod)];
+    const it = orderLineToItem(l), sp = sps[fk(prodName(it.prod))];
     const now = sp > 0 ? sp : off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);   // müşteriye özel fiyat önce
-    cur.push(now);
-    // Talep anında fiyat gösterildiyse o fiyat önerilir (müşteriye söylenen); güncel fiyat ayrıca gösterilir
-    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: off(l, orderItemPrice(l)) || now || '' });
+    // Özel fiyat sitedeki liste fiyatından önce gelir; yoksa talep anında gösterilen (müşteriye söylenen) fiyat; güncel fiyat ayrıca gösterilir
+    const p = sp > 0 ? sp : off(l, orderItemPrice(l)) || now || 0;
+    if (sp > 0) spl.push(`${esc(it.prod)} ${formatMoney(sp)}`);
+    cur.push(now); rowP.push(p);
+    addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: p || '' });
   });
-  const note = document.getElementById('sale-order-price');
-  note.innerHTML = '';
-  if (camp) { note.innerHTML = `🎁 Kampanya uygulandı: <b>${esc(camp.title)}</b> (${camp.minQty}+ poşet, poşet başı ${tlText(camp.discount)} indirim)<br>`; note._cur = cur; note.classList.remove('hidden'); }
+  const note = document.getElementById('sale-order-price'), sum = ps => round2(o.lines.reduce((t, l, i) => t + orderLineToItem(l).qty * ps[i], 0));
+  note.innerHTML = spl.length ? `<div>💲 Müşteriye özel fiyat: <b>${spl.join(', ')}</b></div>` : '';   // satırlar div: not esnek kutu, <br> satır kırmıyor
+  if (camp) note.innerHTML += `<div>🎁 Kampanya uygulandı: <b>${esc(camp.title)}</b> (${camp.minQty}+ poşet, poşet başı ${tlText(camp.discount)} indirim)</div>`;
   if (quote) {
-    const nowTotal = round2(o.lines.reduce((t, l, i) => t + orderLineToItem(l).qty * cur[i], 0));
-    const base = camp ? round2(o.lines.reduce((t, l) => t + orderLineToItem(l).qty * off(l, orderItemPrice(l)), 0)) : quote;   // indirim varsa talep tutarı da indirimli karşılaştırılır
+    const nowTotal = sum(cur), base = sum(rowP);   // indirim ya da özel fiyat varsa talep tutarı da onunla karşılaştırılır
     const differs = cur.every(Boolean) && nowTotal !== base;
-    note.innerHTML += `Talep anında <b>${formatMoney(quote)}</b>` + (camp ? ` · indirimli <b>${formatMoney(base)}</b>` : '') + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b> <button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi');
-    note._cur = cur; note.classList.remove('hidden');
+    note.innerHTML += `<div>Talep anında <b>${formatMoney(quote)}</b>` + (camp || spl.length ? ` · ${spl.length ? 'özel fiyatla' : 'indirimli'} <b>${formatMoney(base)}</b>` : '') + (differs ? ` · Güncel fiyatla <b>${formatMoney(nowTotal)}</b></div><button type="button" class="or-btn" onclick="useCurrentOrderPrices()">Güncel fiyatı kullan</button>` : ' · fiyat değişmedi</div>');
   }
+  note._cur = cur; note.classList.toggle('hidden', !note.innerHTML);
   showSaleRisk();
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
@@ -536,6 +589,11 @@ function bulkCampaign(o) {
 }
 // Talep anındaki tutar (sitede fiyat gösterildiyse): Σ paket × paket fiyatı
 function orderQuote(o) { return o.lines.length && o.lines.every(l => l.price > 0) ? round2(o.lines.reduce((t, l) => t + l.qty * l.price, 0)) : 0; }
+// Müşteriye yazılan tahmini tutar: özel fiyatlı üründe özel fiyat, diğerlerinde talep anındaki site fiyatı
+function orderEstimate(o) {
+  const q = orderQuote(o), sps = q ? custInfo(orderCust(o)).prices || {} : {};
+  return q && round2(o.lines.reduce((t, l) => { const it = orderLineToItem(l), sp = sps[fk(prodName(it.prod))]; return t + (sp > 0 ? it.qty * sp : l.qty * l.price); }, 0));
+}
 // Talep fiyatını satış birimine çevir: "1 poşet · 10 adet" → paket fiyatı / 10 (satır adede çevrildiği için)
 function orderItemPrice(l) { if (!(l.price > 0)) return 0; const per = (l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1]; return per ? round2(l.price / num(per.replace(',', '.'))) : l.price; }
 function useCurrentOrderPrices() {
