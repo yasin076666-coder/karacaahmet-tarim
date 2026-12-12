@@ -519,10 +519,15 @@ function deliveredText(o, now = new Date()) {
   return sale ? marketSaleText(sale) : teslimText(null, o, now);
 }
 // "Siparişiniz teslim edildi" (metin kullanıcının belirlediği gibi): satıştan kalem — tutar, satışsız siparişte sipariş kalemleri.
-// Siteden gelen siparişte adet, sipariş edilen paketle yazılır (20 adet → 2 poşet). Pazarcıya site/işletme adı gitmez.
+// Siteden gelen siparişte adet, sipariş edilen paketle yazılır (20 adet → 2 poşet). Kalan borç varsa önceki borç, ödenen ve kalan
+// (bu satış dışındaki açık kayıtlar + bu satışın kalanı; borç yoksa bu bölüm yok). Pazarcıya site/işletme adı gitmez.
 function teslimText(s, o, now = new Date()) {
   const d = s ? new Date(s.date + 'T12:00') : now, n = v => (+v).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
   const ol = s ? (orders.find(x => x.saleId === s.id) || {}).lines || [] : [];
+  const name = String((s ? s.customer : orderCust(o)) || '').trim();
+  const prev = name ? round2(openRecs('customer', name).filter(x => !s || x.id !== s.id).reduce((t, x) => t + x.total - (x.paid || 0), 0)) : 0;
+  const kalan = round2(prev + (s ? Math.max(0, s.total - (s.paid || 0)) : 0));
+  const borc = kalan > 0.005 ? ['', ...(s && prev > 0 ? [`Önceki borcunuz: ${tlText(prev)}`] : []), ...(s && s.paid > 0 ? [`Ödenen: ${tlText(s.paid)}`] : []), `💰 Kalan borcunuz: ${tlText(kalan)}`] : [];
   const amt = i => {
     const l = i.unit === 'adet' && ol.find(l => unitWord(l) && fk(orderLineToItem(l).prod) === fk(i.prod)), per = l ? orderLineToItem({ ...l, qty: 1 }).qty : 0;
     return per > 1 && Number.isInteger(i.qty / per) ? `${n(i.qty / per)} ${unitWord(l)}` : `${n(i.qty)} ${i.unit}`;
@@ -530,7 +535,7 @@ function teslimText(s, o, now = new Date()) {
   return [`✅ Siparişiniz teslim edildi · ${d.getDate()} ${MONTHS_TR[d.getMonth()]}`,
     ...(s ? s.items.map(i => `🥬 ${amt(i)} ${i.prod} — ${i.gift ? 'hediye' : tlText(i.total || round2(i.qty * i.price))}`)
       : o.lines.map(l => { const it = orderLineToItem(l), w = unitWord(l); return `🥬 ${w ? n(l.qty) + ' ' + w : n(it.qty) + ' ' + it.unit} ${l.prod}`; })),
-    ...(isMarket(s ? s.customer : orderCust(o)) ? ['', 'Teşekkür ederiz.'] : ['', 'Emeğinize sağlık, bol kazançlar dileriz! 🙏', '',
+    ...borc, ...(isMarket(name) ? ['', 'Teşekkür ederiz.'] : ['', 'Emeğinize sağlık, bol kazançlar dileriz! 🙏', '',
       "📲 Yarınki akşam sevkiyatı için gece bile kolayca sipariş verebilirsiniz (Saat 16.00'ya kadar):", '', '👉 https://yesilhatantalya.com.tr/siparis', 'Yeşil Hat Antalya 🌿'])].join('\n');
 }
 function orderConfirmText(o, now = new Date()) {

@@ -102,7 +102,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await lc.locator('.rc-more summary').click(); await lc.locator('.rc-menu button', { hasText: 'Teslim mesajı gönder' }).click();
   await p.fill('#wa-tel', '0532 999 88 77'); await p.click('#wa-save');
   const ul = decodeURIComponent(opened.pop() || '');
-  check(ul.startsWith('https://wa.me/905329998877') && ul.includes('✅ Siparişiniz teslim edildi') && ul.includes('🥬 20 adet Kıvırcık — 300 ₺'), 'satış kartı ⋯ "Teslim mesajı gönder": numara sorulup kaydedildi, mesaj "Siparişiniz teslim edildi"');
+  check(ul.startsWith('https://wa.me/905329998877') && ul.includes('✅ Siparişiniz teslim edildi') && ul.includes('🥬 20 adet Kıvırcık — 300 ₺') && ul.includes('\n\n💰 Kalan borcunuz: 300 ₺\n'), 'satış kartı ⋯ "Teslim mesajı gönder": numara sorulup kaydedildi, mesaj "Siparişiniz teslim edildi"');
   // özel fiyat
   await p.evaluate(() => switchTab('tab-reports', true));
   const li = await p.evaluate(() => partyNames.customer.findIndex(x => x === 'Lezzet Catering'));
