@@ -641,15 +641,16 @@ function custRisk(name) {
 const RISK_DAYS = 30;
 const riskText = r => `⚠ Açık borç ${formatMoney(r.bal)}` + (r.late ? ` · en eskisi ${r.days} gün` : '') + (r.over ? ` · limit ${formatMoney(r.lim)} aşıldı` : '');
 
-// Satış mesajı (pazarcıya "Satış fişi", diğerlerine "Teslim edildi"): kalemler, bu satış, ödenen, önceki ve toplam bakiye (bakiye yoksa bakiye satırları yok)
+// Satış mesajı: diğer müşterilere "Siparişiniz teslim edildi" (teslimText); pazarcıya satış fişi: kalemler, bu satış, ödenen, önceki ve toplam bakiye
 function marketSaleText(s) {
+  if (!isMarket(s.customer)) return teslimText(s);
   const lines = s.items.map(i => `• ${i.prod} ${i.qty} ${i.unit}` + (i.gift ? ' (hediye)' : ` × ${formatMoney(i.price)} = ${formatMoney(i.total || round2(i.qty * i.price))}`));
   const total = round2(sales.filter(x => fk(x.customer) === fk(s.customer)).reduce((a, x) => a + Math.max(0, x.total - (x.paid || 0)), 0));
   const rem = round2(Math.max(0, s.total - (s.paid || 0))), prev = round2(total - rem);
-  const out = [`${isMarket(s.customer) ? '🧾 *Satış fişi*' : '✅ *Teslim edildi*'} · ${formatDate(s.date)}`, `Merhaba ${s.customer}${branchOf(s)},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
+  const out = [`🧾 *Satış fişi* · ${formatDate(s.date)}`, `Merhaba ${s.customer}${branchOf(s)},`, '', ...lines, '────────────', `Bu satış: ${formatMoney(s.total)}`];
   if (s.paid > 0) out.push(`Ödenen: ${formatMoney(s.paid)}`);
   if (total > 0) { if (prev > 0) out.push(`Önceki bakiye: ${formatMoney(prev)}`); out.push(`*Toplam bakiye: ${formatMoney(total)}*`); }
-  out.push('', isMarket(s.customer) ? 'Teşekkür ederiz.' : `Teşekkür ederiz. ${getBiz() || 'Hesap Defterim'}`);
+  out.push('', 'Teşekkür ederiz.');   // pazarcıya site/işletme adı yok
   return out.join('\n');
 }
 function sendMarketWhatsApp(id) {

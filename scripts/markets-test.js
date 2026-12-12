@@ -72,7 +72,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.locator('#wa-modal').isVisible() && (await p.locator('#wa-name').innerText()) === 'Normal Müşteri' && await p.evaluate(() => document.activeElement.id === 'wa-tel'), 'numara yoksa uygulama içi pencere açılıyor, telefon kutusu odaklı');
   await p.click('#wa-pick');
   const un = decodeURIComponent(opened.pop() || '');
-  check(un.startsWith('https://wa.me/?text=') && un.includes('✅ *Teslim edildi*') && !un.includes('Satış fişi') && await p.locator('#wa-modal').isHidden() && !(await p.evaluate(() => getPhones()[fk('Normal Müşteri')])), '"Numarayı bilmiyorum": WhatsApp kişi seçtirerek açılıyor, mesaj "Teslim edildi", numara kaydedilmiyor');
+  check(un.startsWith('https://wa.me/?text=') && un.includes('✅ Siparişiniz teslim edildi') && !un.includes('Satış fişi') && await p.locator('#wa-modal').isHidden() && !(await p.evaluate(() => getPhones()[fk('Normal Müşteri')])), '"Numarayı bilmiyorum": WhatsApp kişi seçtirerek açılıyor, mesaj "Siparişiniz teslim edildi", numara kaydedilmiyor');
   await p.evaluate(() => setCustType('Telefonsuz Pazar', 'pazarci'));
   await addSale('Telefonsuz Pazar', 5, 20, 100);
   await p.click('#market-wa .mk-send');
@@ -102,7 +102,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await lc.locator('.rc-more summary').click(); await lc.locator('.rc-menu button', { hasText: 'Teslim mesajı gönder' }).click();
   await p.fill('#wa-tel', '0532 999 88 77'); await p.click('#wa-save');
   const ul = decodeURIComponent(opened.pop() || '');
-  check(ul.startsWith('https://wa.me/905329998877') && ul.includes('✅ *Teslim edildi*') && ul.includes('Kıvırcık 20 adet'), 'satış kartı ⋯ "Teslim mesajı gönder": numara sorulup kaydedildi, mesaj "Teslim edildi"');
+  check(ul.startsWith('https://wa.me/905329998877') && ul.includes('✅ Siparişiniz teslim edildi') && ul.includes('🥬 20 adet Kıvırcık — 300 ₺'), 'satış kartı ⋯ "Teslim mesajı gönder": numara sorulup kaydedildi, mesaj "Siparişiniz teslim edildi"');
   // özel fiyat
   await p.evaluate(() => switchTab('tab-reports', true));
   const li = await p.evaluate(() => partyNames.customer.findIndex(x => x === 'Lezzet Catering'));
@@ -191,7 +191,6 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(ks && ks.branch === 'Çarşı', 'satış Çarşı şubesiyle kaydedildi');
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); switchTab('tab-sales', true); currentFilterMode = 'all'; applyFilters(); });
   check((await p.locator('#sales-list').innerText()).includes('· Çarşı'), 'satış kartında şube görünüyor');
-  check(await p.evaluate(() => marketSaleText(sales.find(x => x.branch === 'Çarşı')).includes('Merhaba Kor Ateş (Çarşı şubesi),')), 'fişte şube adı');
   await p.evaluate(() => { switchTab('tab-reports', true); openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')); });
   const st = await p.locator('#stmt-body').innerText();
   check(st.includes('Çarşı şubesi') && st.includes('Kalan Alacak'), 'tek cari hesap: ekstrede satış satırında şube adı');

@@ -79,9 +79,10 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(m.includes('Teslimat zamanını kısa süre içinde bildireceğiz'), 'saati bilinmeyen eski siparişte genel ifade');
   m = await msg({ time: '09:00', lines: [{ prod: 'Kıvırcık Marul', qty: 3, unit: '1 poşet · 10 adet', price: 200 }] }, '2026-11-30T10:00');
   check(m.includes('💰 Tahmini tutar: 600 ₺'), 'fiyatlı siparişte "Tahmini tutar: 600 ₺"');
+  // teslim mesajı: kullanıcının belirlediği metin (kalemler + kapanış)
+  const tes = (...ls) => [...ls, '', 'Emeğinize sağlık, bol kazançlar dileriz! 🙏', '', "📲 Yarınki akşam sevkiyatı için gece bile kolayca sipariş verebilirsiniz (Saat 16.00'ya kadar):", '', '👉 https://yesilhatantalya.com.tr/siparis', 'Yeşil Hat Antalya 🌿'].join('\n');
   m = await msg({ state: 'teslim' }, '2026-11-30T10:00');
-  const bal = await p.evaluate(() => customerBalance('Kor ateş'));
-  check(m.includes('Teslim edildi') && m.includes('3 poşet Kıvırcık Marul') && (bal > 0 ? m.includes('Toplam bakiye') && !m.includes('Bu teslimat') : !m.includes('bakiye')), `satışa bağlanmamış teslim: yalnız müşterinin toplam bakiyesi (${bal} ₺)`);
+  check(m === tes('✅ Siparişiniz teslim edildi · 30 Kasım', '🥬 3 poşet Kıvırcık Marul', '🥬 2 bağ Maydanoz'), 'satışa bağlanmamış teslim: sipariş kalemleri (tutarsız), bakiye yok → ' + JSON.stringify(m));
 
   console.log('2) Tekrar koruması');
   await paste(MSG);
@@ -116,25 +117,15 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(wa.strip.includes('teslim mesajını'), 'satışa çevirince altta "teslim mesajını gönderin" önerisi');
   await p.click('#market-wa .mk-send');
   const wu = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || ''));
-  check(wu.startsWith(wa.want) && wu.includes('Teslim edildi') && await p.locator('#wa-modal').isHidden(), 'öneriden "Gönder": siparişteki numarayla teslim mesajı açıldı → ' + wu.slice(0, 40));
+  check(wu.startsWith(wa.want) && wu.includes('✅ Siparişiniz teslim edildi') && wu.includes('🥬 3 poşet Kıvırcık — 420 ₺') && !wu.includes('bakiye') && await p.locator('#wa-modal').isHidden(), 'öneriden "Gönder": siparişteki numarayla teslim mesajı; 30 adet sipariş paketiyle "3 poşet" → ' + wu.slice(0, 40));
 
-  console.log('4b) Teslim mesajında bakiye');
-  const dm = () => p.evaluate(id => deliveredText(orders.find(x => x.id === id), new Date('2026-12-02T18:00')), o.id);
-  const sid = await p.evaluate(id => orders.find(x => x.id === id).saleId, o.id);
-  // satış ödenmemiş, müşterinin başka borcu yok
-  await p.evaluate(sid => { const s = sales.find(x => x.id === sid); sales.filter(x => fk(x.customer) === fk(s.customer) && x !== s).forEach(x => { x.paid = x.total; }); s.paid = 0; }, sid);
-  let t = await dm();
-  check(t.startsWith('✅ *Teslim edildi* · 2 Aralık') && /Bu teslimat: [\d.,]+ ₺/.test(t) && /Toplam bakiye/.test(t) && !t.includes('Önceki bakiye') && !t.includes('Ödenen'), 'ödenmedi, başka borç yok: bu teslimat + toplam bakiye');
-  // önceki borç 500 ₺ ve kısmi ödeme 100 ₺
-  await p.evaluate(sid => { const s = sales.find(x => x.id === sid); sales.push(normSale({ id: 'S_eski', date: '2026-11-20', customer: s.customer, items: [], total: 500, paid: 0 })); s.paid = 100; }, sid);
-  t = await dm();
-  const tot = await p.evaluate(sid => { const s = sales.find(x => x.id === sid); return round2(s.total - 100 + 500); }, sid);
-  check(t.includes('Önceki bakiye: 500 ₺') && t.includes('Ödenen: 100 ₺') && t.includes('*Toplam bakiye: ' + tot.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) + ' ₺*'), 'önceki 500 ₺ + kısmi ödeme 100 ₺: dört satır ve doğru toplam (' + tot + ' ₺)');
-  // hepsi ödendi
-  await p.evaluate(sid => { sales.forEach(x => { if (fk(x.customer) === fk(sales.find(y => y.id === sid).customer)) x.paid = x.total; }); }, sid);
-  t = await dm();
-  check(!t.includes('bakiye') && !t.includes('────') && t.includes('teşekkür ederiz'), 'nakit tahsil edildi, borç yok: bakiye bölümü yok');
-  await p.evaluate(() => { sales = sales.filter(x => x.id !== 'S_eski'); });
+  console.log('4b) Teslim mesajı');
+  let t = await p.evaluate(() => teslimText(normSale({ id: 'T1', date: '2026-12-11', customer: 'Deneme Lokanta', items: [{ prod: 'Düz marul', qty: 2, unit: 'poşet', price: 400, total: 800 }], total: 800 })));
+  check(t === tes('✅ Siparişiniz teslim edildi · 11 Aralık', '🥬 2 poşet Düz marul — 800 ₺'), 'örnek mesaj birebir');
+  t = await p.evaluate(() => teslimText(normSale({ id: 'T2', date: '2026-12-11', customer: 'Deneme Lokanta', items: [{ prod: 'Kıvırcık', qty: 25, unit: 'adet', price: 15 }, { prod: 'Maydanoz', qty: 1, unit: 'bağ', gift: true }] })));
+  check(t === tes('✅ Siparişiniz teslim edildi · 11 Aralık', '🥬 25 adet Kıvırcık — 375 ₺', '🥬 1 bağ Maydanoz — hediye'), 'birden çok kalem, hediye; siparişe bağlı olmayan adet olduğu gibi');
+  t = await p.evaluate(id => { setCustType('Pazar Deneme', 'pazarci'); const r = deliveredText({ ...orders.find(x => x.id === id), saleId: '', customer: 'Pazar Deneme' }, new Date('2026-12-02T18:00')); setCustType('Pazar Deneme', ''); return r; }, o.id);
+  check(t === '✅ Siparişiniz teslim edildi · 2 Aralık\n🥬 3 poşet Kıvırcık Marul\n🥬 2 bağ Maydanoz\n\nTeşekkür ederiz.', 'pazarcıya satışsız teslim: site ve işletme adı yok');
 
   console.log('5) Kalıcılık, yedek, silme');
   await p.reload({ waitUntil: 'networkidle' });

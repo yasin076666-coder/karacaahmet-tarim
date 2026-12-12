@@ -509,30 +509,29 @@ function deliveryLine(o, now) {
 }
 // Teslim mesajı (fiş biçimi). Müşterinin açık bakiyesi varsa altına önceki bakiye / bu teslimat / ödenen / toplam yazılır; yoksa bakiye bölümü olmaz.
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-function customerBalance(name) {   // tüm satışlardaki ödenmemiş tutar (rapordaki alacak hesabıyla aynı)
-  return round2(sales.filter(x => fk(x.customer) === fk(name)).reduce((t, x) => t + Math.max(0, x.total - (x.paid || 0)), 0));
-}
 // "1 poşet · 10 adet" → "poşet" (paket birimi)
 const unitWord = l => (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1];
 const linesText = o => o.lines.map(l => `${l.qty} ${unitWord(l) ? unitWord(l) + ' ' : '× '}${l.prod}`).join(', ');   // "5 poşet Kıvırcık Marul, …"
 const weekText = o => o.weekly.map(d => DAYS_TR[d]).join(', ');
+// Teslim mesajı: bağlı satış varsa satıştan (pazarcıya satış fişi), yoksa sipariş kalemleriyle
 function deliveredText(o, now = new Date()) {
   const sale = o.saleId && sales.find(x => x.id === o.saleId);
-  const lines = o.lines.map(l => `🥬 ${l.qty} ${unitWord(l) ? unitWord(l) + ' ' : '× '}${l.prod}` + (sale && o.lines.length === 1 ? ` — ${tlText(sale.total)}` : ''));
-  const out = [`✅ *Teslim edildi* · ${now.getDate()} ${MONTHS_TR[now.getMonth()]}`, ...lines];
-  const total = customerBalance(sale ? sale.customer : (o.customer || o.business));
-  if (total > 0) {
-    out.push('────────────');
-    if (sale) {
-      const rem = round2(Math.max(0, sale.total - (sale.paid || 0))), prev = round2(total - rem);
-      if (prev > 0) out.push(`Önceki bakiye: ${tlText(prev)}`);
-      out.push(`Bu teslimat: ${tlText(sale.total)}`);
-      if (sale.paid > 0) out.push(`Ödenen: ${tlText(sale.paid)}`);
-    }
-    out.push(`*Toplam bakiye: ${tlText(total)}*`);
-  }
-  out.push('', isMarket(o.customer || o.business) ? 'Teşekkür ederiz.' : 'Bizi tercih ettiğiniz için teşekkür ederiz. Yeşil Hat Antalya 🌿');
-  return out.join('\n');
+  return sale ? marketSaleText(sale) : teslimText(null, o, now);
+}
+// "Siparişiniz teslim edildi" (metin kullanıcının belirlediği gibi): satıştan kalem — tutar, satışsız siparişte sipariş kalemleri.
+// Siteden gelen siparişte adet, sipariş edilen paketle yazılır (20 adet → 2 poşet). Pazarcıya site/işletme adı gitmez.
+function teslimText(s, o, now = new Date()) {
+  const d = s ? new Date(s.date + 'T12:00') : now, n = v => (+v).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  const ol = s ? (orders.find(x => x.saleId === s.id) || {}).lines || [] : [];
+  const amt = i => {
+    const l = i.unit === 'adet' && ol.find(l => unitWord(l) && fk(orderLineToItem(l).prod) === fk(i.prod)), per = l ? orderLineToItem({ ...l, qty: 1 }).qty : 0;
+    return per > 1 && Number.isInteger(i.qty / per) ? `${n(i.qty / per)} ${unitWord(l)}` : `${n(i.qty)} ${i.unit}`;
+  };
+  return [`✅ Siparişiniz teslim edildi · ${d.getDate()} ${MONTHS_TR[d.getMonth()]}`,
+    ...(s ? s.items.map(i => `🥬 ${amt(i)} ${i.prod} — ${i.gift ? 'hediye' : tlText(i.total || round2(i.qty * i.price))}`)
+      : o.lines.map(l => { const it = orderLineToItem(l), w = unitWord(l); return `🥬 ${w ? n(l.qty) + ' ' + w : n(it.qty) + ' ' + it.unit} ${l.prod}`; })),
+    ...(isMarket(s ? s.customer : orderCust(o)) ? ['', 'Teşekkür ederiz.'] : ['', 'Emeğinize sağlık, bol kazançlar dileriz! 🙏', '',
+      "📲 Yarınki akşam sevkiyatı için gece bile kolayca sipariş verebilirsiniz (Saat 16.00'ya kadar):", '', '👉 https://yesilhatantalya.com.tr/siparis', 'Yeşil Hat Antalya 🌿'])].join('\n');
 }
 function orderConfirmText(o, now = new Date()) {
   const name = o.contact || o.business;
