@@ -33,6 +33,7 @@ function normOrder(o) {
     saleId: String(o.saleId || '').replace(/[^\w-]/g, ''),
     customer: String(o.customer || ''),
     ...(weekly.length ? { weekly } : {}),
+    ...(o.branch ? { branch: String(o.branch).slice(0, 60) } : {}),   // restoran şubesi (WhatsApp siparişi penceresinden)
     ...(/^\d{4}-\d{2}-\d{2}$/.test(o.deliver || '') ? { deliver: o.deliver } : {})   // düzenli siparişten oluşturulanın teslim günü
   };
 }
@@ -118,6 +119,64 @@ function matchOrderCustomer(o) {
 // Siparişin carisi: yapıştırırken eşleşen; siteden gelende kayıtlı telefon ya da aynı ad, yoksa işletme adı
 const orderCust = o => o.customer || matchOrderCustomer(o).name;
 
+// ---------- WhatsApp siparişi: WhatsApp'tan ya da telefonla gelen sipariş elle girilir; onay mesajı güncel site fiyatıyla (orderConfirmText) ----------
+let woCat = [], woQ = {}, woKey = '';
+function woCatLoad() {   // sitede yayındaki ürünler (cihazdaki son katalog; eski kopyada active yoksa hepsi)
+  let c = []; try { c = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
+  woCat = c.filter(p => p && p.name && p.active !== 0);
+}
+function openWaOrder() {
+  woQ = {}; woKey = ''; woCatLoad();
+  document.getElementById('wo-cust').value = '';
+  document.getElementById('wo-branch').value = '';
+  openModal('wo-modal'); woRender();
+  document.getElementById('wo-cust').focus();
+  if (window.firebase && firebase.apps.length && firebase.auth().currentUser) siteRefreshCache().then(() => { woCatLoad(); woRender(); });   // fiyat bugün değiştiyse
+}
+// Yazılan ad kayıtlı bir cariyse onun yazılışı (büyük/küçük harf farkı ayrı cari açmasın)
+function woName() {
+  const v = document.getElementById('wo-cust').value.trim();
+  return [...Object.values(getCust()).map(c => c.name), ...sales.map(s => s.customer)].find(x => x && fk(x) === fk(v)) || v;
+}
+function woDraft() {
+  const name = woName(), now = new Date();
+  return normOrder({ id: newId('O'), date: getTodayString(), time: pad(now.getHours()) + ':' + pad(now.getMinutes()), business: name, customer: name,
+    phone: getPhones()[fk(name)] || '', source: 'WhatsApp', branch: document.getElementById('wo-branch').value, state: 'yeni',
+    lines: woCat.filter(p => woQ[p.name] > 0).map(p => ({ prod: p.name, qty: woQ[p.name], unit: p.unit, price: p.price })) });
+}
+function woRender() {
+  const name = woName(), info = custInfo(name), bs = info.branches || [], sel = document.getElementById('wo-branch'), cur = sel.value;
+  sel.innerHTML = '<option value="">Şube seçin</option>' + bs.map(b => `<option>${esc(b)}</option>`).join('');
+  if (bs.includes(cur)) sel.value = cur;
+  document.getElementById('wo-branch-wrap').hidden = !bs.length;
+  // ürün satırları yalnız katalog ya da özel fiyat değişince yeniden çizilir: ad yazıp hemen "+"ya basınca dokunuş kaybolmasın
+  const sps = info.prices || {}, key = JSON.stringify([woCat, sps]);
+  if (key !== woKey) {
+    woKey = key;
+    document.getElementById('wo-prods').innerHTML = woCat.map((p, i) => {
+      const x = linePack({ prod: p.name, qty: 1, unit: p.unit, price: p.price }, sps), nm = esc(p.name);
+      return `<li class="bp-r wo-p"><div class="bp-rt"><b>${nm}</b><small>${esc(p.unit)} · ${x.pk ? tlText(x.pk) : 'fiyat yok'}${x.sp ? ' (özel fiyat)' : ''}</small></div>
+        <div class="wo-step"><button type="button" onclick="woStep(${i},-1)" aria-label="${nm} azalt">−</button><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${woQ[p.name] || ''}" aria-label="${nm} ${esc(x.w || 'adet')} sayısı" oninput="woSet(${i},this.value)"><button type="button" onclick="woStep(${i},1)" aria-label="${nm} artır">+</button></div></li>`;
+    }).join('') || '<li class="bp-r"><small>Site ürünleri bu telefona henüz gelmedi. İnternet varken Sipariş > Ürünler ve site fiyatları\'nı bir kez açın.</small></li>';
+  }
+  const o = woDraft(), why = !name ? 'Önce müşteriyi yazın' : !o.lines.length ? 'Önce ürün seçin' : '', btn = document.getElementById('wo-send');
+  document.getElementById('wo-prev').textContent = why ? '' : orderConfirmText(o);
+  btn.disabled = document.getElementById('wo-save').disabled = !!why;
+  btn.innerHTML = why || '<i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Kaydet ve gönder';
+}
+function woSet(i, v) { woQ[woCat[i].name] = Math.max(0, num(v)); woRender(); }
+function woStep(i, d) {
+  const p = woCat[i], q = Math.max(0, (woQ[p.name] || 0) + d);
+  woQ[p.name] = q; document.querySelectorAll('#wo-prods input')[i].value = q || '';
+  woRender();
+}
+// Kaydet (sipariş Açık listesine, teslim gününde Bugün'e düşer); send: onay mesajı WhatsApp'ta (numara yoksa sorulur)
+function woSave(send) {
+  const o = woDraft(); if (!o.customer || !o.lines.length) return;
+  orders.unshift(o); saveAll(); closeModal('wo-modal');
+  orderFilter = 'open'; renderOrders();
+  if (send) waTo(o.customer, orderConfirmText(o), () => { const t = getPhones()[fk(o.customer)]; if (!o.phone && t) { o.phone = t; saveAll(); renderOrders(); } });
+}
 // ---------- Yapıştırma penceresi ----------
 function openOrderPaste() {
   orderDraft = null;
@@ -202,7 +261,7 @@ function orderCard(o) {
     o.state !== 'iptal' && !sale ? mi(`setOrderState('${oid}','iptal')`, 'fa-solid fa-ban', 'İptal et') : '',
     mi(`deleteOrder('${oid}')`, 'fa-regular fa-trash-can', 'Sil', ' class="rc-del"')].join('');
   const who = o.customer || o.business, w = orderWhen(o), risk = orderOpen(o) && custRisk(who);
-  const meta = [o.btype && `<span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(o.btype)}</span>`, o.district && `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${esc(o.district)}</span>`,
+  const meta = [o.btype && `<span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(o.btype)}</span>`, o.district && `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${esc(o.district)}</span>`, o.branch && `<span><i class="fa-solid fa-store" aria-hidden="true"></i>${esc(o.branch)} şubesi</span>`,
     o.contact && `<span><i class="fa-regular fa-user" aria-hidden="true"></i>${esc(o.contact)}</span>`, w && `<span class="oc-when${w.late ? ' oc-late' : ''}"><i class="fa-solid fa-truck" aria-hidden="true"></i>${w.t}</span>`,
     o.weekly && `<span class="oc-weekly"><i class="fa-solid fa-repeat" aria-hidden="true"></i>Her hafta: ${weekText(o)}</span>`].filter(Boolean).join('');
   const saleLine = sale ? `<div class="oc-sale"><i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Satış ${formatMoney(sale.total)}, ${sale.paid >= sale.total ? 'tahsil edildi' : 'kalan ' + formatMoney(round2(sale.total - sale.paid))}</span></div>` : (o.saleId ? '<div class="oc-note">Bağlı satış silinmiş</div>' : '');
@@ -229,7 +288,7 @@ function renderOrders() {
     .sort((a, b) => ORDER_RANK[a.state] - ORDER_RANK[b.state] || b.date.localeCompare(a.date));
   list.innerHTML = shown.map(orderCard).join('');
   const empty = document.getElementById('orders-empty');
-  empty.textContent = !orders.length ? 'Henüz sipariş yok. Siteden gelen WhatsApp mesajını yukarıdaki düğmeyle ekleyin.' : q ? 'Aramaya uyan sipariş yok.' : 'Bu listede sipariş yok.';
+  empty.textContent = !orders.length ? 'Henüz sipariş yok. WhatsApp\'tan gelen siparişi yukarıdaki düğmelerle ekleyin.' : q ? 'Aramaya uyan sipariş yok.' : 'Bu listede sipariş yok.';
   empty.classList.toggle('hidden', shown.length > 0);
   orderChrome(open);
 }
@@ -375,7 +434,7 @@ function snoozeDue(key, days = custInfo(key).days ? 0 : 3) {
 function needText(name, c = {}) {
   if (isMarket(name)) return `Merhaba ${name}, ${c.market ? 'yarınki ' + c.market + ' pazarı' : 'pazar'} için marul ihtiyacınız var mı? 🌿\nSiparişinizi bu mesaja yazmanız yeterli.`;   // site/işletme bilgisi yok
   let cat = []; try { cat = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
-  const prices = cat.filter(p => p.price > 0).map(p => `${p.name} ${tlText(p.price)}`).join(', ');
+  const prices = cat.filter(p => p.price > 0 && p.active !== 0).map(p => `${p.name} ${tlText(p.price)}`).join(', ');
   return `Merhaba ${name}, ${c.market ? `yarın (${c.market}) için ` : ''}marul ihtiyacınız var mı? 🌿` + (prices ? `\nBugünün fiyatı: ${prices} (poşet).` : '') + `\nSipariş için bu mesaja yazmanız ya da yesilhatantalya.com.tr/siparis adresini kullanmanız yeterli.\n${getBiz() || 'Yeşil Hat Antalya'}`;
 }
 function askNeedWhatsApp(key) {
@@ -403,7 +462,7 @@ function stopWeekly(id) {
 function inviteList() {
   const tel = {}, app = {}, ph = getPhones();
   Object.keys(ph).forEach(k => { const t = waPhone(ph[k]); if (t) tel[t] = k; });
-  orders.forEach(o => [fk(o.customer || o.business), tel[waPhone(o.phone)]].forEach(k => { if (k && !(app[k] >= o.date)) app[k] = o.date; }));
+  orders.forEach(o => o.source !== 'WhatsApp' && [fk(o.customer || o.business), tel[waPhone(o.phone)]].forEach(k => { if (k && !(app[k] >= o.date)) app[k] = o.date; }));
   const since = toDateStr(new Date(Date.now() - 60 * 864e5)), vol = {};
   sales.forEach(s => { if (s.date >= since) vol[fk(s.customer)] = (vol[fk(s.customer)] || 0) + s.total; });
   return Object.entries(getCust()).filter(([, v]) => v.type === 'yemek' && v.name)
@@ -495,17 +554,15 @@ function deliveryDay(o) {
   if (PLANNED_DISTRICTS.some(x => fk(x) === fk(o.district)) || !o.time) return null;
   return nextDeliveryDay(o.date, o.time);
 }
+// Onay mesajındaki "🚚 Teslimat: …": "Yarın (Pazar) akşam sevkiyatında teslim edilecektir." (kullanıcının metni); tatil ya da cumartesi atlandıysa nedeni başta
 function deliveryLine(o, now) {
   const d = PLANNED_DISTRICTS.find(x => fk(x) === fk(o.district));
   if (d) return `${d} için sevkiyat gününü size ayrıca bildireceğiz.`;
-  if (!o.time) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
-  const { day, late, sat, hol, cut, half } = deliveryDay(o);
-  const today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = toDateStr(day), eve = half ? '' : ' akşam';
-  const why = hol ? hol + ' nedeniyle ' : sat ? 'Cumartesi teslimat olmadığı için ' : late ? 'Saat ' + saatEki(cut || DELIVERY_CUTOFF, 1) + ' sonra verildiği için ' : '';
-  if (when === today) return 'Bugün' + eve + ' teslim edilecek.';
-  if (when === tomorrow) return why + (sat && !hol ? 'yarın (pazar) akşam' : 'yarın' + eve) + ' teslim edilecek.';
-  if (when < today) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
-  return why + (hol ? tatilDate(when) : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()]) + (half ? '' : ' akşamı') + ' teslim edilecek.';
+  const r = deliveryDay(o), today = toDateStr(now), tomorrow = toDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), when = r && toDateStr(r.day);
+  if (!r || when < today) return 'Zamanını kısa süre içinde bildireceğiz.';
+  const why = r.hol ? r.hol + ' nedeniyle ' : r.sat ? 'Cumartesi sevkiyat olmadığı için ' : '', dn = DAYS_TR[r.day.getDay()];
+  const day = when === today ? 'Bugün' : when === tomorrow ? (why ? 'yarın' : 'Yarın') + ` (${dn})` : r.hol ? tatilDate(when) : dn;
+  return why + day + (r.half ? ' teslim edilecektir.' : ' akşam sevkiyatında teslim edilecektir.');
 }
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 // "1 poşet · 10 adet" → "poşet" (paket birimi)
@@ -537,15 +594,24 @@ function teslimText(s, o, now = new Date()) {
     ...borc, ...(isMarket(name) ? ['', 'Teşekkür ederiz.'] : ['', 'Emeğinize sağlık, bol kazançlar dileriz! 🙏', '',
       "📲 Yarınki akşam sevkiyatı için gece bile kolayca sipariş verebilirsiniz (Saat 16.00'ya kadar):", '', '👉 https://yesilhatantalya.com.tr/siparis', 'Yeşil Hat Antalya 🌿'])].join('\n');
 }
+// Sipariş alındı mesajı (metin kullanıcının belirlediği gibi; işletme/site adı yok, pazarcıya da aynı).
+// Fiyat satırları yalnız her kalemin fiyatı biliniyorsa; birden çok üründe her fiyatın yanında ürün adı.
+const POSS = { poşet: 'Poşeti', kasa: 'Kasası', bağ: 'Bağı', çuval: 'Çuvalı', paket: 'Paketi', koli: 'Kolisi', demet: 'Demeti', kg: 'Kilosu', adet: 'Adedi', tane: 'Tanesi' };
 function orderConfirmText(o, now = new Date()) {
-  const name = o.contact || o.business;
-  const items = linesText(o);
   if (o.state === 'teslim') return deliveredText(o, now);
-  const quote = orderEstimate(o), mk = isMarket(o.customer || o.business);
-  return [`✅ *Siparişiniz alındı*`, `Merhaba ${name}, teşekkür ederiz.`, '',
-    `🥬 ${items}`, quote ? `💰 Tahmini tutar: ${tlText(quote)}` : null, o.district ? `📍 Teslimat: ${o.district}` : null,
-    `🚚 ${deliveryLine(o, now)}`, o.weekly ? `🔁 Düzenli sipariş: her hafta ${weekText(o)}` : null, mk ? null : `🧾 Sipariş kodu: ${o.id.slice(0, 8)}`, '',
-    'Bir değişiklik olursa bu numaradan yazmanız yeterli.', mk ? null : 'Yeşil Hat Antalya 🌿'].filter(x => x !== null).join('\n');
+  const sps = custInfo(orderCust(o)).prices || {}, n = v => (+v).toLocaleString('tr-TR', { maximumFractionDigits: 2 }), lc = x => x.toLocaleLowerCase('tr-TR');
+  const rows = o.lines.map(l => ({ l, ...linePack(l, sps) })), many = rows.length > 1, priced = rows.length && rows.every(r => r.pk > 0);
+  return ['Merhaba, siparişiniz alınmıştır. ✅',
+    ...rows.map(r => `🥬 ${r.w ? n(r.l.qty) + ' ' + r.w : n(r.it.qty) + ' ' + r.it.unit} ${lc(r.l.prod)}` + (r.w && r.per ? ` (${n(r.l.qty * r.per)} adet)` : '')),
+    ...(priced ? rows.map(r => `💰 Güncel Fiyat${many ? ' (' + lc(r.l.prod) + ')' : ''}: ${POSS[lc(r.w || (r.per ? 'paket' : r.it.unit))] || 'Fiyatı'} ${tlText(r.pk)}` + (r.per ? ` (Adet ${tlText(round2(r.pk / r.per))})` : ''))
+      .concat(`🧾 Toplam Tutar: ${tlText(round2(rows.reduce((t, r) => t + r.l.qty * r.pk, 0)))}`) : []),
+    `🚚 Teslimat: ${deliveryLine(o, now)}`, o.weekly ? `🔁 Düzenli sipariş: her hafta ${weekText(o)}` : null,
+    'Bizi tercih ettiğiniz için teşekkür eder, bol kazançlar dileriz. 🌿'].filter(x => x !== null).join('\n');
+}
+// Sipariş satırının paket fiyatı: müşteriye özel fiyat (satış birimi başına) varsa ondan, yoksa talep anındaki paket fiyatı
+function linePack(l, sps) {
+  const it = orderLineToItem(l), one = orderLineToItem({ ...l, qty: 1 }), per = one.unit === 'adet' && one.qty > 1 ? one.qty : 0, sp = sps[fk(prodName(it.prod))];
+  return { it, w: unitWord(l), per, sp: sp > 0, pk: sp > 0 ? round2(sp * (per || 1)) : l.price || 0 };
 }
 // Satış formunu siparişten doldur. Fiyat: sitedeki günlük fiyat, yoksa o ürünün son satış fiyatı (kontrol edip Kaydet'e basılır).
 async function orderToSale(id) {
@@ -581,6 +647,7 @@ async function orderToSale(id) {
   }
   note._cur = cur; note.classList.toggle('hidden', !note.innerHTML);
   showSaleRisk();
+  if (o.branch) document.getElementById('sale-branch').value = o.branch;
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
 }
@@ -592,11 +659,6 @@ function bulkCampaign(o) {
 }
 // Talep anındaki tutar (sitede fiyat gösterildiyse): Σ paket × paket fiyatı
 function orderQuote(o) { return o.lines.length && o.lines.every(l => l.price > 0) ? round2(o.lines.reduce((t, l) => t + l.qty * l.price, 0)) : 0; }
-// Müşteriye yazılan tahmini tutar: özel fiyatlı üründe özel fiyat, diğerlerinde talep anındaki site fiyatı
-function orderEstimate(o) {
-  const q = orderQuote(o), sps = q ? custInfo(orderCust(o)).prices || {} : {};
-  return q && round2(o.lines.reduce((t, l) => { const it = orderLineToItem(l), sp = sps[fk(prodName(it.prod))]; return t + (sp > 0 ? it.qty * sp : l.qty * l.price); }, 0));
-}
 // Talep fiyatını satış birimine çevir: "1 poşet · 10 adet" → paket fiyatı / 10 (satır adede çevrildiği için)
 function orderItemPrice(l) { if (!(l.price > 0)) return 0; const per = (l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1]; return per ? round2(l.price / num(per.replace(',', '.'))) : l.price; }
 function useCurrentOrderPrices() {

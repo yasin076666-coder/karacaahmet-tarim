@@ -157,7 +157,10 @@
     <!-- SEKME: SİPARİŞLER (Yeşil Hat Antalya sitesinden gelen talepler) -->
     <div id="tab-orders" class="tab-content space-y-3 hidden">
       <div class="tab-h"><h2>Siparişler</h2><span class="tab-n" id="or-open-n"></span></div>
-      <button type="button" onclick="openOrderPaste()" class="or-paste-btn"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp siparişini yapıştır</button>
+      <div class="or-add">
+        <button type="button" onclick="openWaOrder()" class="or-paste-btn"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> WhatsApp siparişi</button>
+        <button type="button" onclick="openOrderPaste()" class="or-paste-btn or-paste-2"><i class="fa-regular fa-clipboard" aria-hidden="true"></i> Mesaj yapıştır</button>
+      </div>
       <div class="or-tools">
         <button type="button" onclick="openDayPrices()" class="or-tool"><i class="fa-solid fa-tags" aria-hidden="true"></i>Bugünün fiyatları</button>
         <button type="button" onclick="openSiteCatalog()" class="or-tool"><i class="fa-solid fa-store" aria-hidden="true"></i>Ürünler ve site fiyatları</button>
@@ -648,6 +651,20 @@
         <button type="button" onclick="closeModal('order-modal')" class="w-1/2 py-2 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
         <button type="button" id="order-save" onclick="saveOrderFromText()" class="w-1/2 py-2 text-white bg-slate-900 rounded-xl font-bold" disabled>Siparişi ekle</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: WHATSAPP SİPARİŞİ (orders.js openWaOrder): WhatsApp'tan/telefonla gelen sipariş; onay mesajı güncel site fiyatıyla -->
+  <div id="wo-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bp bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl overflow-y-auto max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="wo-title">
+      <div class="bp-h"><div class="min-w-0"><h3 id="wo-title">WhatsApp siparişi</h3><p>Müşteriyi ve ürünü seçin; onay mesajı güncel fiyatla hazırlanır.</p></div>
+        <button type="button" onclick="closeModal('wo-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <div><label for="wo-cust" class="bp-lbl">Müşteri</label>
+        <input id="wo-cust" class="pn-input bp-tel wo-cust" autocomplete="off" autocapitalize="words" placeholder="Müşteri adı" oninput="woRender()" onchange="woRender()"></div>
+      <div id="wo-branch-wrap" hidden><label for="wo-branch" class="bp-lbl">Şube</label><select id="wo-branch" class="bp-date" onchange="woRender()"></select></div>
+      <div><div class="bp-lbl" id="wo-prods-l">Ürün ve miktar</div><ul id="wo-prods" class="bp-plan wo-prods" aria-labelledby="wo-prods-l"></ul></div>
+      <div><div class="bp-lbl" id="wo-prev-l">Müşteriye gidecek mesaj</div><p id="wo-prev" class="wo-prev" aria-labelledby="wo-prev-l" aria-live="polite"></p></div>
+      <div class="bp-acts"><button type="button" id="wo-save" onclick="woSave()" class="pn-btn" disabled>Yalnız kaydet</button><button type="button" id="wo-send" onclick="woSave(1)" class="pn-btn pn-btn-main" disabled>Önce müşteriyi yazın</button></div>
     </div>
   </div>
 

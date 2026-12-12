@@ -170,7 +170,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(() => custPrice('Yeni Pazarcı', 'Kıvırcık') === 11 && custPrice('Yeni Müşteri X', 'Kıvırcık') === 15), 'yeni pazarcıya pazarcı fiyatı (11), yeni müşteriye müşteri fiyatı (15) önerilir');
   check(await p.evaluate(() => !marketSaleText(sales.find(s => s.customer === 'Lezzet Catering')).includes('Pazar') && marketSaleText(sales.find(s => s.customer === 'Lezzet Catering')).includes('Yeşil Hat Antalya')), 'pazarcı olmayan müşteride işletme adı duruyor');
   const oc = await p.evaluate(() => orderConfirmText(normOrder({ id: 'P1abcdef', business: 'Pazar Hasan', customer: 'Pazar Hasan', date: getTodayString(), time: '10:00', state: 'yeni', lines: [{ prod: 'Kıvırcık', qty: 2, unit: '' }] })));
-  check(oc.includes('Siparişiniz alındı') && !oc.includes('Yeşil Hat') && !oc.includes('Sipariş kodu'), 'pazarcıya sipariş mesajı site bilgisi olmadan');
+  check(oc.startsWith('Merhaba, siparişiniz alınmıştır. ✅') && !oc.includes('Yeşil Hat') && !oc.includes('yesilhat'), 'pazarcıya sipariş mesajı site bilgisi olmadan');
   console.log('8) Restoran şubeleri');
   await p.evaluate(() => { localStorage.removeItem('tp_biz'); sales.unshift(normSale({ id: 'SKOR1', date: getTodayString(), customer: 'Kor Ateş', items: [{ prod: 'Kıvırcık', qty: 5, unit: 'adet', price: 15, total: 75 }], total: 75, paid: 0, payments: [] })); saveAll(); applyFilters(); switchTab('tab-reports', true); });
   await p.evaluate(() => openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')));

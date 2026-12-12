@@ -107,7 +107,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.click('#tt-save');
   check((await p.locator('#tt-msg').innerText()).includes('Telefona kaydedildi') && (await p.locator('#tt-list').innerText()).includes('Test Tatili'), 'girişsiz: telefona kaydedildi, listede');
   const dl = await p.evaluate(() => { const o = { date: '2026-12-03', time: '14:00', district: 'Kepez' }; return [toDateStr(deliveryDay(o).day), deliveryLine(o, new Date('2026-12-03T14:00')), deliveryLine({ date: '2026-12-03', time: '12:30', district: 'Kepez' }, new Date('2026-12-03T12:30'))]; });
-  check(dl[0] === '2026-12-06' && dl[1] === 'Test Tatili nedeniyle 6 Aralık Pazar akşamı teslim edilecek.' && dl[2] === 'Bugün teslim edilecek.', 'teslim günü tatili atlıyor; yarım günde "akşam" yok → ' + dl.slice(1).join(' | '));
+  check(dl[0] === '2026-12-06' && dl[1] === 'Test Tatili nedeniyle 6 Aralık Pazar akşam sevkiyatında teslim edilecektir.' && dl[2] === 'Bugün teslim edilecektir.', 'teslim günü tatili atlıyor; yarım günde "akşam" yok → ' + dl.slice(1).join(' | '));
   const tc = await p.locator('#today-card').innerText();
   check(tc.includes('Yarın yarım gün (Test Tatili): saat 13.00’e kadar') && tc.includes('Test Tatili duyurusunu müşterilere gönderin'), 'Bugün yapılacaklar: yarın yarım gün + duyuru hatırlatması');
   await p.locator('#tt-list button', { hasText: 'Duyur' }).click();

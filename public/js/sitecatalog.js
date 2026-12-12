@@ -196,7 +196,7 @@ async function siteDeleteProduct() {
 // Son okunan katalog cihazda saklanır; sipariş satışa çevrilince fiyat buradan gelir (internet yoksa da).
 function siteCacheSave(cat) {
   try {
-    localStorage.setItem('tp_sitecat', JSON.stringify((cat.products || []).map(p => ({ name: p.name, unit: p.unit, price: p.price }))));
+    localStorage.setItem('tp_sitecat', JSON.stringify((cat.products || []).map(p => ({ name: p.name, unit: p.unit, price: p.price, active: p.active === 0 || p.active === false ? 0 : 1 }))));   // active: sitede gösterilir mi (site/cloud.js ile aynı)
     localStorage.setItem('tp_sitecamps', JSON.stringify(cat.campaigns || []));   // toplu sipariş indirimi için
   } catch (e) {}
 }

@@ -6,7 +6,7 @@
   box.className = 'fixed z-[70] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden hidden';
   document.body.appendChild(box);
   let cur = null, list = [];
-  const kindOf = el => el.id === 'sale-customer' ? 'customer' : el.id === 'purchase-supplier' ? 'supplier' : (el.classList && el.classList.contains('row-prod')) ? 'product' : null;
+  const kindOf = el => el.id === 'sale-customer' || el.id === 'wo-cust' ? 'customer' : el.id === 'purchase-supplier' ? 'supplier' : (el.classList && el.classList.contains('row-prod')) ? 'product' : null;
 
   function names(kind) {
     const m = {};
