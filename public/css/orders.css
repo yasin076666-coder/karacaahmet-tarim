@@ -613,11 +613,16 @@ body:not([data-tab="tab-home"]) main{margin-top:12px}
 .or-paste-2 i{color:var(--k-pos);font-size:18px}
 /* WhatsApp siparişi penceresi */
 .wo-cust{font-size:17px;font-variant-numeric:normal}
+.wo-cust,.wo-msg{margin-top:0}   /* etiketle aynı kutuda: odak çerçevesi etiketin üstüne binmesin */
 .wo-prods .bp-r{align-items:center}
 .wo-step{flex-shrink:0;display:flex;align-items:center;gap:4px}
 .wo-step button{width:44px;height:44px;border-radius:12px;background:var(--k-bg);color:var(--k-ink);font-size:22px;font-weight:600;line-height:1}
 .wo-step button:active{background:var(--k-seg)}
 .wo-step button:focus-visible,.wo-step input:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}
 .wo-step input{width:52px;height:44px;border:1px solid var(--k-line);border-radius:12px;background:var(--k-soft);text-align:center;font-size:18px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums}
+.wo-msg{display:block;height:auto;min-height:64px;padding:10px 12px;font-size:16px;line-height:1.4;resize:none}
+.wo-hint{margin:6px 0 0}
+.wo-hint:empty{display:none}
+.or-to-wa{width:100%;margin-top:10px;height:auto;min-height:48px;white-space:normal;line-height:1.25}
 .wo-prev{margin:0;padding:12px 14px;border-radius:16px;background:var(--k-pos-bg);color:var(--k-text);font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .wo-prev:empty::before{content:'Müşteriyi ve ürünü seçince mesaj burada görünür.';color:var(--k-muted)}

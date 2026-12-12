@@ -291,6 +291,53 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.fill('#wa-tel', '0533 111 22 44'); await p.click('#wa-save');
   const wu3 = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || '')), wo2 = await p.evaluate(() => orders[0]);
   check(wu3.startsWith('https://wa.me/905331112244?text=Merhaba, siparişiniz alınmıştır.') && wo2.customer === 'Yeni Kebapçı' && wo2.phone === '0533 111 22 44' && !wo2.branch, 'numara cariye ve siparişe kaydedildi, WhatsApp açıldı');
+
+  console.log('10) Kısa WhatsApp mesajı (2 poşet / 2 poşet kıvırcık / 20 düz)');
+  const rd = await p.evaluate(() => {
+    woCatLoad();
+    const show = r => (r.q ? Object.entries(r.q).map(([k, v]) => v + ' ' + k).join(' + ') : '-') + (r.guess ? ' ?' : '');
+    return Object.fromEntries([['Deneme Döner', '2 poşet marul alabilir miyiz\nTeşekkürler'], ['Deneme Döner', '2 poşet kıvırcık'], ['Deneme Döner', '20 düz'], ['Yeni Kebapçı', '2 poşet'],
+      ['', '2 poşet marul'], ['Deneme Döner', 'kıvırcık 3 poşet, 1 düz'], ['Deneme Döner', '2 poşet kıvırcık 1 poşet marul'], ['Deneme Döner', 'iki poşet kıvırcık'],
+      ['Deneme Döner', '2 poşet kıvırcık 500 lira'], ['Deneme Döner', '2 poşet maydanoz'], ['Deneme Döner', 'merhaba'], ['Deneme Döner', '2 kasa'], ['Deneme Döner', '15 kıvırcık'],
+      ['Deneme Döner', '[12.12.2026 21:35] Deneme: 3x kıvırcık']]
+      .map(([c, m]) => [c + '|' + m, show(waMsgRead(m, c))]));
+  });
+  const rdx = (k, v, why) => check(rd[k] === v, `${why}: ${JSON.stringify(k.split('|')[1])} → ${rd[k]}`);
+  rdx('Deneme Döner|2 poşet marul alabilir miyiz\nTeşekkürler', '2 Kıvırcık Marul ?', 'yalnız "marul": müşterinin her zamanki ürünü');
+  rdx('Deneme Döner|2 poşet kıvırcık', '2 Kıvırcık Marul', 'ürünlü mesaj');
+  rdx('Deneme Döner|20 düz', '2 Düz marul', 'birimsiz 20 = 20 adet = 2 poşet');
+  rdx('Yeni Kebapçı|2 poşet', '2 Düz marul ?', 'ürünsüz: düz alan müşteride Düz marul');
+  rdx('|2 poşet marul', '2 Kıvırcık Marul ?', 'geçmişi olmayan müşteride ilk ürün');
+  rdx('Deneme Döner|kıvırcık 3 poşet, 1 düz', '3 Kıvırcık Marul + 1 Düz marul', 'iki ürün, ürün önce yazılmış');
+  rdx('Deneme Döner|2 poşet kıvırcık 1 poşet marul', '2 Kıvırcık Marul + 1 Düz marul ?', 'kıvırcık ayrıca yazılmışsa "marul" öbür marul');
+  rdx('Deneme Döner|iki poşet kıvırcık', '2 Kıvırcık Marul', 'yazıyla sayı');
+  rdx('Deneme Döner|2 poşet kıvırcık 500 lira', '2 Kıvırcık Marul', 'fiyat miktar sayılmıyor');
+  rdx('Deneme Döner|2 poşet maydanoz', '-', 'sitede gizli ürün eklenmiyor');
+  rdx('Deneme Döner|merhaba', '-', 'miktarsız mesaj');
+  rdx('Deneme Döner|2 kasa', '-', 'ürünsüz başka birim tahmin edilmiyor');
+  rdx('Deneme Döner|15 kıvırcık', '1.5 Kıvırcık Marul', '15 adet = 1,5 poşet');
+  rdx('Deneme Döner|[12.12.2026 21:35] Deneme: 3x kıvırcık', '3 Kıvırcık Marul', 'WhatsApp kopyasındaki "[saat] Ad:" ve "3x"');
+  check(await p.evaluate(() => waMsgRead('2 poşet maydanoz', 'Deneme Döner').note === 'Sitede yok, eklenmedi: Maydanoz.'), 'notta "Sitede yok, eklenmedi: Maydanoz."');
+  await p.evaluate(() => openWaOrder());
+  await p.fill('#wo-cust', 'Deneme Döner'); await p.locator('#wo-cust').evaluate(e => e.blur());
+  await p.fill('#wo-msg', '2 poşet marul alabilir miyiz\nTeşekkürler');
+  const ins = () => p.evaluate(() => [...document.querySelectorAll('#wo-prods input')].map(e => e.value).join('|'));
+  check(await ins() === '2|' && (await p.locator('#wo-hint').innerText()).includes('her zamanki ürünü Kıvırcık Marul') && (await p.locator('#wo-prev').innerText()).includes('🥬 2 poşet kıvırcık marul (20 adet)'), 'pencerede mesaj yazılınca miktar, not ve önizleme doldu');
+  await p.fill('#wo-msg', '20 düz');
+  check(await ins() === '|2' && await p.locator('#wo-hint').isHidden(), '"20 düz": 2 poşet düz marul, not yok');
+  await p.evaluate(() => closeModal('wo-modal'));
+  await paste('2 poşet');
+  check(await p.locator('.or-to-wa').isVisible() && (await p.locator('#order-preview').innerText()).includes('kısa bir WhatsApp mesajı') && await p.locator('#order-save').isDisabled(), '"Mesaj yapıştır"a kısa mesaj: "WhatsApp siparişi olarak aç" önerisi');
+  await p.click('.or-to-wa');
+  check(await p.locator('#wo-modal').isVisible() && await p.locator('#order-modal').isHidden() && await p.inputValue('#wo-msg') === '2 poşet' && await ins() === '2|', 'yönlendirince mesaj pencerede, müşterisizken ilk ürün');
+  await p.fill('#wo-cust', 'Yeni Kebapçı'); await p.locator('#wo-cust').evaluate(e => e.blur());
+  check(await ins() === '|2' && (await p.locator('#wo-hint').innerText()).includes('her zamanki ürünü Düz marul'), 'müşteri yazılınca ürün yeniden tahmin edildi (Düz marul)');
+  await p.click('#wo-send');
+  const wo3 = await p.evaluate(() => orders[0]), wu4 = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || ''));
+  check(wo3.customer === 'Yeni Kebapçı' && wo3.lines.length === 1 && wo3.lines[0].prod === 'Düz marul' && wo3.lines[0].qty === 2 && wu4.includes('🥬 2 poşet düz marul (20 adet)'), 'kaydedildi ve mesaj gönderildi: 2 poşet düz marul');
+  await paste('merhaba nasılsın');
+  check(await p.locator('.or-to-wa').count() === 0 && (await p.locator('#order-preview').innerText()).includes('bulunamadı'), 'sipariş olmayan metinde öneri yok, eski uyarı');
+  await p.evaluate(() => closeModal('order-modal'));
   check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

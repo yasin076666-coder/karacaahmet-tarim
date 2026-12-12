@@ -662,6 +662,9 @@
       <div><label for="wo-cust" class="bp-lbl">Müşteri</label>
         <input id="wo-cust" class="pn-input bp-tel wo-cust" autocomplete="off" autocapitalize="words" placeholder="Müşteri adı" oninput="woRender()" onchange="woRender()"></div>
       <div id="wo-branch-wrap" hidden><label for="wo-branch" class="bp-lbl">Şube</label><select id="wo-branch" class="bp-date" onchange="woRender()"></select></div>
+      <div><label for="wo-msg" class="bp-lbl">Müşterinin mesajı <span>(isteğe bağlı)</span></label>
+        <textarea id="wo-msg" rows="2" class="pn-input bp-tel wo-msg" placeholder="Yapıştırın ya da yazın: 2 poşet kıvırcık, 20 düz" oninput="woMsg()"></textarea>
+        <p id="wo-hint" class="bp-note wo-hint" aria-live="polite"></p></div>
       <div><div class="bp-lbl" id="wo-prods-l">Ürün ve miktar</div><ul id="wo-prods" class="bp-plan wo-prods" aria-labelledby="wo-prods-l"></ul></div>
       <div><div class="bp-lbl" id="wo-prev-l">Müşteriye gidecek mesaj</div><p id="wo-prev" class="wo-prev" aria-labelledby="wo-prev-l" aria-live="polite"></p></div>
       <div class="bp-acts"><button type="button" id="wo-save" onclick="woSave()" class="pn-btn" disabled>Yalnız kaydet</button><button type="button" id="wo-send" onclick="woSave(1)" class="pn-btn pn-btn-main" disabled>Önce müşteriyi yazın</button></div>

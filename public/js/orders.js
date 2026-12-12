@@ -120,16 +120,17 @@ function matchOrderCustomer(o) {
 const orderCust = o => o.customer || matchOrderCustomer(o).name;
 
 // ---------- WhatsApp siparişi: WhatsApp'tan ya da telefonla gelen sipariş elle girilir; onay mesajı güncel site fiyatıyla (orderConfirmText) ----------
-let woCat = [], woQ = {}, woKey = '';
+let woCat = [], woQ = {}, woKey = '', woGuess = null;   // woGuess: mesajda ürün yazılmayınca tahmin yapılan müşteri (müşteri değişince mesaj yeniden okunur)
 function woCatLoad() {   // sitede yayındaki ürünler (cihazdaki son katalog; eski kopyada active yoksa hepsi)
   let c = []; try { c = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
   woCat = c.filter(p => p && p.name && p.active !== 0);
 }
-function openWaOrder() {
-  woQ = {}; woKey = ''; woCatLoad();
+function openWaOrder(msg = '') {
+  woQ = {}; woKey = ''; woGuess = null; woCatLoad();
   document.getElementById('wo-cust').value = '';
   document.getElementById('wo-branch').value = '';
-  openModal('wo-modal'); woRender();
+  document.getElementById('wo-msg').value = msg;
+  openModal('wo-modal'); woMsg();
   document.getElementById('wo-cust').focus();
   if (window.firebase && firebase.apps.length && firebase.auth().currentUser) siteRefreshCache().then(() => { woCatLoad(); woRender(); });   // fiyat bugün değiştiyse
 }
@@ -145,6 +146,7 @@ function woDraft() {
     lines: woCat.filter(p => woQ[p.name] > 0).map(p => ({ prod: p.name, qty: woQ[p.name], unit: p.unit, price: p.price })) });
 }
 function woRender() {
+  if (woGuess !== null && woGuess !== fk(woName())) return woMsg();
   const name = woName(), info = custInfo(name), bs = info.branches || [], sel = document.getElementById('wo-branch'), cur = sel.value;
   sel.innerHTML = '<option value="">Şube seçin</option>' + bs.map(b => `<option>${esc(b)}</option>`).join('');
   if (bs.includes(cur)) sel.value = cur;
@@ -163,6 +165,79 @@ function woRender() {
   document.getElementById('wo-prev').textContent = why ? '' : orderConfirmText(o);
   btn.disabled = document.getElementById('wo-save').disabled = !!why;
   btn.innerHTML = why || '<i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Kaydet ve gönder';
+}
+// Müşterinin mesajı yazılınca/yapıştırılınca miktarlar mesajdan gelir
+function woMsg() {
+  const name = woName(), r = waMsgRead(document.getElementById('wo-msg').value, name);
+  woGuess = r.guess ? fk(name) : null;
+  if (r.q) { woQ = r.q; document.querySelectorAll('#wo-prods input').forEach((e, i) => { e.value = (woCat[i] && woQ[woCat[i].name]) || ''; }); }
+  document.getElementById('wo-hint').textContent = r.note;
+  woRender();
+}
+// Kısa WhatsApp mesajı → { q: {site ürünü: paket}, guess, note }: "2 poşet", "2 poşet kıvırcık", "20 düz", "kıvırcık 3 poşet, 1 düz".
+// Birim yazılmamışsa paketteki adetten (10) az sayı paket, fazlası adet ("20 düz" = 2 poşet). Ürün yazılmamışsa müşterinin
+// her zamanki ürünü; yalnız "marul" yazılmışsa her zamanki marulu (mesajda kıvırcık ayrıca yazılmışsa öbür marul).
+const WA_SUF = ['', 'u', 'i', 'e', 'a', 'de', 'da', 'den', 'dan', 'te', 'ta', 'ten', 'tan', 'ler', 'lar', 'leri', 'lari', 'ye', 'ya', 'yi', 'yu', 'si', 'su', 'lik', 'luk'];
+const waWord = (w, k) => [k, k.replace(/k$/, 'g')].some(b => w.startsWith(b) && WA_SUF.includes(w.slice(b.length)));   // ek almış hali: kıvırcığı, düzden
+function waMsgRead(text, name) {
+  const raw = String(text || '').trim();
+  if (!raw) return { q: null, guess: false, note: '' };
+  // ürün sözlüğü: sitede yayındakiler; sitede gizli ya da yalnız defterde olan ürünler "yok" diye bildirilsin, tahmin edilmesin
+  const key = n => asstFold(n).split(' ').find(w => w && w !== 'marul') || 'marul', voc = new Map();
+  const add = (n, p) => { const k = key(n); if (k !== 'marul' && !voc.has(k)) voc.set(k, p ? { p } : { miss: n.trim() }); };
+  let all = []; try { all = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
+  woCat.forEach(p => add(p.name, p)); all.forEach(p => p && p.name && add(p.name));
+  [...sales, ...purchases].forEach(r => r.items.forEach(i => i.prod && add(prodName(i.prod))));
+  const prodOf = w => { for (const [k, v] of voc) if (waWord(w, k)) return v; for (const [k, v] of voc) if (w.length >= 4 && k.startsWith(w)) return v; return null; };
+  const toks = asstNormalize(raw.replace(/^\s*\[[^\]]*\]\s*[^:\n]{0,40}:\s*/gm, ' ')   // WhatsApp'tan "[saat] Ad: mesaj" diye kopyalanmışsa
+    .replace(/(\d)\s*[x×*](?!\p{L})/gu, '$1 ').replace(/(\d)(?=\p{L})/gu, '$1 ').replace(/(\p{L})(?=\d)/gu, '$1 ')).split(' ').map(w => asstFold(w).replace(/'/g, ''));
+  const PCS = ['adet', 'tane'], PKG = ['poset', 'torba', 'paket', 'kasa', 'koli', 'bag', 'demet', 'cuval', 'kg', 'kilo'], items = [];
+  let cur = {};
+  const done = () => { if (cur.q > 0 && (cur.u || cur.m)) items.push(cur); cur = {}; };
+  toks.forEach((w, i) => {
+    if (/^\d+(?:\.\d+)?$/.test(w)) {
+      if (/^(lira|tl|@)$/.test(toks[i + 1] || '') || /^(lira|tl|saat)$/.test(toks[i - 1] || '')) return;   // fiyat ya da saat
+      if (cur.q) done();
+      cur.q = +w; return;
+    }
+    const u = PCS.some(k => waWord(w, k)) ? 'adet' : PKG.find(k => waWord(w, k));
+    if (u) { cur.u = u; return; }
+    const m = waWord(w, 'marul') ? 'marul' : prodOf(w);
+    if (!m) return;
+    if (m === 'marul') { if (!cur.m) cur.m = m; return; }
+    if (cur.m && cur.m !== 'marul' && cur.m !== m) done();   // "kıvırcık 2 poşet düz 1 poşet": yeni ürün yeni kalem
+    cur.m = m;
+  });
+  done();
+  const usual = woUsual(name), named = new Set(items.map(x => x.m && x.m.p).filter(Boolean)), q = {}, miss = [], guessed = [];
+  items.forEach(x => {
+    if (x.m && x.m.miss) return miss.push(x.m.miss);
+    let p = x.m && x.m.p;
+    if (!p) {
+      if (x.u && !['poset', 'torba', 'paket', 'adet'].includes(x.u)) return;   // "2 bağ": ürünsüz başka birim tahmin edilmez
+      const lettuce = woCat.filter(c => / marul|^marul/.test(asstFold(c.name)) && !named.has(c));
+      p = (x.m === 'marul' ? (lettuce.includes(usual) ? usual : lettuce[0]) : null) || usual || woCat[0];
+      if (!p) return;
+      if (!guessed.includes(p.name)) guessed.push(p.name);
+    }
+    const per = linePack({ prod: p.name, qty: 1, unit: p.unit, price: p.price }, {}).per;
+    q[p.name] = round2((q[p.name] || 0) + ((x.u === 'adet' || (!x.u && per && x.q >= per)) && per ? x.q / per : x.q));
+  });
+  const has = Object.keys(q).length, note = [
+    guessed.length ? `Ürün tam yazılmamış; ${usual && guessed.includes(usual.name) ? 'her zamanki ürünü ' : ''}${guessed.join(', ')} seçildi.` : '',
+    miss.length ? `Sitede yok, eklenmedi: ${[...new Set(miss)].join(', ')}.` : '',
+    !has && !miss.length ? 'Mesajda miktar bulunamadı; aşağıdan seçin.' : ''].filter(Boolean).join(' ');
+  return { q: has ? q : null, guess: guessed.length > 0, note };
+}
+// Müşterinin her zamanki ürünü: son 5 satış/siparişinde en sık geçen site ürünü (eşitlikte en yenisi)
+function woUsual(name) {
+  const k = fk(name || ''); if (!k) return null;
+  const dn = woCat.map(c => fk(orderProdName(c.name))), site = n => woCat.find((c, i) => fk(c.name) === fk(n) || dn[i] === fk(prodName(n)));
+  const recs = [...orders.filter(o => o.state !== 'iptal' && fk(orderCust(o)) === k).map(o => ({ d: o.date, ps: o.lines.map(l => l.prod) })),
+    ...sales.filter(s => fk(s.customer) === k).map(s => ({ d: s.date, ps: s.items.filter(i => !i.gift).map(i => i.prod) }))]
+    .sort((a, b) => b.d.localeCompare(a.d)).slice(0, 5), cnt = new Map();
+  recs.forEach(r => new Set(r.ps.map(site).filter(Boolean)).forEach(p => cnt.set(p, (cnt.get(p) || 0) + 1)));
+  return ([...cnt].sort((a, b) => b[1] - a[1])[0] || [])[0] || null;
 }
 function woSet(i, v) { woQ[woCat[i].name] = Math.max(0, num(v)); woRender(); }
 function woStep(i, d) {
@@ -205,6 +280,7 @@ function previewOrder() {
   orderDraft = null; btn.disabled = true;
   if (!text.trim()) return document.getElementById('order-preview').classList.add('hidden');
   const { order, problems } = parseOrderText(text);
+  if (problems.length && !order.id) { woCatLoad(); if (waMsgRead(text, '').q) return showOrderPreview('<span class="or-warn">Bu kısa bir WhatsApp mesajı; siteden gelen sipariş değil.</span><button type="button" class="pn-btn pn-btn-main or-to-wa" onclick="closeModal(\'order-modal\');openWaOrder(document.getElementById(\'order-text\').value)"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>WhatsApp siparişi olarak aç</button>'); }
   if (problems.length) return showOrderPreview(`<span class="or-warn">Bu mesajda ${problems.join(', ')} bulunamadı. Siteden gelen mesajın tamamını kopyalayın.</span>`);
   const dup = orders.find(x => x.id === order.id);
   if (dup) return showOrderPreview(`<span class="or-warn">Bu sipariş zaten ekli: <b>${esc(dup.business)}</b> · ${formatDate(dup.date)} · ${ORDER_STATES[dup.state]}</span>`);
