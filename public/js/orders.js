@@ -507,7 +507,6 @@ function deliveryLine(o, now) {
   if (when < today) return 'Teslimat zamanını kısa süre içinde bildireceğiz.';
   return why + (hol ? tatilDate(when) : ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'][day.getDay()]) + (half ? '' : ' akşamı') + ' teslim edilecek.';
 }
-// Teslim mesajı (fiş biçimi). Müşterinin açık bakiyesi varsa altına önceki bakiye / bu teslimat / ödenen / toplam yazılır; yoksa bakiye bölümü olmaz.
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 // "1 poşet · 10 adet" → "poşet" (paket birimi)
 const unitWord = l => (l.unit.match(/^\s*1\s+([^\s·(]+)/) || [])[1];
