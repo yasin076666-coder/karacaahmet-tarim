@@ -624,5 +624,9 @@ body:not([data-tab="tab-home"]) main{margin-top:12px}
 .wo-hint{margin:6px 0 0}
 .wo-hint:empty{display:none}
 .or-to-wa{width:100%;margin-top:10px;height:auto;min-height:48px;white-space:normal;line-height:1.25}
+.wo-p{flex-wrap:wrap}
+.wo-price{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--k-muted);white-space:nowrap}
+.wo-price input{width:88px;height:44px;border:1px solid var(--k-line);border-radius:12px;background:var(--k-soft);padding:0 10px;font-size:17px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums}
+.wo-price input:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}
 .wo-prev{margin:0;padding:12px 14px;border-radius:16px;background:var(--k-pos-bg);color:var(--k-text);font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .wo-prev:empty::before{content:'Müşteriyi ve ürünü seçince mesaj burada görünür.';color:var(--k-muted)}

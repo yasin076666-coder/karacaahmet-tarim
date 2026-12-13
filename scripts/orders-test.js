@@ -321,7 +321,7 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => openWaOrder());
   await p.fill('#wo-cust', 'Deneme Döner'); await p.locator('#wo-cust').evaluate(e => e.blur());
   await p.fill('#wo-msg', '2 poşet marul alabilir miyiz\nTeşekkürler');
-  const ins = () => p.evaluate(() => [...document.querySelectorAll('#wo-prods input')].map(e => e.value).join('|'));
+  const ins = () => p.evaluate(() => [...document.querySelectorAll('#wo-prods .wo-step input')].map(e => e.value).join('|'));
   check(await ins() === '2|' && (await p.locator('#wo-hint').innerText()).includes('her zamanki ürünü Kıvırcık Marul') && (await p.locator('#wo-prev').innerText()).includes('🥬 2 poşet kıvırcık marul (20 adet)'), 'pencerede mesaj yazılınca miktar, not ve önizleme doldu');
   await p.fill('#wo-msg', '20 düz');
   check(await ins() === '|2' && await p.locator('#wo-hint').isHidden(), '"20 düz": 2 poşet düz marul, not yok');
@@ -338,6 +338,34 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await paste('merhaba nasılsın');
   check(await p.locator('.or-to-wa').count() === 0 && (await p.locator('#order-preview').innerText()).includes('bulunamadı'), 'sipariş olmayan metinde öneri yok, eski uyarı');
   await p.evaluate(() => closeModal('order-modal'));
+
+  console.log('11) Pazarcı siparişinde fiyat (yemek şirketi ve müşteride site fiyatı)');
+  await p.evaluate(() => {
+    setCustInfo('Deneme Pazarcı', { type: 'pazarci' }); setPhone('Deneme Pazarcı', '0532 700 00 11');
+    sales.unshift(normSale({ id: 'PZ1', date: getTodayString(), customer: 'Deneme Pazarcı', items: [{ prod: 'Kıvırcık', qty: 50, unit: 'adet', price: 12, total: 600 }], total: 600, paid: 600, payments: [] }));
+    saveAll(); openWaOrder();
+  });
+  await p.fill('#wo-cust', 'Deneme Pazarcı'); await p.locator('#wo-cust').evaluate(e => e.blur());
+  const pz = await p.evaluate(() => ({ n: document.querySelectorAll('#wo-prods .wo-price').length, v: [...document.querySelectorAll('#wo-prods .wo-price input')].map(e => e.value),
+    dz: custPrice('Deneme Pazarcı', orderProdName('Düz marul')), sub: [...document.querySelectorAll('#wo-prods .bp-rt small')].map(e => e.textContent) }));
+  check(pz.n === 2 && pz.v[0] === '12' && pz.v[1] === String(pz.dz || '') && pz.sub[0] === '1 poşet · 10 adet · 120 ₺' && !pz.sub.join().includes('500'), 'pazarcıda her ürüne "Adet fiyatı" kutusu, son pazarcı fiyatıyla dolu (12 ₺ → poşet 120 ₺); site fiyatı yok → ' + JSON.stringify(pz));
+  await p.fill('#wo-msg', '20 kıvırcık');
+  check(await ins() === '2|' && (await p.locator('#wo-prev').innerText()).includes('🥬 2 poşet kıvırcık marul (20 adet)\n💰 Güncel Fiyat: Poşeti 120 ₺ (Adet 12 ₺)\n🧾 Toplam Tutar: 240 ₺'), 'mesajdan 2 poşet; onay mesajında pazarcı fiyatı (poşeti 120 ₺, toplam 240 ₺)');
+  check(await p.evaluate(() => [...document.querySelectorAll('#wo-prods .wo-price input')].map(e => e.value).join('|')) === '12|' + (pz.dz || ''), 'mesaj okununca fiyat kutuları bozulmadı');
+  await p.locator('#wo-prods .wo-p').first().locator('.wo-price input').fill('13');
+  check((await p.locator('#wo-prev').innerText()).includes('Poşeti 130 ₺ (Adet 13 ₺)\n🧾 Toplam Tutar: 260 ₺') && (await p.locator('#wo-prods .wo-p').first().locator('.bp-rt small').innerText()) === '1 poşet · 10 adet · 130 ₺', 'fiyat 13 yazılınca satır (130 ₺) ve mesaj güncellendi');
+  await p.locator('#wo-prods .wo-p').first().locator('button[aria-label$="artır"]').click();
+  check(await ins() === '3|' && await p.locator('#wo-prods .wo-p').first().locator('.wo-price input').inputValue() === '13', '"+" pazarcıda da miktarı artırıyor, fiyat yerinde');
+  await p.click('#wo-send');
+  const pzo = await p.evaluate(() => orders[0]), pzu = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || ''));
+  check(pzo.customer === 'Deneme Pazarcı' && pzo.lines.length === 1 && pzo.lines[0].qty === 3 && pzo.lines[0].price === 130 && pzu.includes('Toplam Tutar: 390 ₺') && !pzu.includes('Yeşil Hat'), 'siparişe girilen fiyat yazıldı (3 poşet × 130 ₺), mesajda site adı yok');
+  await p.evaluate(id => orderToSale(id), pzo.id);
+  const pzs = await p.evaluate(() => ({ price: document.querySelector('#sale-items-container .row-price').value, qty: document.querySelector('#sale-items-container .row-qty').value, note: document.getElementById('sale-order-price').textContent }));
+  check(+pzs.price === 13 && +pzs.qty === 30 && !pzs.note.includes('Güncel fiyatla'), 'satışa çevirince girilen fiyat (adet 13 ₺) geldi, site fiyatı önerilmedi → ' + JSON.stringify(pzs));
+  await p.evaluate(() => closeModal('sale-modal'));
+  await p.evaluate(() => { openWaOrder(); document.getElementById('wo-cust').value = 'Deneme Yemek'; woRender(); });
+  check(await p.locator('#wo-prods .wo-price').count() === 0 && (await p.locator('#wo-prods .wo-p').nth(1).innerText()).includes('400 ₺'), 'yemek şirketinde fiyat kutusu yok, site fiyatı (400 ₺) yazıyor');
+  await p.evaluate(() => closeModal('wo-modal'));
   check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

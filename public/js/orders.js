@@ -120,13 +120,13 @@ function matchOrderCustomer(o) {
 const orderCust = o => o.customer || matchOrderCustomer(o).name;
 
 // ---------- WhatsApp siparişi: WhatsApp'tan ya da telefonla gelen sipariş elle girilir; onay mesajı güncel site fiyatıyla (orderConfirmText) ----------
-let woCat = [], woQ = {}, woKey = '', woGuess = null;   // woGuess: mesajda ürün yazılmayınca tahmin yapılan müşteri (müşteri değişince mesaj yeniden okunur)
+let woCat = [], woQ = {}, woKey = '', woGuess = null, woPrice = {}, woPriceFor = null;   // woGuess: mesajda ürün yazılmayınca tahmin yapılan müşteri (müşteri değişince mesaj yeniden okunur); woPrice: pazarcıya girilen adet fiyatı (woPriceFor: hangi pazarcı)
 function woCatLoad() {   // sitede yayındaki ürünler (cihazdaki son katalog; eski kopyada active yoksa hepsi)
   let c = []; try { c = JSON.parse(localStorage.getItem('tp_sitecat') || '[]'); } catch (e) {}
   woCat = c.filter(p => p && p.name && p.active !== 0);
 }
 function openWaOrder(msg = '') {
-  woQ = {}; woKey = ''; woGuess = null; woCatLoad();
+  woQ = {}; woKey = ''; woGuess = null; woPrice = {}; woPriceFor = null; woCatLoad();
   document.getElementById('wo-cust').value = '';
   document.getElementById('wo-branch').value = '';
   document.getElementById('wo-msg').value = msg;
@@ -140,10 +140,10 @@ function woName() {
   return [...Object.values(getCust()).map(c => c.name), ...sales.map(s => s.customer)].find(x => x && fk(x) === fk(v)) || v;
 }
 function woDraft() {
-  const name = woName(), now = new Date();
+  const name = woName(), now = new Date(), mk = isMarket(name);
   return normOrder({ id: newId('O'), date: getTodayString(), time: pad(now.getHours()) + ':' + pad(now.getMinutes()), business: name, customer: name,
     phone: getPhones()[fk(name)] || '', source: 'WhatsApp', branch: document.getElementById('wo-branch').value, state: 'yeni',
-    lines: woCat.filter(p => woQ[p.name] > 0).map(p => ({ prod: p.name, qty: woQ[p.name], unit: p.unit, price: p.price })) });
+    lines: woCat.filter(p => woQ[p.name] > 0).map(p => ({ prod: p.name, qty: woQ[p.name], unit: p.unit, price: mk ? round2(num(woPrice[p.name]) * (sitePer(p.unit) || 1)) : p.price })) });   // pazarcı: girilen fiyat, diğerleri: site fiyatı
 }
 function woRender() {
   if (woGuess !== null && woGuess !== fk(woName())) return woMsg();
@@ -151,14 +151,19 @@ function woRender() {
   sel.innerHTML = '<option value="">Şube seçin</option>' + bs.map(b => `<option>${esc(b)}</option>`).join('');
   if (bs.includes(cur)) sel.value = cur;
   document.getElementById('wo-branch-wrap').hidden = !bs.length;
-  // ürün satırları yalnız katalog ya da özel fiyat değişince yeniden çizilir: ad yazıp hemen "+"ya basınca dokunuş kaybolmasın
-  const sps = info.prices || {}, key = JSON.stringify([woCat, sps]);
+  // Pazarcının fiyatı ayrı: her ürüne fiyat kutusu, ilk değer defterin pazarcı önerisi (custPrice); site fiyatı yemek şirketi ve müşteriler için
+  const mk = isMarket(name);
+  if (mk && woPriceFor !== fk(name)) { woPriceFor = fk(name); woPrice = {}; woCat.forEach(p => { const v = custPrice(name, orderProdName(p.name)); if (v > 0) woPrice[p.name] = v; }); }
+  // ürün satırları yalnız katalog, özel fiyat ya da pazarcı değişince yeniden çizilir: ad yazıp hemen "+"ya basınca dokunuş kaybolmasın
+  const sps = mk ? {} : info.prices || {}, key = JSON.stringify([woCat, sps, mk && woPriceFor]);
   if (key !== woKey) {
     woKey = key;
     document.getElementById('wo-prods').innerHTML = woCat.map((p, i) => {
       const x = linePack({ prod: p.name, qty: 1, unit: p.unit, price: p.price }, sps), nm = esc(p.name);
-      return `<li class="bp-r wo-p"><div class="bp-rt"><b>${nm}</b><small>${esc(p.unit)} · ${x.pk ? tlText(x.pk) : 'fiyat yok'}${x.sp ? ' (özel fiyat)' : ''}</small></div>
-        <div class="wo-step"><button type="button" onclick="woStep(${i},-1)" aria-label="${nm} azalt">−</button><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${woQ[p.name] || ''}" aria-label="${nm} ${esc(x.w || 'adet')} sayısı" oninput="woSet(${i},this.value)"><button type="button" onclick="woStep(${i},1)" aria-label="${nm} artır">+</button></div></li>`;
+      const pl = sitePer(p.unit) > 1 ? 'Adet' : (unitWord(p) || 'Birim').replace(/^./, c => c.toLocaleUpperCase('tr-TR'));
+      return `<li class="bp-r wo-p"><div class="bp-rt"><b>${nm}</b><small>${mk ? woSub(p) : `${esc(p.unit)} · ${x.pk ? tlText(x.pk) : 'fiyat yok'}${x.sp ? ' (özel fiyat)' : ''}`}</small></div>
+        <div class="wo-step"><button type="button" onclick="woStep(${i},-1)" aria-label="${nm} azalt">−</button><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${woQ[p.name] || ''}" aria-label="${nm} ${esc(x.w || 'adet')} sayısı" oninput="woSet(${i},this.value)"><button type="button" onclick="woStep(${i},1)" aria-label="${nm} artır">+</button></div>${mk ? `
+        <label class="wo-price"><span>${esc(pl)} fiyatı</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${woPrice[p.name] || ''}" aria-label="${nm} ${esc(pl.toLocaleLowerCase('tr-TR'))} fiyatı" oninput="woSetPrice(${i},this)"><span>₺</span></label>` : ''}</li>`;
     }).join('') || '<li class="bp-r"><small>Site ürünleri bu telefona henüz gelmedi. İnternet varken Sipariş > Ürünler ve site fiyatları\'nı bir kez açın.</small></li>';
   }
   const o = woDraft(), why = !name ? 'Önce müşteriyi yazın' : !o.lines.length ? 'Önce ürün seçin' : '', btn = document.getElementById('wo-send');
@@ -170,7 +175,7 @@ function woRender() {
 function woMsg() {
   const name = woName(), r = waMsgRead(document.getElementById('wo-msg').value, name);
   woGuess = r.guess ? fk(name) : null;
-  if (r.q) { woQ = r.q; document.querySelectorAll('#wo-prods input').forEach((e, i) => { e.value = (woCat[i] && woQ[woCat[i].name]) || ''; }); }
+  if (r.q) { woQ = r.q; document.querySelectorAll('#wo-prods .wo-step input').forEach((e, i) => { e.value = (woCat[i] && woQ[woCat[i].name]) || ''; }); }
   document.getElementById('wo-hint').textContent = r.note;
   woRender();
 }
@@ -239,10 +244,13 @@ function woUsual(name) {
   recs.forEach(r => new Set(r.ps.map(site).filter(Boolean)).forEach(p => cnt.set(p, (cnt.get(p) || 0) + 1)));
   return ([...cnt].sort((a, b) => b[1] - a[1])[0] || [])[0] || null;
 }
+// Pazarcı satırı: "1 poşet · 10 adet · 130 ₺" (girilen adet fiyatı × paketteki adet)
+const woSub = p => { const v = num(woPrice[p.name]); return esc(p.unit) + (v > 0 ? ' · ' + tlText(round2(v * (sitePer(p.unit) || 1))) : ''); };
+function woSetPrice(i, el) { const p = woCat[i]; woPrice[p.name] = Math.max(0, num(el.value)); el.closest('.wo-p').querySelector('.bp-rt small').innerHTML = woSub(p); woRender(); }
 function woSet(i, v) { woQ[woCat[i].name] = Math.max(0, num(v)); woRender(); }
 function woStep(i, d) {
   const p = woCat[i], q = Math.max(0, (woQ[p.name] || 0) + d);
-  woQ[p.name] = q; document.querySelectorAll('#wo-prods input')[i].value = q || '';
+  woQ[p.name] = q; document.querySelectorAll('#wo-prods .wo-step input')[i].value = q || '';
   woRender();
 }
 // Kaydet (sipariş Açık listesine, teslim gününde Bugün'e düşer); send: onay mesajı WhatsApp'ta (numara yoksa sorulur)
@@ -675,7 +683,7 @@ function teslimText(s, o, now = new Date()) {
 const POSS = { poşet: 'Poşeti', kasa: 'Kasası', bağ: 'Bağı', çuval: 'Çuvalı', paket: 'Paketi', koli: 'Kolisi', demet: 'Demeti', kg: 'Kilosu', adet: 'Adedi', tane: 'Tanesi' };
 function orderConfirmText(o, now = new Date()) {
   if (o.state === 'teslim') return deliveredText(o, now);
-  const sps = custInfo(orderCust(o)).prices || {}, n = v => (+v).toLocaleString('tr-TR', { maximumFractionDigits: 2 }), lc = x => x.toLocaleLowerCase('tr-TR');
+  const cn = orderCust(o), sps = isMarket(cn) ? {} : custInfo(cn).prices || {}, n = v => (+v).toLocaleString('tr-TR', { maximumFractionDigits: 2 }), lc = x => x.toLocaleLowerCase('tr-TR');
   const rows = o.lines.map(l => ({ l, ...linePack(l, sps) })), many = rows.length > 1, priced = rows.length && rows.every(r => r.pk > 0);
   return ['Merhaba, siparişiniz alınmıştır. ✅',
     ...rows.map(r => `🥬 ${r.w ? n(r.l.qty) + ' ' + r.w : n(r.it.qty) + ' ' + r.it.unit} ${lc(r.l.prod)}` + (r.w && r.per ? ` (${n(r.l.qty * r.per)} adet)` : '')),
@@ -697,18 +705,18 @@ async function orderToSale(id) {
   openModal('sale-modal');
   orderSaleFor = id;
   const quote = orderQuote(o), cur = [], rowP = [], spl = [];
-  const cust = orderCust(o), sps = custInfo(cust).prices || {};
+  const cust = orderCust(o), mk = isMarket(cust), sps = custInfo(cust).prices || {};   // pazarcı: siparişe girilen fiyat geçerli, site fiyatı/kampanyası değil
   document.getElementById('sale-customer').value = cust;
   document.getElementById('sale-date').value = getTodayString();
   const cont = document.getElementById('sale-items-container');
   cont.innerHTML = '';
-  const camp = bulkCampaign(o), perOf = l => num(((l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1] || '1').replace(',', '.')) || 1;
+  const camp = mk ? null : bulkCampaign(o), perOf = l => num(((l.unit.match(/(\d+(?:[.,]\d+)?)\s*adet/i) || [])[1] || '1').replace(',', '.')) || 1;
   const off = (l, p) => camp && p ? round2(Math.max(0, p - camp.discount / perOf(l))) : p;   // poşet başı indirim → adet başına
   o.lines.forEach(l => {
-    const it = orderLineToItem(l), sp = sps[fk(prodName(it.prod))];
-    const now = sp > 0 ? sp : off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);   // müşteriye özel fiyat önce
+    const it = orderLineToItem(l), sp = mk && l.price > 0 ? 0 : sps[fk(prodName(it.prod))];
+    const now = sp > 0 ? sp : mk ? 0 : off(l, sitePriceFor(l) || lastPrice(it.prod, sales) || 0);   // müşteriye özel fiyat önce
     // Özel fiyat sitedeki liste fiyatından önce gelir; yoksa talep anında gösterilen (müşteriye söylenen) fiyat; güncel fiyat ayrıca gösterilir
-    const p = sp > 0 ? sp : off(l, orderItemPrice(l)) || now || 0;
+    const p = sp > 0 ? sp : off(l, orderItemPrice(l)) || now || (mk && custPrice(cust, it.prod)) || 0;
     if (sp > 0) spl.push(`${esc(it.prod)} ${formatMoney(sp)}`);
     cur.push(now); rowP.push(p);
     addItemRow('sale-items-container', 'sale', { prod: it.prod, qty: it.qty, unit: it.unit, price: p || '' });
