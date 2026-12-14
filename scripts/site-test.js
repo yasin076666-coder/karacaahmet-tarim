@@ -719,5 +719,38 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     check(fs.readFileSync(path.join(ROOT, 'site/public/sitemap.xml'), 'utf8').includes('https://yesilhatantalya.com.tr/uygulama</loc>'), 'site haritasında /uygulama');
     check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2).join(' | ')); }
 
+  console.log('19) Açık kalan sayfa: fiyat değişince eski fiyatla sipariş gitmez');
+  { const cat = price => JSON.stringify({ fields: { categories: enc([{ id: 'yesillikler', name: 'Yeşillikler' }]), campaigns: enc([]), priceDate: enc(new Date().toISOString().slice(0, 10)),
+      products: enc([{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/arsiv/kivircik-akdeniz.webp', price, active: 1 }]) } });
+    await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(400) }, true);
+    const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+    await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
+    const t0 = Date.now(); await c.clock.setFixedTime(new Date(t0));
+    const g = await c.newPage(), e19 = []; g.on('pageerror', e => e19.push(e.message));
+    await g.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
+    const K = '[data-product="kivircik-marul"]', priceOf = () => g.locator(`${K} [data-price]`).first().textContent();
+    await g.waitForFunction(k => /400/.test((document.querySelector(k + ' [data-price]') || {}).textContent || ''), K);
+    await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(450) }, true);   // gece fiyat değişti, sekme açık kaldı
+    await c.clock.setFixedTime(new Date(t0 + 4 * 60000));
+    await g.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await g.waitForTimeout(600);
+    check(/400/.test(await priceOf()), '5 dakikadan kısa sürede sayfaya dönünce fiyat yeniden sorulmaz');
+    await c.clock.setFixedTime(new Date(t0 + 10 * 60000));
+    await g.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    check(await g.waitForFunction(k => /450/.test(document.querySelector(k + ' [data-price]').textContent), K, { timeout: 8000 }).then(() => true, () => false), 'sayfaya 10 dk sonra dönünce fiyat kendiliğinden 450 ₺ oldu');
+    await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(500) }, true);   // sepet dolarken yine değişti
+    await g.click(`${K} [data-preset="2"]`);
+    await g.fill('[name=business]', 'Kor Ateş Döner'); await g.selectOption('[name=businessType]', 'Dönerci');
+    await g.fill('[name=contact]', 'Mehmet Yılmaz'); await g.fill('[name=phone]', '0532 111 22 33'); await g.selectOption('[name=district]', 'Kepez');
+    await c.clock.setFixedTime(new Date(t0 + 20 * 60000));
+    await g.click('#send-order');
+    const shown = await g.waitForSelector('#price-note:not([hidden])', { timeout: 8000 }).then(() => g.locator('#price-note').innerText(), () => '');
+    check(shown.includes('Kıvırcık Marul 500 ₺ (önceki 450 ₺)') && await g.locator('#copy-text').count() === 0, 'gönderirken fiyat değişmişti: sipariş gitmedi, not → ' + shown);
+    check((await g.locator('.cart-total strong').innerText()) === '1.000 ₺' && (await g.locator('#send-order span').innerText()) === 'Siparişi gönder', 'sepet yeni fiyatla 1.000 ₺, gönder düğmesi yeniden hazır');
+    await g.click('#send-order'); await g.waitForSelector('#copy-text');
+    const d19 = (await (await api(`${DOCS}/users/${OWNER}/orders/${await g.getAttribute('[data-saved]', 'data-saved')}`, {}, true)).json()).fields.data.mapValue.fields;
+    check(d19.lines.arrayValue.values[0].mapValue.fields.price.integerValue === '500', 'ikinci gönderişte sipariş güncel fiyatla (500 ₺) kaydedildi');
+    check(!e19.length, 'sayfa hatası yok' + (e19.length ? ': ' + e19.join(' | ') : ''));
+    await c.close(); }
+
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -193,6 +193,7 @@ function orderForm() {
         <p class="muted fine">İletişim bilgileriniz siparişinizi almak ve teslim etmek için kaydedilir; sonraki siparişiniz için yalnızca bu telefonda hatırlanır. <a href="/kvkk" target="_blank">KVKK Aydınlatma Metni</a></p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
+        <p class="wk-err" id="price-note" role="alert" hidden></p>
         <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
         <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
       </fieldset>

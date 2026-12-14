@@ -66,12 +66,12 @@ function page(title, content, { admin = false, storefront = false, path = '', bo
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#10291d"><meta name="description" content="${description}">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=45814863">
+<link rel="icon" href="/img/favicon.png"><link rel="stylesheet" href="/style.css?v=3fcab4e4">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Yeşil Hat">
 ${admin ? '<meta name="robots" content="noindex">' : ''}
 ${path ? `<link rel="canonical" href="https://yesilhatantalya.com.tr${path}">` : ''}${ld}
 ${path ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Yeşil Hat Antalya"><meta property="og:locale" content="tr_TR"><meta property="og:url" content="https://yesilhatantalya.com.tr${path}"><meta property="og:title" content="${escapeHtml(title)}"><meta property="og:description" content="${description}"><meta property="og:image" content="https://yesilhatantalya.com.tr/img/paylasim.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">` : ''}
-${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=45814863" defer></script>' : ''}
+${storefront ? '<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><script src="/site.js?v=3fcab4e4" defer></script>' : ''}
 </head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${content}</body></html>`;
 }
 
@@ -194,6 +194,7 @@ function orderForm() {
         <p class="muted fine">İletişim bilgileriniz siparişinizi almak ve teslim etmek için kaydedilir; sonraki siparişiniz için yalnızca bu telefonda hatırlanır. <a href="/kvkk" target="_blank">KVKK Aydınlatma Metni</a></p>
         <input type="hidden" name="key" id="order-key">
         <input type="hidden" name="source" id="order-source">
+        <p class="wk-err" id="price-note" role="alert" hidden></p>
         <button class="button wide" type="submit" id="send-order">${icon('chat')} <span>Siparişi gönder</span></button>
         <p class="muted fine center">Gönderince talep kodunuz ve WhatsApp onay mesajınız hazırlanır.</p>
       </fieldset>
@@ -569,7 +570,7 @@ function contactPage(env, message, orderId = '') {
       <p><b>Hizmet bölgesi:</b> Antalya · ${districts.join(', ')} (<a href="/teslimat-bolgeleri">teslimat bölgeleri</a>)</p>
       <p><b>Teslimat:</b> ${deliveryRule}</p>
       <p><a href="https://www.instagram.com/yesilhatantalya/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.tiktok.com/@yesilhatantalya" target="_blank" rel="noopener">TikTok</a></p></section>`}</main>
-    ${orderId ? '' : siteFooter()}<script src="/site.js?v=45814863" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
+    ${orderId ? '' : siteFooter()}<script src="/site.js?v=3fcab4e4" defer></script>`, orderId ? {} : { path: '/iletisim', description: 'Yeşil Hat Antalya iletişim: telefon ve WhatsApp 0553 575 85 60. Antalya’da işletmelere toptan kıvırcık marul; teslimat bölgeleri ve saatleri.', ld: localBusiness });
 }
 
 // Sipariş paneli (orijinal sitedeki kod; Firebase sürümünde başlatma fonksiyonuna sarıldı)
@@ -578,6 +579,7 @@ const form = document.querySelector('#order-form');
 const orderDetails = document.querySelector('#order-details');
 const orderLines = document.querySelector('#order-lines');
 const sendButton = document.querySelector('#send-order');
+const priceNote = document.querySelector('#price-note');
 const liveStatus = document.querySelector('#cart-status');
 const orderKey = document.querySelector('#order-key');
 const sourceInput = document.querySelector('#order-source');
@@ -876,7 +878,7 @@ function sendOrder(message) {
       cart: [...cart],   // yalnızca bu telefondaki "Siparişlerim" listesi için (Firestore'a gitmez)
     }, message);
 }
-form.addEventListener('submit', event => {
+form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!cart.size || form.getAttribute('aria-busy') === 'true') return;
   if (form.elements.namedItem('website').value) return;   // bot tuzağı: insanlar bu gizli alanı görmez, otomatik doldurucular doldurur
@@ -893,6 +895,21 @@ form.addEventListener('submit', event => {
   }
   const weekly = values.getAll('weekly').map(Number);   // sayfadaki sırayla: pazartesiden pazara
   if (weeklyOn.checked && !weekly.length) { wkErr.hidden = false; wkDays.querySelector('input').focus(); return; }
+  // Sayfa uzun süre açık kaldıysa fiyat yeniden alınır (cloud.js); değiştiyse müşteri yeni tutarı görüp yeniden gönderir
+  const was = [...cart].map(([id]) => ({ id, name: products.get(id).name, price: products.get(id).price }));
+  priceNote.hidden = true;
+  form.setAttribute('aria-busy', 'true');
+  sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
+  if (window.yhFreshPrices) await window.yhFreshPrices(4000);
+  const changed = was.filter(w => !cart.has(w.id) || products.get(w.id).price !== w.price);   // beklerken açılıştaki katalog da gelmiş olabilir
+  if (changed.length) {
+    form.removeAttribute('aria-busy');
+    sendButton.querySelector('span').textContent = 'Siparişi gönder';
+    priceNote.textContent = 'Fiyat güncellendi: ' + changed.map(w => w.name + (cart.has(w.id) ? ' ' + tl(products.get(w.id).price) + (w.price > 0 ? ' (önceki ' + tl(w.price) + ')' : '') : ' sepetten çıktı')).join(', ') + '. Tutarı kontrol edip siparişi yeniden gönderin.';
+    priceNote.hidden = false;
+    priceNote.scrollIntoView({ block: 'center' });
+    return;
+  }
   orderKey.value = newOrderId();
   const district = read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district');
   const lines = [...cart].map(([id, count]) => {
@@ -915,8 +932,6 @@ form.addEventListener('submit', event => {
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
   if (weekly.length) message.push('Düzenli sipariş: her hafta ' + weekly.map(d => DAYS_TR[d]).join(', '));
-  form.setAttribute('aria-busy', 'true');
-  sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
   sendOrder(message.join('\n'));
 });
 // Gizli (kayıtlı bilgi) alan geçersizse formu açıp hatayı göster
@@ -1004,9 +1019,9 @@ function fsDec(v) {
 
 // Katalog: site/catalog belgesi (herkes okur, yalnız defter sahibi yazar). Gelmezse yayındaki hazır katalog kalır.
 // Sayfa beklemez (form hemen çalışır), bu yüzden yavaş internette de 8 sn'ye kadar beklenir.
-async function loadCatalog() {
+async function loadCatalog(ms = 8000) {
   try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     const res = await fetch(`${YH.base}${YH_DOCS}/site/catalog?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
     clearTimeout(t);
     if (!res.ok) return null;
@@ -1308,6 +1323,21 @@ function initGuide(installed) {
 
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
 if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+// Canlı katalog ekrandakinden farklıysa ürün bölümü yenilenir (değiştiyse true). Sayfa uzun süre açık kalınca (geceden kalan
+// sekme) eski fiyatla sipariş gitmesin: sayfaya dönünce ve gönderirken (siparis.js) 5 dakikadan eski fiyat yeniden alınır.
+let catRender = null, catShown = '', catAt = 0;
+async function freshCatalog(ms) {
+  const live = await loadCatalog(ms);
+  if (!live) return false;
+  catAt = Date.now();
+  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
+  if (JSON.stringify(live) === catShown || !document.querySelector('#katalog')) return false;   // onay sayfasına geçildiyse sayfaya dokunma
+  catShown = JSON.stringify(live);
+  swapCatalog(catRender(storefrontData(live)));
+  return true;
+}
+window.yhFreshPrices = ms => catRender && Date.now() - catAt > 5 * 60000 ? freshCatalog(ms) : Promise.resolve(false);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.yhFreshPrices(); });
 (async function boot() {
   loadTatil(); pingInstall();
   if (document.querySelector('#copy-text')) return initContact();
@@ -1315,14 +1345,11 @@ if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(loca
   if (document.querySelector('[data-page="siparislerim"]')) { initInstallHint(); return renderMine(); }
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
-  const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
-  let shown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
+  catRender = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
+  catShown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
   const cached = cachedCatalog();
-  if (cached && JSON.stringify(cached) !== shown) { swapCatalog(render(storefrontData(cached))); shown = JSON.stringify(cached); }   // beklemeden
+  if (cached && JSON.stringify(cached) !== catShown) { swapCatalog(catRender(storefrontData(cached))); catShown = JSON.stringify(cached); }   // beklemeden
   if (document.querySelector('#order-form')) initOrderForm();   // form hemen çalışır; canlı katalog arkadan gelir
-  const live = await loadCatalog();
-  if (!live) return;
-  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
-  if (JSON.stringify(live) !== shown) swapCatalog(render(storefrontData(live)));
+  freshCatalog();
 })();
 

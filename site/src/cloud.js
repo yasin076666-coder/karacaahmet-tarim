@@ -28,9 +28,9 @@ function fsDec(v) {
 
 // Katalog: site/catalog belgesi (herkes okur, yalnız defter sahibi yazar). Gelmezse yayındaki hazır katalog kalır.
 // Sayfa beklemez (form hemen çalışır), bu yüzden yavaş internette de 8 sn'ye kadar beklenir.
-async function loadCatalog() {
+async function loadCatalog(ms = 8000) {
   try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     const res = await fetch(`${YH.base}${YH_DOCS}/site/catalog?key=${YH.key}`, { signal: ctl.signal, cache: 'no-store' });
     clearTimeout(t);
     if (!res.ok) return null;
@@ -332,6 +332,21 @@ function initGuide(installed) {
 
 // Zayıf çekimde/çevrimdışı anında açılış (sw.js). Eski adreste kaydedilmez: oradan yeni adrese yönlendirilir.
 if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(location)) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+// Canlı katalog ekrandakinden farklıysa ürün bölümü yenilenir (değiştiyse true). Sayfa uzun süre açık kalınca (geceden kalan
+// sekme) eski fiyatla sipariş gitmesin: sayfaya dönünce ve gönderirken (siparis.js) 5 dakikadan eski fiyat yeniden alınır.
+let catRender = null, catShown = '', catAt = 0;
+async function freshCatalog(ms) {
+  const live = await loadCatalog(ms);
+  if (!live) return false;
+  catAt = Date.now();
+  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
+  if (JSON.stringify(live) === catShown || !document.querySelector('#katalog')) return false;   // onay sayfasına geçildiyse sayfaya dokunma
+  catShown = JSON.stringify(live);
+  swapCatalog(catRender(storefrontData(live)));
+  return true;
+}
+window.yhFreshPrices = ms => catRender && Date.now() - catAt > 5 * 60000 ? freshCatalog(ms) : Promise.resolve(false);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') window.yhFreshPrices(); });
 (async function boot() {
   loadTatil(); pingInstall();
   if (document.querySelector('#copy-text')) return initContact();
@@ -339,13 +354,10 @@ if ('serviceWorker' in navigator && window.isSecureContext && !yhMoveTarget(loca
   if (document.querySelector('[data-page="siparislerim"]')) { initInstallHint(); return renderMine(); }
   const home = document.querySelector('[data-page="home"]');
   if (!document.querySelector('#order-form') && !home) return;
-  const render = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
-  let shown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
+  catRender = document.querySelector('[data-page="siparis"]') ? renderOrderPage : renderStorefront;   // /siparis ya da ana sayfa
+  catShown = JSON.stringify({ ...YH_DEFAULT_CATALOG, priceDate: '' });   // hazır sayfadaki katalog
   const cached = cachedCatalog();
-  if (cached && JSON.stringify(cached) !== shown) { swapCatalog(render(storefrontData(cached))); shown = JSON.stringify(cached); }   // beklemeden
+  if (cached && JSON.stringify(cached) !== catShown) { swapCatalog(catRender(storefrontData(cached))); catShown = JSON.stringify(cached); }   // beklemeden
   if (document.querySelector('#order-form')) initOrderForm();   // form hemen çalışır; canlı katalog arkadan gelir
-  const live = await loadCatalog();
-  if (!live) return;
-  try { localStorage.setItem(CAT_KEY, JSON.stringify({ day: localDay(), catalog: live })); } catch (e) {}
-  if (JSON.stringify(live) !== shown) swapCatalog(render(storefrontData(live)));
+  freshCatalog();
 })();

@@ -4,6 +4,7 @@ const form = document.querySelector('#order-form');
 const orderDetails = document.querySelector('#order-details');
 const orderLines = document.querySelector('#order-lines');
 const sendButton = document.querySelector('#send-order');
+const priceNote = document.querySelector('#price-note');
 const liveStatus = document.querySelector('#cart-status');
 const orderKey = document.querySelector('#order-key');
 const sourceInput = document.querySelector('#order-source');
@@ -302,7 +303,7 @@ function sendOrder(message) {
       cart: [...cart],   // yalnızca bu telefondaki "Siparişlerim" listesi için (Firestore'a gitmez)
     }, message);
 }
-form.addEventListener('submit', event => {
+form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!cart.size || form.getAttribute('aria-busy') === 'true') return;
   if (form.elements.namedItem('website').value) return;   // bot tuzağı: insanlar bu gizli alanı görmez, otomatik doldurucular doldurur
@@ -319,6 +320,21 @@ form.addEventListener('submit', event => {
   }
   const weekly = values.getAll('weekly').map(Number);   // sayfadaki sırayla: pazartesiden pazara
   if (weeklyOn.checked && !weekly.length) { wkErr.hidden = false; wkDays.querySelector('input').focus(); return; }
+  // Sayfa uzun süre açık kaldıysa fiyat yeniden alınır (cloud.js); değiştiyse müşteri yeni tutarı görüp yeniden gönderir
+  const was = [...cart].map(([id]) => ({ id, name: products.get(id).name, price: products.get(id).price }));
+  priceNote.hidden = true;
+  form.setAttribute('aria-busy', 'true');
+  sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
+  if (window.yhFreshPrices) await window.yhFreshPrices(4000);
+  const changed = was.filter(w => !cart.has(w.id) || products.get(w.id).price !== w.price);   // beklerken açılıştaki katalog da gelmiş olabilir
+  if (changed.length) {
+    form.removeAttribute('aria-busy');
+    sendButton.querySelector('span').textContent = 'Siparişi gönder';
+    priceNote.textContent = 'Fiyat güncellendi: ' + changed.map(w => w.name + (cart.has(w.id) ? ' ' + tl(products.get(w.id).price) + (w.price > 0 ? ' (önceki ' + tl(w.price) + ')' : '') : ' sepetten çıktı')).join(', ') + '. Tutarı kontrol edip siparişi yeniden gönderin.';
+    priceNote.hidden = false;
+    priceNote.scrollIntoView({ block: 'center' });
+    return;
+  }
   orderKey.value = newOrderId();
   const district = read('district') === 'Diğer ilçe' ? read('otherDistrict') : read('district');
   const lines = [...cart].map(([id, count]) => {
@@ -341,8 +357,6 @@ form.addEventListener('submit', event => {
   if (sourceInput.value) message.push('Kaynak: ' + sourceInput.value);
   if (read('note')) message.push('Not: ' + read('note'));
   if (weekly.length) message.push('Düzenli sipariş: her hafta ' + weekly.map(d => DAYS_TR[d]).join(', '));
-  form.setAttribute('aria-busy', 'true');
-  sendButton.querySelector('span').textContent = 'Talep kaydediliyor…';
   sendOrder(message.join('\n'));
 });
 // Gizli (kayıtlı bilgi) alan geçersizse formu açıp hatayı göster
