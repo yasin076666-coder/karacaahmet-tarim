@@ -223,6 +223,7 @@ function renderFeatured(p) {
     <div class="feat-body">
       <div class="feat-title"><h2 data-name>${escapeHtml(p.name)}</h2>${Number(p.price) > 0 ? `<strong>${tl(Number(p.price))}</strong>` : ''}</div>
       <p class="feat-unit" data-unit><span>${escapeHtml(p.unit)}</span>${Number(p.price) > 0 && per > 1 ? ` · adet ${tl(Math.round(p.price / per * 100) / 100)}` : ''}</p>
+      ${Number(p.price) > 0 && p.priceDate ? `<p class="feat-date">Fiyat güncelleme tarihi: ${escapeHtml(String(p.priceDate).split('-').reverse().join('.'))}</p>` : ''}
       <div class="feat-hidden">${priceBlock(p)}</div>
       <div class="feat-rule"></div>
       <div class="feat-lbl"><span>Poşet sayısı</span><button type="button" class="link" data-custom${off}>Başka miktar</button></div>

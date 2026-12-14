@@ -720,16 +720,18 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2).join(' | ')); }
 
   console.log('19) Açık kalan sayfa: fiyat değişince eski fiyatla sipariş gitmez');
-  { const cat = price => JSON.stringify({ fields: { categories: enc([{ id: 'yesillikler', name: 'Yeşillikler' }]), campaigns: enc([]), priceDate: enc(new Date().toISOString().slice(0, 10)),
+  { const t0 = Date.now(), day = n => new Date(t0 - n * 864e5).toISOString().slice(0, 10), trDate = d => d.split('-').reverse().join('.');
+    const cat = (price, d = day(0)) => JSON.stringify({ fields: { categories: enc([{ id: 'yesillikler', name: 'Yeşillikler' }]), campaigns: enc([]), priceDate: enc(d),
       products: enc([{ id: 'kivircik-marul', category_id: 'yesillikler', name: 'Kıvırcık Marul', description: 'Toptan kıvırcık marul.', unit: '1 poşet · 10 adet', image: '/img/arsiv/kivircik-akdeniz.webp', price, active: 1 }]) } });
-    await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(400) }, true);
+    await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(400, day(1)) }, true);   // dün yayınlanan fiyat
     const c = await b.newContext({ viewport: { width: 390, height: 844 } });
     await c.addInitScript(() => { window.YH_FIRESTORE = 'http://localhost:8080'; });
-    const t0 = Date.now(); await c.clock.setFixedTime(new Date(t0));
+    await c.clock.setFixedTime(new Date(t0));
     const g = await c.newPage(), e19 = []; g.on('pageerror', e => e19.push(e.message));
     await g.goto('http://localhost:8820/siparis', { waitUntil: 'networkidle' });
     const K = '[data-product="kivircik-marul"]', priceOf = () => g.locator(`${K} [data-price]`).first().textContent();
     await g.waitForFunction(k => /400/.test((document.querySelector(k + ' [data-price]') || {}).textContent || ''), K);
+    check((await g.locator('.feat-date').innerText()) === 'Fiyat güncelleme tarihi: ' + trDate(day(1)), 'sipariş ekranında fiyat güncelleme tarihi (dünkü fiyat dünün tarihiyle)');
     await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(450) }, true);   // gece fiyat değişti, sekme açık kaldı
     await c.clock.setFixedTime(new Date(t0 + 4 * 60000));
     await g.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await g.waitForTimeout(600);
@@ -737,6 +739,7 @@ const commit = async (uid, id, data, extra = {}) => (await api(`${DOCS}:commit`,
     await c.clock.setFixedTime(new Date(t0 + 10 * 60000));
     await g.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     check(await g.waitForFunction(k => /450/.test(document.querySelector(k + ' [data-price]').textContent), K, { timeout: 8000 }).then(() => true, () => false), 'sayfaya 10 dk sonra dönünce fiyat kendiliğinden 450 ₺ oldu');
+    check((await g.locator('.feat-date').innerText()).endsWith(trDate(day(0))), 'fiyatla birlikte güncelleme tarihi de bugüne döndü');
     await api(`${DOCS}/site/catalog`, { method: 'PATCH', body: cat(500) }, true);   // sepet dolarken yine değişti
     await g.click(`${K} [data-preset="2"]`);
     await g.fill('[name=business]', 'Kor Ateş Döner'); await g.selectOption('[name=businessType]', 'Dönerci');

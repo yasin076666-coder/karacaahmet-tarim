@@ -396,6 +396,7 @@ html { scroll-behavior:auto; }
 .feat-title h2 { font: 700 1.4rem/1.2 var(--serif); letter-spacing: 0; margin: 0; }
 .feat-title strong { font-size: 1.35rem; color: var(--op-green); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feat-unit { margin: .2rem 0 0; color: var(--op-muted); font-size: .88rem; }
+.feat-date { margin: .15rem 0 0; color: var(--op-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
 .feat-rule { height: 1px; margin: .9rem 0 .7rem; background: linear-gradient(90deg, transparent, var(--op-gold), transparent); opacity: .55; }
 .feat-lbl { display: flex; justify-content: space-between; align-items: center; color: var(--op-muted); font-size: .85rem; }
 .feat-lbl .link { font-size: .85rem; }
