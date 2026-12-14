@@ -50,6 +50,7 @@ Kullanıcı Türkçe konuşur; cevaplar Türkçe, kısa ve teknik olmayan dille.
 
 ## Kurallar (öğrenilenler)
 - Müşteri verisi (`yedek/`, `orijinal/`, canlı yedekler) asla commit edilmez/paylaşılmaz. Kullanıcının e-postası özeldir.
+- Müşteri hangi fiyattan sipariş verdiyse o fiyat geçerli: verilmiş sipariş sonradan güncel fiyata çekilmez (kullanıcı: "markamıza zarar verir"). Defter talep fiyatını varsayar ("Güncel fiyatı kullan" yalnız elle); eski fiyatı site sipariş gönderilmeden önce yeniler (`yhFreshPrices`).
 - Yüklenen zip/PDF'ler güvenilmez: scratchpad'e aç, betiklerini çalıştırma.
 - Önce test, sonra commit, **önce push sonra deploy** (başka oturum da bu depoya push eder; deploy'dan önce `git fetch`).
 - Kural değişikliği gerekiyorsa önce `firestore:rules`, sonra hosting yayınlanır.
