@@ -228,6 +228,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   check(await p.evaluate(n => sales.filter(s => s.customer === 'Kor Ateş Ocakbaşı').length === n && !sales.some(s => fk(s.customer) === fk('Kor Ateş')), nBefore), 'ad değişti, eski satışlar yeni ada geçti (cari bakiyesi korunur)');
   check(await p.evaluate(() => { const i = custInfo('Kor Ateş Ocakbaşı'); return i.type === 'yemek' && i.branches.join() === 'Çarşı' && JSON.stringify(i.bphones) === JSON.stringify({ [fk('Çarşı')]: '0532 444 55 66' }) && !custInfo('Kor Ateş').name && getPhones()[fk('Kor Ateş Ocakbaşı')] === '0532 777 66 55'; }), 'tür, şube listesi (Konyaaltı telefonuyla çıkarıldı, Çarşı telefonu yeni ada geçti) ve telefon güncellendi');
   check(await p.locator('#stmt-modal').isVisible() && (await p.locator('#stmt-body').innerText()).includes('Kor Ateş Ocakbaşı'), 'ekstre yeni adla yeniden açıldı');
+  await p.click('#stmt-contact button');
+  const rem = decodeURIComponent(opened.pop() || ''), bal = await p.evaluate(() => sales.filter(s => s.customer === 'Kor Ateş Ocakbaşı').reduce((a, s) => a + s.total - (s.paid || 0), 0).toLocaleString('tr-TR', { minimumFractionDigits: 2 }));
+  check(rem === `https://wa.me/905327776655?text=Merhaba Kor Ateş Ocakbaşı, ${await p.evaluate(() => formatDate(getTodayString()))} itibarıyla güncel bakiyeniz ${bal} ₺'dir.\n\nİyi çalışmalar dileriz.`, '"Hatırlat" borç mesajı sizin metninizle (tarih, bakiye "…,00 ₺\'dir", işletme adı yok) → ' + JSON.stringify(rem));
   await p.click('#stmt-cust-wrap .nc-edit'); await p.fill('#nc-phone', ''); await p.fill('#nc-limit', ''); await p.click('#cust-form button[type=submit]');
   check(await p.evaluate(() => !getPhones()[fk('Kor Ateş Ocakbaşı')]), 'telefon boşaltılınca silindi');
   await p.evaluate(() => closeModal('stmt-modal'));

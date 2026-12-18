@@ -495,7 +495,8 @@ function remindWhatsApp() {
   if (!num) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
   // Ekstre filtrelerinden bağımsız, tüm zamanların kalan bakiyesi
   const bal = round2(sales.filter(s => fk(s.customer) === fk(name)).reduce((a, s) => a + s.total - (s.paid || 0), 0));
-  const msg = `Merhaba ${name}, ${isMarket(name) ? '' : (getBiz() || 'Hesap Defterim') + ' olarak '}hatırlatmak isteriz: ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${formatMoney(bal)}. İyi çalışmalar.`;
+  // Metin kullanıcının belirlediği gibi (onaysız değiştirmeyin); işletme adı yok
+  const msg = `Merhaba ${name}, ${formatDate(getTodayString())} itibarıyla güncel bakiyeniz ${bal.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺'dir.\n\nİyi çalışmalar dileriz.`;
   openWhatsApp(num, msg);
 }
 // ---------- Müşteri türleri (pazarcı, yemek şirketi), borç limiti, özel fiyatlar ----------
