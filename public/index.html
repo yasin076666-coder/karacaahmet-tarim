@@ -623,7 +623,7 @@
         </div>
         <div><div class="font-semibold text-slate-600 mb-1">Şubeler <span class="font-normal text-slate-400">(varsa; satışta şube seçilir)</span></div>
           <div id="stmt-branches" class="flex flex-wrap gap-1.5 mb-1.5"></div>
-          <div class="flex gap-1.5"><input id="stmt-bname" placeholder="Şube (örn. Konyaaltı)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddBranch()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
+          <div class="flex gap-1.5"><input id="stmt-bname" placeholder="Şube (örn. Konyaaltı)" aria-label="Şube adı" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><input id="stmt-btel" type="tel" inputmode="tel" placeholder="Telefonu" aria-label="Şube telefonu (isteğe bağlı)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddBranch()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
         </div>
         <div><div class="font-semibold text-slate-600 mb-1">Özel fiyatlar <span class="font-normal text-slate-400">(satışta bu fiyat önerilir)</span></div>
           <div id="stmt-prices" class="flex flex-wrap gap-1.5 mb-1.5"></div>
@@ -822,7 +822,9 @@
       <label class="sc-f">Ad<input id="nc-name" required maxlength="80" autocomplete="off" placeholder="Örn. Kor Ateş" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm font-semibold"></label>
       <label class="sc-f">Cep telefonu (WhatsApp)<input id="nc-phone" type="tel" inputmode="tel" placeholder="0532 123 45 67" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <div id="nc-days-wrap" class="hidden"><div class="font-semibold text-slate-600 mb-1"><span id="nc-days-lbl">Pazar günleri</span> <span class="font-normal text-slate-400">(bir gün önce hatırlatılır)</span></div><div id="nc-days" class="flex flex-wrap gap-1.5"></div></div>
-      <label id="nc-br-wrap" class="sc-f">Şubeler <span class="font-normal text-slate-400">(varsa, virgülle ayırın)</span><input id="nc-branches" placeholder="Örn. Konyaaltı, Çarşı" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
+      <div id="nc-br-wrap"><div class="font-semibold text-slate-600 mb-1">Şubeler <span class="font-normal text-slate-400">(varsa; telefonu yazılan şubenin teslim ve sipariş mesajları oraya gider)</span></div>
+        <div id="nc-brs" class="nc-brs"></div>
+        <button type="button" onclick="ncAddBranch()" class="nc-br-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Şube ekle</button></div>
       <label id="nc-lim-wrap" class="sc-f">Borç limiti (₺) <span class="font-normal text-slate-400">(isteğe bağlı)</span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
       <div class="flex gap-2 pt-1">
         <button type="button" id="nc-del" onclick="deleteCustModal()" class="hidden px-3 py-2.5 text-rose-700 bg-rose-50 rounded-xl font-semibold">Sil</button>

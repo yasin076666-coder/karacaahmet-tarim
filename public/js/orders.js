@@ -102,10 +102,12 @@ function orderSummary(o) {
   return o.lines.map(l => { const it = orderLineToItem(l); return `${it.qty} ${it.unit} ${it.prod}`; }).join(', ');
 }
 
-// Müşteri eşleştirme: önce kayıtlı telefon, sonra aynı isim; yoksa işletme adı yeni müşteri olur.
+// Müşteri eşleştirme: önce şube telefonu (firma + şube), sonra kayıtlı telefon, sonra aynı isim; yoksa işletme adı yeni müşteri olur.
 function matchOrderCustomer(o) {
   const tel = waPhone(o.phone), phones = getPhones();
   const names = [...new Map(sales.map(s => s.customer).filter(Boolean).map(n => [fk(n), n.trim()])).values()];
+  const br = branchByPhone(tel);
+  if (br) return { name: names.find(n => fk(n) === fk(br.name)) || br.name, known: true, by: 'şube telefonu', branch: br.branch };
   if (tel) {
     const hit = names.find(n => waPhone(phones[fk(n)]) === tel);
     if (hit) return { name: hit, known: true, by: 'telefon' };
@@ -118,6 +120,10 @@ function matchOrderCustomer(o) {
 }
 // Siparişin carisi: yapıştırırken eşleşen; siteden gelende kayıtlı telefon ya da aynı ad, yoksa işletme adı
 const orderCust = o => o.customer || matchOrderCustomer(o).name;
+// Siparişin şubesi: pencerede seçilen ya da (siteden gelende) şube telefonundan
+const orderBranch = o => o.branch || (!o.customer && (branchByPhone(o.phone) || {}).branch) || '';
+// Sipariş mesajlarının numarası: şubenin kayıtlı numarası, yoksa siparişteki numara
+const orderTel = o => (o.branch && waPhone(branchPhone(orderCust(o), o.branch))) || waPhone(o.phone);
 
 // ---------- WhatsApp siparişi: WhatsApp'tan ya da telefonla gelen sipariş elle girilir; onay mesajı güncel site fiyatıyla (orderConfirmText) ----------
 let woCat = [], woQ = {}, woKey = '', woGuess = null, woPrice = {}, woPriceFor = null;   // woGuess: mesajda ürün yazılmayınca tahmin yapılan müşteri (müşteri değişince mesaj yeniden okunur); woPrice: pazarcıya girilen adet fiyatı (woPriceFor: hangi pazarcı)
@@ -142,7 +148,7 @@ function woName() {
 function woDraft() {
   const name = woName(), now = new Date(), mk = isMarket(name);
   return normOrder({ id: newId('O'), date: getTodayString(), time: pad(now.getHours()) + ':' + pad(now.getMinutes()), business: name, customer: name,
-    phone: getPhones()[fk(name)] || '', source: 'WhatsApp', branch: document.getElementById('wo-branch').value, state: 'yeni',
+    phone: custTel(name, document.getElementById('wo-branch').value), source: 'WhatsApp', branch: document.getElementById('wo-branch').value, state: 'yeni',
     lines: woCat.filter(p => woQ[p.name] > 0).map(p => ({ prod: p.name, qty: woQ[p.name], unit: p.unit, price: mk ? round2(num(woPrice[p.name]) * (sitePer(p.unit) || 1)) : p.price })) });   // pazarcı: girilen fiyat, diğerleri: site fiyatı
 }
 function woRender() {
@@ -258,7 +264,7 @@ function woSave(send) {
   const o = woDraft(); if (!o.customer || !o.lines.length) return;
   orders.unshift(o); saveAll(); closeModal('wo-modal');
   orderFilter = 'open'; renderOrders();
-  if (send) waTo(o.customer, orderConfirmText(o), () => { const t = getPhones()[fk(o.customer)]; if (!o.phone && t) { o.phone = t; saveAll(); renderOrders(); } });
+  if (send) waTo(o.customer, orderConfirmText(o), () => { const t = custTel(o.customer, o.branch); if (!o.phone && t) { o.phone = t; saveAll(); renderOrders(); } }, o.branch);
 }
 // ---------- Yapıştırma penceresi ----------
 function openOrderPaste() {
@@ -299,16 +305,16 @@ function previewOrder() {
     ${esc(orderSummary(order))}<br>
     ${esc(order.district)}${order.contact ? ' · ' + esc(order.contact) : ''}<br>
     ${order.weekly.length ? `Her hafta: ${weekText(order)}<br>` : ''}
-    ${m.known ? `<span class="or-ok">Kayıtlı müşteri: <b>${esc(m.name)}</b> (${m.by} eşleşti)</span>` : '<span class="or-new">Yeni müşteri olarak eklenecek</span>'}`);
+    ${m.known ? `<span class="or-ok">Kayıtlı müşteri: <b>${esc(m.name)}</b>${m.branch ? ' · ' + esc(m.branch) + ' şubesi' : ''} (${m.by} eşleşti)</span>` : '<span class="or-new">Yeni müşteri olarak eklenecek</span>'}`);
 }
 function saveOrderFromText() {
   if (!orderDraft) return;
   if (orders.some(x => x.id === orderDraft.id)) return previewOrder();
   const m = matchOrderCustomer(orderDraft);
-  const o = normOrder({ ...orderDraft, customer: m.name, state: 'yeni' });
+  const o = normOrder({ ...orderDraft, customer: m.name, branch: m.branch, state: 'yeni' });
   orders.unshift(o);
-  // Telefonu müşteri kartına yaz (cari ekstreden WhatsApp hatırlatması için); var olanın üstüne yazmaz
-  if (o.phone && !getPhones()[fk(m.name)]) setPhone(m.name, o.phone);
+  // Telefonu müşteri kartına yaz (cari ekstreden WhatsApp hatırlatması için); var olanın üstüne yazmaz, şube telefonu firmaya yazılmaz
+  if (o.phone && !m.branch && !getPhones()[fk(m.name)]) setPhone(m.name, o.phone);
   saveAll();
   closeModal('order-modal');
   orderFilter = 'open';
@@ -327,7 +333,7 @@ function orderWhen(o) {
   return day < t ? { t: 'Teslim günü geçti', late: 1 } : { t: (day === t ? 'Bugün' : day === toDateStr(tm) ? 'Yarın' : WEEKDAYS[d.day.getDay()]) + ' teslim' };
 }
 function orderCard(o) {
-  const sale = o.saleId && sales.find(s => s.id === o.saleId), tel = waPhone(o.phone), oid = esc(o.id);
+  const sale = o.saleId && sales.find(s => s.id === o.saleId), tel = orderTel(o), oid = esc(o.id), br = orderBranch(o);
   const btn = (label, fn, cls = '', aria = '') => `<button type="button" onclick="${fn}" class="oc-btn ${cls}"${aria ? ` aria-label="${aria}"` : ''}>${label}</button>`;
   const acts = [];
   if (sale) acts.push(btn('<i class="fa-solid fa-receipt" aria-hidden="true"></i>Satışı aç', `editRecord('sale','${esc(sale.id)}')`, 'oc-btn-main'));
@@ -345,7 +351,7 @@ function orderCard(o) {
     o.state !== 'iptal' && !sale ? mi(`setOrderState('${oid}','iptal')`, 'fa-solid fa-ban', 'İptal et') : '',
     mi(`deleteOrder('${oid}')`, 'fa-regular fa-trash-can', 'Sil', ' class="rc-del"')].join('');
   const who = o.customer || o.business, w = orderWhen(o), risk = orderOpen(o) && custRisk(who);
-  const meta = [o.btype && `<span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(o.btype)}</span>`, o.district && `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${esc(o.district)}</span>`, o.branch && `<span><i class="fa-solid fa-store" aria-hidden="true"></i>${esc(o.branch)} şubesi</span>`,
+  const meta = [o.btype && `<span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(o.btype)}</span>`, o.district && `<span><i class="fa-solid fa-location-dot" aria-hidden="true"></i>${esc(o.district)}</span>`, br && `<span><i class="fa-solid fa-store" aria-hidden="true"></i>${esc(br)} şubesi</span>`,
     o.contact && `<span><i class="fa-regular fa-user" aria-hidden="true"></i>${esc(o.contact)}</span>`, w && `<span class="oc-when${w.late ? ' oc-late' : ''}"><i class="fa-solid fa-truck" aria-hidden="true"></i>${w.t}</span>`,
     o.weekly && `<span class="oc-weekly"><i class="fa-solid fa-repeat" aria-hidden="true"></i>Her hafta: ${weekText(o)}</span>`].filter(Boolean).join('');
   const saleLine = sale ? `<div class="oc-sale"><i class="fa-solid fa-receipt" aria-hidden="true"></i><span>Satış ${formatMoney(sale.total)}, ${sale.paid >= sale.total ? 'tahsil edildi' : 'kalan ' + formatMoney(round2(sale.total - sale.paid))}</span></div>` : (o.saleId ? '<div class="oc-note">Bağlı satış silinmiş</div>' : '');
@@ -546,6 +552,7 @@ function stopWeekly(id) {
 function inviteList() {
   const tel = {}, app = {}, ph = getPhones();
   Object.keys(ph).forEach(k => { const t = waPhone(ph[k]); if (t) tel[t] = k; });
+  Object.values(getCust()).forEach(c => Object.values(c.bphones || {}).forEach(v => { const t = waPhone(v); if (t && c.name && !tel[t]) tel[t] = fk(c.name); }));   // şubeden gelen sipariş firmayı "Uygulamada" sayar
   orders.forEach(o => o.source !== 'WhatsApp' && [fk(o.customer || o.business), tel[waPhone(o.phone)]].forEach(k => { if (k && !(app[k] >= o.date)) app[k] = o.date; }));
   const since = toDateStr(new Date(Date.now() - 60 * 864e5)), vol = {};
   sales.forEach(s => { if (s.date >= since) vol[fk(s.customer)] = (vol[fk(s.customer)] || 0) + s.total; });
@@ -595,7 +602,7 @@ function findOrder(id) { return orders.find(o => o.id === id); }
 function setOrderState(id, state) {
   const o = findOrder(id); if (!o) return;
   o.state = state; saveAll(); renderOrders(); publishOrderStatus(o);
-  const tel = waPhone(o.phone);
+  const tel = orderTel(o);
   if (state === 'hazir' && tel && confirm('Müşteriye "siparişiniz hazır, teslimat rotasındasınız" mesajı gönderilsin mi?')) openWhatsApp(tel, readyText(o));
   if (state === 'yolda' && tel && confirm('Müşteriye "siparişiniz yola çıktı" mesajı gönderilsin mi?')) openWhatsApp(tel, onWayText(o));
   if (state === 'teslim' && tel && confirm('Müşteriye "teslim edildi" mesajı gönderilsin mi?')) openWhatsApp(tel, deliveredText(o));
@@ -625,7 +632,7 @@ function deleteOrder(id) {
   orders = orders.filter(x => x.id !== id); saveAll(); renderOrders();
 }
 function orderWhatsApp(id) {
-  const o = findOrder(id), tel = o && waPhone(o.phone); if (!tel) return;
+  const o = findOrder(id), tel = o && orderTel(o); if (!tel) return;
   openWhatsApp(tel, orderConfirmText(o));
 }
 // Müşteriye giden onay / teslim mesajı
@@ -731,7 +738,7 @@ async function orderToSale(id) {
   }
   note._cur = cur; note.classList.toggle('hidden', !note.innerHTML);
   showSaleRisk();
-  if (o.branch) document.getElementById('sale-branch').value = o.branch;
+  const br = orderBranch(o); if (br) document.getElementById('sale-branch').value = br;
   setModalTexts('sale', 'Siparişi Satışa Çevir', 'Satışı Kaydet');
   calcModalTotal('sale-items-container', 'sale-total-preview');
 }

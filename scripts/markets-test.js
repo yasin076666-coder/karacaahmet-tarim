@@ -145,10 +145,16 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.click('text=Cari ekle');
   await p.fill('#nc-name', 'Deniz Restoran'); await p.fill('#nc-phone', '123'); await p.click('#cust-form button[type=submit]');
   check(await p.locator('#cust-modal').isVisible(), 'geçersiz telefonda kaydetmiyor');
-  await p.fill('#nc-phone', '0533 222 11 00'); await p.fill('#nc-branches', 'Lara, Kaleiçi'); await p.fill('#nc-limit', '1000');
+  await p.fill('#nc-phone', '0533 222 11 00'); await p.fill('#nc-limit', '1000');
+  for (const [b, t] of [['Lara', '123'], ['Kaleiçi', '']]) { await p.click('.nc-br-add'); const r = p.locator('#nc-brs .nc-br').last(); await r.locator('.nc-bn').fill(b); await r.locator('.nc-bt').fill(t); }
+  check(await p.evaluate(() => document.activeElement.classList.contains('nc-bt')) && await p.locator('#nc-brs .nc-br').count() === 2, '"Şube ekle": her şubede ad ve telefon kutusu');
+  await p.click('#cust-form button[type=submit]');
+  check(await p.locator('#cust-modal').isVisible(), 'şube telefonu geçersizse kaydetmiyor');
+  await p.locator('#nc-brs .nc-bt').first().fill('0533 222 11 01');
   await p.click('#cust-form button[type=submit]');
   check((await p.locator('#all-customers').innerText()).includes('Deniz Restoran'), 'satışı olmayan normal müşteri "Diğer müşteriler"de');
-  check(await p.evaluate(() => { const i = custInfo('Deniz Restoran'); return !i.type && i.branches.join() === 'Lara,Kaleiçi' && i.limit === 1000 && getPhones()[fk('Deniz Restoran')] === '0533 222 11 00'; }), 'şubeler, limit ve telefon kaydedildi');
+  check(await p.evaluate(() => { const i = custInfo('Deniz Restoran'); return !i.type && i.branches.join() === 'Lara,Kaleiçi' && i.limit === 1000 && getPhones()[fk('Deniz Restoran')] === '0533 222 11 00' && JSON.stringify(i.bphones) === JSON.stringify({ [fk('Lara')]: '0533 222 11 01' }); }), 'şubeler, şube telefonu (Lara), limit ve telefon kaydedildi');
+  check(await p.evaluate(() => !!window.__ktGetData().cust[fk('Deniz Restoran')].bphones), 'şube telefonu eşitleme verisinde (iki telefona gider)');
   const due = await p.evaluate(() => dueCustomers().find(x => x.name === 'Pazar Hasan'));
   check(due && !!due.market, 'yarın pazarı olan pazarcı "Sipariş zamanı gelenler"de');
   check((await p.locator('#today-card').innerText()).includes('Yarın pazarı olan pazarcı'), 'ana ekranda "Yarın pazarı olan pazarcı" satırı');
@@ -174,8 +180,9 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   console.log('8) Restoran şubeleri');
   await p.evaluate(() => { localStorage.removeItem('tp_biz'); sales.unshift(normSale({ id: 'SKOR1', date: getTodayString(), customer: 'Kor Ateş', items: [{ prod: 'Kıvırcık', qty: 5, unit: 'adet', price: 15, total: 75 }], total: 75, paid: 0, payments: [] })); saveAll(); applyFilters(); switchTab('tab-reports', true); });
   await p.evaluate(() => openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')));
-  for (const b of ['Konyaaltı', 'Çarşı']) { await p.fill('#stmt-bname', b); await p.click('button[onclick="stmtAddBranch()"]'); }
-  check((await p.locator('#stmt-branches').innerText()).includes('Konyaaltı') && (await p.locator('#stmt-branches').innerText()).includes('Çarşı'), 'ekstreden iki şube eklendi');
+  for (const [b, t] of [['Konyaaltı', ''], ['Çarşı', '0532 444 55 66']]) { await p.fill('#stmt-bname', b); await p.fill('#stmt-btel', t); await p.click('button[onclick="stmtAddBranch()"]'); }
+  const sbr = await p.locator('#stmt-branches').innerText();
+  check(sbr.includes('Konyaaltı') && sbr.includes('Çarşı') && sbr.includes('0532 444 55 66') && await p.inputValue('#stmt-btel') === '', 'ekstreden iki şube eklendi, Çarşı telefonuyla');
   await p.evaluate(() => closeModal('stmt-modal'));
   await p.evaluate(() => openModal('sale-modal'));
   check(await p.locator('#sale-branch-wrap').isHidden(), 'boş formda şube seçimi yok');
@@ -189,6 +196,16 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.locator('#sale-form').evaluate(f => f.requestSubmit());
   const ks = await p.evaluate(() => sales.find(x => x.customer === 'Kor Ateş' && x.branch));
   check(ks && ks.branch === 'Çarşı', 'satış Çarşı şubesiyle kaydedildi');
+  await p.click('#market-wa .mk-send');
+  check(decodeURIComponent(opened.pop() || '').startsWith('https://wa.me/905324445566?text=✅ Siparişiniz teslim edildi'), 'Çarşı şubesinin teslim mesajı şubenin numarasına');
+  await p.evaluate(() => { sales.unshift(normSale({ id: 'SKOR2', date: getTodayString(), customer: 'Kor Ateş', branch: 'Konyaaltı', items: [{ prod: 'Kıvırcık', qty: 2, unit: 'adet', price: 15, total: 30 }], total: 30, paid: 0, payments: [] })); saveAll(); sendMarketWhatsApp('SKOR2'); });
+  check(await p.locator('#wa-modal').isVisible() && (await p.locator('#wa-name').innerText()) === 'Kor Ateş · Konyaaltı şubesi' && (await p.locator('#wa-note').innerText()).includes('şubeye kaydedilir'), 'numarası olmayan şubede (firmanın da yok) numara şube adıyla soruluyor');
+  await p.fill('#wa-tel', '0532 444 55 77'); await p.click('#wa-save');
+  check(decodeURIComponent(opened.pop() || '').startsWith('https://wa.me/905324445577?text=') && await p.evaluate(() => branchPhone('Kor Ateş', 'Konyaaltı') === '0532 444 55 77' && !getPhones()[fk('Kor Ateş')]), 'sorulan numara Konyaaltı şubesine kaydedildi, firmaya değil');
+  await p.evaluate(() => { setPhone('Kor Ateş', '0532 444 55 00'); sendMarketWhatsApp(sales.find(x => x.customer === 'Kor Ateş' && !x.branch).id); });
+  check(decodeURIComponent(opened.pop() || '').startsWith('https://wa.me/905324445500?text='), 'şubesiz satışın mesajı firmanın numarasına');
+  await p.evaluate(() => { setCustInfo('Kor Ateş', { bphones: {} }); setBranchPhone('Kor Ateş', 'Çarşı', '0532 444 55 66'); sendMarketWhatsApp('SKOR2'); setPhone('Kor Ateş', ''); });
+  check(decodeURIComponent(opened.pop() || '').startsWith('https://wa.me/905324445500?text='), 'numarası olmayan şubenin mesajı firmanın numarasına');
   await p.evaluate(() => { const t = document.getElementById('market-wa'); t && t.classList.remove('show'); switchTab('tab-sales', true); currentFilterMode = 'all'; applyFilters(); });
   check((await p.locator('#sales-list').innerText()).includes('· Çarşı'), 'satış kartında şube görünüyor');
   await p.evaluate(() => { switchTab('tab-reports', true); openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')); });
@@ -203,12 +220,13 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   console.log('9) Cariyi düzenleme: ad, tür, telefon, şube, silme');
   await p.evaluate(() => { switchTab('tab-reports', true); openStatement('customer', partyNames.customer.findIndex(x => x === 'Kor Ateş')); });
   await p.click('#stmt-cust-wrap .nc-edit');
-  check(await p.inputValue('#nc-name') === 'Kor Ateş' && (await p.inputValue('#nc-branches')).includes('Konyaaltı') && (await p.locator('#nc-title').innerText()) === 'Cariyi düzenle', 'düzenleme penceresi mevcut bilgilerle açılıyor');
+  const ncb = await p.evaluate(() => [...document.querySelectorAll('#nc-brs .nc-br')].map(r => r.querySelector('.nc-bn').value + '=' + r.querySelector('.nc-bt').value).join());
+  check(await p.inputValue('#nc-name') === 'Kor Ateş' && ncb === 'Konyaaltı=,Çarşı=0532 444 55 66' && (await p.locator('#nc-title').innerText()) === 'Cariyi düzenle', 'düzenleme penceresi mevcut bilgilerle açılıyor (şubeler telefonlarıyla) → ' + ncb);
   const nBefore = await p.evaluate(() => sales.filter(s => fk(s.customer) === fk('Kor Ateş')).length);
-  await p.fill('#nc-name', 'Kor Ateş Ocakbaşı'); await p.fill('#nc-branches', 'Çarşı'); await p.fill('#nc-phone', '0532 777 66 55');
+  await p.fill('#nc-name', 'Kor Ateş Ocakbaşı'); await p.locator('#nc-brs .nc-br').first().locator('button').click(); await p.fill('#nc-phone', '0532 777 66 55');
   await p.click('#nc-types [data-t="yemek"]'); await p.click('#cust-form button[type=submit]');
   check(await p.evaluate(n => sales.filter(s => s.customer === 'Kor Ateş Ocakbaşı').length === n && !sales.some(s => fk(s.customer) === fk('Kor Ateş')), nBefore), 'ad değişti, eski satışlar yeni ada geçti (cari bakiyesi korunur)');
-  check(await p.evaluate(() => { const i = custInfo('Kor Ateş Ocakbaşı'); return i.type === 'yemek' && i.branches.join() === 'Çarşı' && !custInfo('Kor Ateş').name && getPhones()[fk('Kor Ateş Ocakbaşı')] === '0532 777 66 55'; }), 'tür, şube listesi (Konyaaltı çıkarıldı) ve telefon güncellendi');
+  check(await p.evaluate(() => { const i = custInfo('Kor Ateş Ocakbaşı'); return i.type === 'yemek' && i.branches.join() === 'Çarşı' && JSON.stringify(i.bphones) === JSON.stringify({ [fk('Çarşı')]: '0532 444 55 66' }) && !custInfo('Kor Ateş').name && getPhones()[fk('Kor Ateş Ocakbaşı')] === '0532 777 66 55'; }), 'tür, şube listesi (Konyaaltı telefonuyla çıkarıldı, Çarşı telefonu yeni ada geçti) ve telefon güncellendi');
   check(await p.locator('#stmt-modal').isVisible() && (await p.locator('#stmt-body').innerText()).includes('Kor Ateş Ocakbaşı'), 'ekstre yeni adla yeniden açıldı');
   await p.click('#stmt-cust-wrap .nc-edit'); await p.fill('#nc-phone', ''); await p.fill('#nc-limit', ''); await p.click('#cust-form button[type=submit]');
   check(await p.evaluate(() => !getPhones()[fk('Kor Ateş Ocakbaşı')]), 'telefon boşaltılınca silindi');

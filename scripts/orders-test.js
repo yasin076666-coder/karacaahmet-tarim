@@ -366,6 +366,28 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.evaluate(() => { openWaOrder(); document.getElementById('wo-cust').value = 'Deneme Yemek'; woRender(); });
   check(await p.locator('#wo-prods .wo-price').count() === 0 && (await p.locator('#wo-prods .wo-p').nth(1).innerText()).includes('400 ₺'), 'yemek şirketinde fiyat kutusu yok, site fiyatı (400 ₺) yazıyor');
   await p.evaluate(() => closeModal('wo-modal'));
+  console.log('12) Şube telefonu: mesajlar şubeye, siteden gelen sipariş firma + şubeyle');
+  await p.evaluate(() => { setBranchPhone('Deneme Döner', 'Sahil', '0532 700 00 10'); window.__wa = []; openWaOrder(); document.getElementById('wo-cust').value = 'Deneme Döner'; woRender(); document.getElementById('wo-branch').value = 'Sahil'; woStep(0, 1); });
+  await p.click('#wo-send');
+  const sbo = await p.evaluate(() => orders[0]), sbu = decodeURIComponent(await p.evaluate(() => window.__wa.pop() || ''));
+  check(sbo.branch === 'Sahil' && sbo.phone === '0532 700 00 10' && sbu.startsWith('https://wa.me/905327000010?text=Merhaba, siparişiniz alınmıştır.'), 'WhatsApp siparişinde Sahil şubesi seçilince onay şubenin numarasına, siparişe şube numarası yazıldı');
+  await p.evaluate(id => { window.__wa = []; setBranchPhone('Deneme Döner', 'Merkez', '0532 700 00 11'); setOrderState(id, 'hazir'); }, wo.id);
+  check(decodeURIComponent(await p.evaluate(() => window.__wa.pop() || '')).startsWith('https://wa.me/905327000011?text=🚚 *Siparişiniz hazır*'), 'Merkez şubesine sonradan numara yazılınca eski siparişin hazır mesajı da şubeye');
+  const SID = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const sb = await p.evaluate(id => {
+    orders.unshift(normOrder({ id, date: getTodayString(), time: '10:00', business: 'Deneme Döner Sahil', phone: '+90 532 700 00 10', state: 'yeni', lines: [{ prod: 'Kıvırcık Marul', qty: 1, unit: '1 poşet · 10 adet', price: 500 }] }));
+    saveAll(); setOrderFilter('open'); const o = findOrder(id);
+    return { cust: orderCust(o), br: orderBranch(o), app: inviteList().find(x => x.name === 'Deneme Döner').app };
+  }, SID);
+  check(sb.cust === 'Deneme Döner' && sb.br === 'Sahil' && !!sb.app, 'siteden şube numarasıyla gelen sipariş: firma Deneme Döner, Sahil şubesi, firma "Uygulamada" → ' + JSON.stringify(sb));
+  check((await p.locator('#orders-list .oc').first().innerText()).includes('Sahil şubesi'), 'sipariş kartında şube görünüyor');
+  await p.evaluate(id => orderToSale(id), SID);
+  check(await p.inputValue('#sale-customer') === 'Deneme Döner' && await p.inputValue('#sale-branch') === 'Sahil', 'satışa çevirince firma ve şube kendiliğinden seçildi');
+  await p.evaluate(() => closeModal('sale-modal'));
+  await paste(MSG.replace('3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90', 'cccccccc-3333-4333-8333-333333333333').replace('0532 111 22 33', '0532 700 00 10'));
+  check((await p.locator('#order-preview').innerText()).includes('Kayıtlı müşteri: Deneme Döner · Sahil şubesi (şube telefonu eşleşti)'), 'yapıştırılan mesajda şube numarası: firma ve şube önizlemede');
+  await p.evaluate(() => saveOrderFromText());
+  check(await p.evaluate(() => { const o = orders[0]; return o.customer === 'Deneme Döner' && o.branch === 'Sahil' && getPhones()[fk('Deneme Döner')] === '0532 700 00 09'; }), 'kaydedilen siparişte firma ve şube; firmanın numarası değişmedi');
   check(errs.length === 0 && bad.length === 0, 'sayfa hatası ve eksik dosya yok ' + JSON.stringify([...errs, ...bad].slice(0, 3)));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

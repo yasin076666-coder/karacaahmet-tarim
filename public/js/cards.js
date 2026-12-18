@@ -461,13 +461,14 @@ function setPhone(name, tel) {
   saveCust(getCust());
 }
 // Kayıtlı numaraya WhatsApp mesajı açar. Numara yoksa pencerede sorar (cariye kaydedilir) ya da WhatsApp'ta kişi seçtirir.
-// done: mesaj WhatsApp'ta açılınca çağrılır (gönderildi işareti, erteleme)
+// done: mesaj WhatsApp'ta açılınca çağrılır (gönderildi işareti, erteleme). branch: şubenin numarası önce, yoksa firmanınki; sorulan numara şubeye kaydedilir
 let waNext = null;
-function waTo(name, text, done) {
-  const tel = waPhone(getPhones()[fk(name)]);
+function waTo(name, text, done, branch = '') {
+  const tel = waPhone(custTel(name, branch));
   if (tel) { openWhatsApp(tel, text); if (done) done(); return; }
-  waNext = { name, text, done };
-  document.getElementById('wa-name').textContent = name;
+  waNext = { name, text, done, branch };
+  document.getElementById('wa-name').textContent = name + (branch ? ` · ${branch} şubesi` : '');
+  document.getElementById('wa-note').textContent = `Numara bu ${branch ? 'şubeye' : 'cariye'} kaydedilir; sonraki mesajlar doğrudan gider.`;
   document.getElementById('wa-tel').value = '';
   document.getElementById('wa-err').hidden = true;
   openModal('wa-modal');
@@ -477,7 +478,7 @@ function waSend(pick) {
   const w = waNext; if (!w) return;
   const v = document.getElementById('wa-tel').value.trim(), tel = pick ? '' : waPhone(v);
   if (!pick && !tel) { document.getElementById('wa-err').hidden = false; return; }
-  if (tel) setPhone(w.name, v);
+  if (tel) w.branch ? setBranchPhone(w.name, w.branch, v) : setPhone(w.name, v);
   waNext = null; closeModal('wa-modal');
   openWhatsApp(tel, w.text);   // numarasızsa WhatsApp kişi seçtirir
   if (w.done) w.done();
@@ -520,8 +521,24 @@ function isMarket(name) { return custType(name) === 'pazarci'; }
 function setCustInfo(name, patch) {
   const c = getCust(), k = fk(name), v = Object.assign({}, c[k], { name: name.trim() }, patch);
   if (!v.type) delete v.type; if (!(v.limit > 0)) delete v.limit; if (v.prices && !Object.keys(v.prices).length) delete v.prices; if (v.days && !v.days.length) delete v.days; if (v.branches && !v.branches.length) delete v.branches;
+  const bp = {}; Object.keys(v.bphones || {}).forEach(b => { if (v.bphones[b] && (v.branches || []).some(x => fk(x) === b)) bp[b] = v.bphones[b]; });   // kaldırılan şubenin telefonu da gider
+  if (Object.keys(bp).length) v.bphones = bp; else delete v.bphones;
   if (Object.keys(v).length > 1) c[k] = v; else delete c[k];
   saveCust(c);
+}
+// Şube telefonu: custInfo.bphones = { 'şube küçük harf': tel } (ayarlarla eşitlenir). Şubenin satış/sipariş mesajları oraya, yoksa firmanın numarasına;
+// ekstre, hatırlatma, ay sonu, davet ve duyuru firmanın numarasına.
+const branchPhone = (name, branch) => (branch && (custInfo(name).bphones || {})[fk(branch)]) || '';
+const custTel = (name, branch) => branchPhone(name, branch) || getPhones()[fk(name)] || '';
+function setBranchPhone(name, branch, tel) { setCustInfo(name, { bphones: Object.assign({}, custInfo(name).bphones, { [fk(branch)]: tel }) }); }
+// Numara bir şubeye kayıtlıysa { name: firma, branch }: siteden şube sorumlusu sipariş verince firma ve şube kendiliğinden seçilir
+function branchByPhone(tel) {
+  tel = waPhone(tel); if (!tel) return null;
+  for (const c of Object.values(getCust())) {
+    const k = Object.keys(c.bphones || {}).find(b => waPhone(c.bphones[b]) === tel), b = k && (c.branches || []).find(x => fk(x) === k);
+    if (b && c.name) return { name: c.name, branch: b };
+  }
+  return null;
 }
 function setCustType(name, type) { setCustInfo(name, { type }); applyFilters(); }
 const custChip = name => { const t = custType(name); return t ? ` <span class="ct ct-${t}">${CUST_TYPES[t]}</span>` : ''; };
@@ -531,13 +548,16 @@ let ncType = '', ncDays = [], ncEdit = '';
 function openCustModal(type = '', name = '') {
   const i = name ? custInfo(name) : {}, val = (id, v) => { document.getElementById(id).value = v; };
   ncEdit = name || ''; ncType = name ? i.type || (type === 'tedarikci' ? type : '') : type; ncDays = (i.days || []).slice();
-  val('nc-name', name || ''); val('nc-phone', name ? getPhones()[fk(name)] || '' : ''); val('nc-branches', (i.branches || []).join(', ')); val('nc-limit', i.limit > 0 ? i.limit : '');
+  val('nc-name', name || ''); val('nc-phone', name ? getPhones()[fk(name)] || '' : ''); document.getElementById('nc-brs').innerHTML = (i.branches || []).map(b => ncBrRow(b, (i.bphones || {})[fk(b)])).join(''); val('nc-limit', i.limit > 0 ? i.limit : '');
   document.getElementById('nc-title').textContent = name ? 'Cariyi düzenle' : 'Yeni cari';
   document.getElementById('nc-del').classList.toggle('hidden', !name);
   renderCustModal(); openModal('cust-modal');
   // Gecikmeli odak, kullanıcı bu arada başka kutuya geçtiyse onu çalmasın ve pencereyi kaydırmasın (Kaydet dokunuşu boşa gidiyordu)
   setTimeout(() => { const f = document.getElementById('cust-form'); if (!f.contains(document.activeElement)) document.getElementById('nc-name').focus({ preventScroll: true }); }, 50);
 }
+// Şube satırı: ad, telefon (isteğe bağlı), kaldır
+const ncBrRow = (b = '', t = '') => `<div class="nc-br"><input class="nc-bn" maxlength="60" autocomplete="off" placeholder="Şube adı" aria-label="Şube adı" value="${esc(b)}"><input class="nc-bt" type="tel" inputmode="tel" placeholder="Şube telefonu" aria-label="Şube telefonu (isteğe bağlı)" value="${esc(t || '')}"><button type="button" aria-label="Şubeyi kaldır" onclick="this.parentNode.remove()">×</button></div>`;
+function ncAddBranch() { const el = document.getElementById('nc-brs'); el.insertAdjacentHTML('beforeend', ncBrRow()); el.lastElementChild.querySelector('input').focus(); }
 function setNewCustType(t) { ncType = t; renderCustModal(); }
 function toggleNewCustDay(d) { const i = ncDays.indexOf(d); if (i < 0) ncDays.push(d); else ncDays.splice(i, 1); renderCustModal(); }
 function renderCustModal() {
@@ -552,15 +572,17 @@ function saveCustModal(e) {
   const name = document.getElementById('nc-name').value.trim(), tel = document.getElementById('nc-phone').value.trim();
   if (!name) return;
   if (tel && !waPhone(tel)) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
+  const rows = [...document.querySelectorAll('#nc-brs .nc-br')].map(r => [r.querySelector('.nc-bn').value.trim(), r.querySelector('.nc-bt').value.trim()]).filter(r => r[0]);
+  const badBr = rows.find(r => r[1] && !waPhone(r[1])); if (badBr) return alert(`${badBr[0]} şubesi için geçerli bir cep telefonu girin (örn. 0532 123 45 67).`);
   if (ncEdit && name !== ncEdit) {
     if (fk(name) !== fk(ncEdit) && (custInfo(name).name || sales.some(s => fk(s.customer) === fk(name)) || purchases.some(x => fk(x.supplier) === fk(name))) && !confirm(`"${name}" adında bir cari zaten var. İki cari birleştirilsin mi?`)) return;
     renameCust(ncEdit, name);
   }
   if (tel || ncEdit) setPhone(name, tel);   // düzenlemede boş bırakılırsa telefon silinir
-  const old = custInfo(name), branches = ncEdit ? [] : (old.branches || []).slice();   // düzenlemede liste yazıldığı gibi
-  document.getElementById('nc-branches').value.split(',').map(x => x.trim()).filter(Boolean).forEach(b => { if (!branches.some(x => fk(x) === fk(b))) branches.push(b); });
+  const old = custInfo(name), branches = ncEdit ? [] : (old.branches || []).slice(), bphones = ncEdit ? {} : Object.assign({}, old.bphones);   // düzenlemede liste yazıldığı gibi
+  rows.forEach(([b, t]) => { if (!branches.some(x => fk(x) === fk(b))) branches.push(b); if (t) bphones[fk(b)] = t; });
   const lim = round2(num(document.getElementById('nc-limit').value));
-  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, days: ncType !== 'tedarikci' ? ncDays.slice().sort() : [], limit: lim });
+  setCustInfo(name, { type: ncType, added: old.added || getTodayString(), branches, bphones, days: ncType !== 'tedarikci' ? ncDays.slice().sort() : [], limit: lim });
   closeModal('cust-modal'); applyFilters();
   if (ncEdit) reopenStatement(name, ncType === 'tedarikci' ? 'supplier' : 'customer');
 }
@@ -601,7 +623,8 @@ function renderStmtCust() {
   document.getElementById('stmt-type').value = i.type || '';
   document.getElementById('stmt-limit').value = i.limit > 0 ? i.limit : '';
   const pr = i.prices || {}, days = i.days || [];
-  document.getElementById('stmt-branches').innerHTML = (i.branches || []).map(b => `<span class="sp">${esc(b)}<button type="button" aria-label="${esc(b)} şubesini kaldır" onclick="stmtDelBranch('${esc(b)}')">×</button></span>`).join('') || '<span class="text-slate-400">Şube yok.</span>';
+  const bp = i.bphones || {};
+  document.getElementById('stmt-branches').innerHTML = (i.branches || []).map(b => `<span class="sp">${esc(b)}${bp[fk(b)] ? ` <small>${esc(bp[fk(b)])}</small>` : ''}<button type="button" aria-label="${esc(b)} şubesini kaldır" onclick="stmtDelBranch('${esc(b)}')">×</button></span>`).join('') || '<span class="text-slate-400">Şube yok.</span>';
   document.getElementById('stmt-days-lbl').textContent = daysLabel(i.type);
   document.getElementById('stmt-days').innerHTML = dayChips(days, 'stmtToggleDay');
   document.getElementById('stmt-prices').innerHTML = Object.keys(pr).map(k => `<span class="sp">${esc(k)} ${formatMoney(pr[k])}<button type="button" aria-label="${esc(k)} özel fiyatını kaldır" onclick="stmtDelPrice('${esc(k)}')">×</button></span>`).join('') || '<span class="text-slate-400">Özel fiyat yok; son satış fiyatı önerilir.</span>';
@@ -612,10 +635,13 @@ function stmtAddPrice() {
   setCustInfo(n, { prices: Object.assign({}, custInfo(n).prices, { [fk(prodName(p.value))]: round2(num(v.value)) }) });
   p.value = ''; v.value = ''; renderStmtCust();
 }
+// Şube ekler; aynı şube telefonla yeniden eklenirse telefonu güncellenir
 function stmtAddBranch() {
-  const n = stmtName(), el = document.getElementById('stmt-bname'), b = el.value.trim(); if (!n || !b) return;
-  const bs = custInfo(n).branches || []; if (!bs.some(x => fk(x) === fk(b))) setCustInfo(n, { branches: bs.concat(b) });
-  el.value = ''; renderStmtCust(); renderStatement();
+  const n = stmtName(), el = document.getElementById('stmt-bname'), te = document.getElementById('stmt-btel'), b = el.value.trim(), t = te.value.trim(); if (!n || !b) return;
+  if (t && !waPhone(t)) return alert('Geçerli bir cep telefonu girin (örn. 0532 123 45 67).');
+  const i = custInfo(n), bs = i.branches || [];
+  setCustInfo(n, { branches: bs.some(x => fk(x) === fk(b)) ? bs : bs.concat(b), ...(t ? { bphones: Object.assign({}, i.bphones, { [fk(b)]: t }) } : {}) });
+  el.value = ''; te.value = ''; renderStmtCust(); renderStatement();
 }
 function stmtDelBranch(b) { const n = stmtName(); if (n) { setCustInfo(n, { branches: (custInfo(n).branches || []).filter(x => x !== b) }); renderStmtCust(); } }
 const branchOf = r => r.branch ? ` (${r.branch} şubesi)` : '';
@@ -655,12 +681,12 @@ function marketSaleText(s) {
 }
 function sendMarketWhatsApp(id) {
   const s = sales.find(x => x.id === id); if (!s) return;
-  const o = orders.find(x => x.saleId === id), ot = o && waPhone(o.phone), saved = getPhones()[fk(s.customer)];
+  const o = orders.find(x => x.saleId === id), ot = o && waPhone(o.phone), saved = custTel(s.customer, s.branch);   // şubeli satışta önce şubenin numarası
   if (ot && !waPhone(saved)) {   // siparişten gelen satış: numara siparişte yazılı (kayıtlı sabit hat varsa üzerine yazılmaz)
-    if (!saved) setPhone(s.customer, o.phone);
+    if (!saved) s.branch ? setBranchPhone(s.customer, s.branch, o.phone) : setPhone(s.customer, o.phone);
     return openWhatsApp(ot, marketSaleText(s));
   }
-  waTo(s.customer, marketSaleText(s));
+  waTo(s.customer, marketSaleText(s), null, s.branch);
 }
 // Satış kaydedilince altta çıkan öneri: dokununca WhatsApp hazır mesajla açılır
 function offerMarketWhatsApp(id) {
