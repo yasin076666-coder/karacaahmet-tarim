@@ -124,17 +124,18 @@ async function run() {
   const badges = await A2.locator('#all-customers span:has-text(" gün")').count();
   check(badges > 0, `cari listesinde gecikme rozeti var (${badges} müşteri)`);
   const idx = await A2.evaluate(() => partyNames.customer.findIndex(n => sales.some(s => s.customer === n && s.total - (s.paid || 0) > 0.005)));
-  await A2.evaluate(i => { window.__opened = []; window.open = u => { window.__opened.push(u); }; openStatement('customer', i); }, idx);
-  check(await A2.locator('#stmt-contact').isVisible(), 'müşteri ekstresinde telefon satırı görünüyor');
-  await A2.fill('#stmt-phone', '0532 123 45 67'); await A2.locator('#stmt-phone').dispatchEvent('change');
-  await A2.locator('#stmt-contact button').click();
+  await A2.evaluate(i => { window.__opened = []; window.open = u => { window.__opened.push(u); }; setPhone(partyNames.customer[i], ''); openStatement('customer', i); }, idx);
+  check(await A2.locator('#stmt-remind').isVisible(), 'müşteri ekstresinde "Hatırlat" düğmesi görünüyor');
+  await A2.locator('#stmt-remind').click();
+  check(await A2.locator('#wa-modal').isVisible(), 'numara yoksa "Hatırlat" numarayı soruyor');
+  await A2.fill('#wa-tel', '0532 123 45 67'); await A2.click('#wa-save');
   const url = (await A2.evaluate(() => window.__opened[0])) || '';
-  const want = await A2.evaluate(i => { const n = partyNames.customer[i]; return formatMoney(round2(sales.filter(s => fk(s.customer) === fk(n)).reduce((a, s) => a + s.total - (s.paid || 0), 0))); }, idx);
+  const want = await A2.evaluate(i => { const n = partyNames.customer[i]; return `bakiyeniz ${round2(sales.filter(s => fk(s.customer) === fk(n)).reduce((a, s) => a + s.total - (s.paid || 0), 0)).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺'dir`; }, idx);
   check(url.startsWith('https://wa.me/905321234567?text=') && decodeURIComponent(url).includes(want), `WhatsApp bağlantısı doğru numara ve bakiyeyle açıldı (${want})`);
   const name = await A2.evaluate(i => fk(partyNames.customer[i]), idx);
   check(await until(B, async () => (await data(B)).phones[name] === '0532 123 45 67'), 'telefon numarası B’ye eşitlendi');
   await A2.evaluate(() => { closeModal('stmt-modal'); openStatement('supplier', 0); });
-  check(!(await A2.locator('#stmt-contact').isVisible()), 'tedarikçi ekstresinde telefon satırı yok');
+  check(await A2.locator('#stmt-remind').isHidden(), 'tedarikçi ekstresinde "Hatırlat" yok');
 
   console.log('11) Fire kaydı eşitlenir');
   await A2.evaluate(() => { closeModal('stmt-modal'); openWasteModal(); });

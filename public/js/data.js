@@ -166,6 +166,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('purchase-date').value = getTodayString();
   document.getElementById('expense-date').value = getTodayString();
   setQuickDate('today');
+  document.getElementById('stmt-biz').value = getBiz();   // Ayarlar > İşletme adı
   updateBackupBanner();
   // Tarayıcıdan verilerin silinmemesini iste (desteklenirse)
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}

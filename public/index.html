@@ -595,7 +595,11 @@
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-xl w-full p-4 shadow-2xl overflow-y-auto max-h-[92vh]">
       <div class="flex justify-between items-center mb-2">
         <h3 id="stmt-title" class="font-bold text-sm text-slate-800"></h3>
-        <button type="button" onclick="closeModal('stmt-modal')" class="no-print text-slate-400 text-2xl leading-none">&times;</button>
+        <button type="button" onclick="closeModal('stmt-modal')" aria-label="Kapat" class="no-print text-slate-400 text-2xl leading-none">&times;</button>
+      </div>
+      <div id="stmt-acts" class="no-print st-acts">
+        <button type="button" onclick="stmtInfo()" class="pn-btn st-info"><i class="fa-regular fa-address-card" aria-hidden="true"></i><span id="stmt-info-l">Cari bilgileri</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        <button type="button" id="stmt-remind" onclick="remindWhatsApp()" class="pn-btn st-wa"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Hatırlat</button>
       </div>
       <div class="no-print grid grid-cols-2 gap-2 mb-2">
         <input type="date" id="stmt-start" onchange="renderStatement()" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs">
@@ -606,30 +610,6 @@
         <button type="button" id="sf-all" onclick="setStmtFilter('all')"></button>
         <button type="button" id="sf-open" onclick="setStmtFilter('open')"></button>
         <button type="button" id="sf-paid" onclick="setStmtFilter('paid')"></button></div></div>
-      <input type="text" id="stmt-biz" placeholder="İşletme adınız (ekstrede görünür)" oninput="saveBiz()" class="no-print w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs mb-2">
-      <div id="stmt-contact" class="no-print gap-2 mb-2" style="display:none">
-        <input type="tel" id="stmt-phone" placeholder="Cep telefonu (WhatsApp)" onchange="savePhone()" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
-        <button type="button" onclick="remindWhatsApp()" class="bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap"><i class="fa-brands fa-whatsapp"></i> Hatırlat</button>
-      </div>
-      <button type="button" id="stmt-sup-edit" onclick="openCustModal('tedarikci', partyNames.supplier[stmtCtx.ref])" class="nc-edit no-print mb-2" style="display:none"><i class="fa-regular fa-pen-to-square"></i> Tedarikçiyi düzenle</button>
-      <div id="stmt-cust-wrap" class="no-print gap-2 mb-2 text-xs" style="display:none">
-        <button type="button" onclick="openCustModal('', stmtName())" class="nc-edit"><i class="fa-regular fa-pen-to-square"></i> Cariyi düzenle <small>(ad, tür, telefon, günler, şubeler)</small></button>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="sc-f">Müşteri türü<select id="stmt-type" onchange="stmtSetType(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><option value="">Normal müşteri</option><option value="pazarci">Pazarcı</option><option value="yemek">Yemek şirketi</option></select></label>
-          <label class="sc-f">Borç limiti (₺)<input id="stmt-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" onchange="stmtSetLimit(this.value)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"></label>
-        </div>
-        <div id="stmt-days-wrap"><div class="font-semibold text-slate-600 mb-1"><span id="stmt-days-lbl">Pazar günleri</span> <span class="font-normal text-slate-400">(bir gün önce “Sipariş zamanı gelenler”de hatırlatılır)</span></div>
-          <div id="stmt-days" class="flex flex-wrap gap-1.5"></div>
-        </div>
-        <div><div class="font-semibold text-slate-600 mb-1">Şubeler <span class="font-normal text-slate-400">(varsa; satışta şube seçilir)</span></div>
-          <div id="stmt-branches" class="flex flex-wrap gap-1.5 mb-1.5"></div>
-          <div class="flex gap-1.5"><input id="stmt-bname" placeholder="Şube (örn. Konyaaltı)" aria-label="Şube adı" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><input id="stmt-btel" type="tel" inputmode="tel" placeholder="Telefonu" aria-label="Şube telefonu (isteğe bağlı)" class="bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddBranch()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
-        </div>
-        <div><div class="font-semibold text-slate-600 mb-1">Özel fiyatlar <span class="font-normal text-slate-400">(satışta bu fiyat önerilir)</span></div>
-          <div id="stmt-prices" class="flex flex-wrap gap-1.5 mb-1.5"></div>
-          <div class="flex gap-1.5"><input id="stmt-pprod" placeholder="Ürün (örn. Kıvırcık)" class="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><input id="stmt-pval" type="number" min="0" step="any" inputmode="decimal" placeholder="Fiyat ₺" class="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5"><button type="button" onclick="stmtAddPrice()" class="bg-slate-900 text-white px-3 rounded-xl font-bold">Ekle</button></div>
-        </div>
-      </div>
       <div id="stmt-body"></div>
       <div class="no-print flex gap-2 pt-3 text-xs">
         <button type="button" onclick="sharePdf()" class="flex-[2] py-2 text-white bg-indigo-600 rounded-xl font-bold">📄 PDF Paylaş</button>
@@ -808,28 +788,33 @@
     </form>
   </div>
 
-  <!-- MODAL: YENİ CARİ (müşteri, pazarcı, yemek şirketi) -->
+  <!-- MODAL: CARİ BİLGİLERİ (yeni cari ya da düzenleme; ekstreden "Cari bilgileri"): tür, ad, telefon, günler, şubeler, özel fiyatlar, borç limiti -->
   <div id="cust-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
-    <form id="cust-form" onsubmit="saveCustModal(event)" class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">
-      <div class="flex justify-between items-center"><h3 id="nc-title" class="font-bold text-sm text-slate-800">Yeni cari</h3>
-        <button type="button" onclick="closeModal('cust-modal')" aria-label="Kapat" class="text-slate-400 text-2xl leading-none">&times;</button></div>
+    <form id="cust-form" onsubmit="saveCustModal(event)" class="nc bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full shadow-2xl max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="nc-title">
+      <div class="bp-h nc-head"><h3 id="nc-title">Yeni cari</h3>
+        <button type="button" onclick="closeModal('cust-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <div class="bp nc-body">
       <div id="nc-types" class="nc-types" role="group" aria-label="Cari türü">
         <button type="button" data-t="" onclick="setNewCustType('')"><i class="fa-solid fa-user"></i><b>Müşteri</b><small>Restoran, market…</small></button>
         <button type="button" data-t="pazarci" onclick="setNewCustType('pazarci')"><i class="fa-solid fa-store"></i><b>Pazarcı</b><small>Pazar günleriyle</small></button>
         <button type="button" data-t="yemek" onclick="setNewCustType('yemek')"><i class="fa-solid fa-utensils"></i><b>Yemek şirketi</b><small>Toplu alım</small></button>
         <button type="button" data-t="tedarikci" onclick="setNewCustType('tedarikci')"><i class="fa-solid fa-truck"></i><b>Tedarikçi</b><small>Mal aldığınız</small></button>
       </div>
-      <label class="sc-f">Ad<input id="nc-name" required maxlength="80" autocomplete="off" placeholder="Örn. Kor Ateş" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-sm font-semibold"></label>
-      <label class="sc-f">Cep telefonu (WhatsApp)<input id="nc-phone" type="tel" inputmode="tel" placeholder="0532 123 45 67" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
-      <div id="nc-days-wrap" class="hidden"><div class="font-semibold text-slate-600 mb-1"><span id="nc-days-lbl">Pazar günleri</span> <span class="font-normal text-slate-400">(bir gün önce hatırlatılır)</span></div><div id="nc-days" class="flex flex-wrap gap-1.5"></div></div>
-      <div id="nc-br-wrap"><div class="font-semibold text-slate-600 mb-1">Şubeler <span class="font-normal text-slate-400">(varsa; telefonu yazılan şubenin teslim ve sipariş mesajları oraya gider)</span></div>
+      <label class="nc-f"><span class="bp-lbl">Ad</span><input id="nc-name" required maxlength="80" autocomplete="off" placeholder="Örn. Kor Ateş" class="nc-in nc-name"></label>
+      <label class="nc-f"><span class="bp-lbl">Cep telefonu (WhatsApp)<small class="nc-hint">Firmanın numarası. Borç hatırlatması buraya gider.</small></span><input id="nc-phone" type="tel" inputmode="tel" placeholder="0532 123 45 67" class="nc-in"></label>
+      <div id="nc-days-wrap" class="nc-sec hidden"><div class="bp-lbl"><span id="nc-days-lbl">Pazar günleri</span><small class="nc-hint">Bir gün önce hatırlatılır.</small></div><div id="nc-days" class="flex flex-wrap gap-1.5"></div></div>
+      <div id="nc-br-wrap" class="nc-sec"><div class="bp-lbl">Şubeler<small class="nc-hint">Numarası yazılan şubenin teslim ve sipariş mesajları oraya, yazılmayanınki firmanın numarasına gider.</small></div>
         <div id="nc-brs" class="nc-brs"></div>
-        <button type="button" onclick="ncAddBranch()" class="nc-br-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Şube ekle</button></div>
-      <label id="nc-lim-wrap" class="sc-f">Borç limiti (₺) <span class="font-normal text-slate-400">(isteğe bağlı)</span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2"></label>
-      <div class="flex gap-2 pt-1">
-        <button type="button" id="nc-del" onclick="deleteCustModal()" class="hidden px-3 py-2.5 text-rose-700 bg-rose-50 rounded-xl font-semibold">Sil</button>
-        <button type="button" onclick="closeModal('cust-modal')" class="flex-1 py-2.5 text-slate-600 bg-slate-100 rounded-xl font-medium">Vazgeç</button>
-        <button type="submit" class="flex-[2] py-2.5 nc-save">Kaydet</button>
+        <button type="button" onclick="ncAddRow('nc-brs', ncBrRow())" class="nc-br-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Şube ekle</button></div>
+      <div id="nc-pr-wrap" class="nc-sec"><div class="bp-lbl">Özel fiyatlar (₺)<small class="nc-hint">Satışta bu fiyat önerilir.</small></div>
+        <div id="nc-prs" class="nc-brs"></div>
+        <button type="button" onclick="ncAddRow('nc-prs', ncPrRow())" class="nc-br-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Özel fiyat ekle</button></div>
+      <label id="nc-lim-wrap" class="nc-f nc-sec"><span class="bp-lbl">Borç limiti (₺)<small class="nc-hint">İsteğe bağlı. Aşılınca satışta uyarı çıkar.</small></span><input id="nc-limit" type="number" min="0" step="any" inputmode="decimal" placeholder="Yok" class="nc-in"></label>
+      </div>
+      <div class="nc-acts">
+        <button type="button" id="nc-del" onclick="deleteCustModal()" class="pn-btn pn-btn-del hidden">Sil</button>
+        <button type="button" onclick="closeModal('cust-modal')" class="pn-btn">Vazgeç</button>
+        <button type="submit" class="pn-btn pn-btn-main">Kaydet</button>
       </div>
     </form>
   </div>
@@ -953,6 +938,11 @@
         <input id="fb-user-email" type="email" autocomplete="off" placeholder="E-posta" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
         <button id="fb-user-add" type="button" style="background:#213529;color:#fff;border-radius:8px;padding:8px 10px">Kullanıcı ekle</button>
       </div>
+    </div>
+    <div style="margin-top:10px;border-top:1px solid #e2e8f0;padding-top:10px">
+      <label for="stmt-biz"><strong>İşletme adı</strong></label>
+      <div style="font-size:12px;color:#64748b;margin:3px 0 7px">Cari ekstrenin üstünde ve müşteri mesajlarında görünür (pazarcılara gitmez).</div>
+      <input id="stmt-biz" type="text" maxlength="80" placeholder="Örn. Yeşil Hat Antalya" oninput="saveBiz()" style="border:1px solid #cbd5e1;border-radius:8px;padding:9px;width:100%;box-sizing:border-box">
     </div>
     <div style="font-size:11px;color:#64748b;margin-top:8px">Yerel kayıtlar önce korunur. İlk aktarım manuel onay ister. Çevrimdışı değişiklikler bu cihazda kalır; bağlantı ve bulut durumu burada gösterilir.</div>
   </div>
