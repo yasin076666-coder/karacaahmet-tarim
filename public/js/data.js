@@ -50,6 +50,10 @@ function normExpense(e) {
   };
 }
 
+// Ev ve birikim giderleri: kasadan/bankadan düşer, işin kârından düşmez (özette ayrı satır)
+const HOME_CATS = new Set(['Ev kirası', 'Site aidatı', 'Eminevim']);
+const isHome = e => HOME_CATS.has(e.category);
+
 function normList(arr, fn) {
   return (Array.isArray(arr) ? arr : []).filter(x => x && typeof x === 'object').map(fn);
 }
@@ -138,6 +142,15 @@ let cards = normList(safeLoad('tp_cards'), normCard);
 let cardPays = normList(safeLoad('tp_cardpay'), normCardPay);
 let cashMoves = normList(safeLoad('tp_cash'), normMove);
 let wastes = normList(safeLoad('tp_wastes'), normWaste); // fire ve sayım düzeltmeleri
+// Düzenli ödeme (kira, aidat, taksit): o ay kategorisinde gider girilince ödendi sayılır (cards.js regOf).
+// İsteğe bağlı taksit planı: total = borç/finansman tutarı, before = uygulamadan önce ödenen, fee = ödenmiş organizasyon ücreti (bilgi)
+function normReg(x) {
+  const r = { id: safeId(x.id, 'R'), name: String(x.name || '').trim().slice(0, 40) || 'Düzenli ödeme', cat: String(x.cat || 'Diğer'), amount: round2(Math.max(0, num(x.amount))), method: x.method === 'bank' || x.method === 'card' ? x.method : 'cash' };
+  if (num(x.day) >= 1) r.day = Math.min(31, Math.round(num(x.day)));
+  ['total', 'before', 'fee'].forEach(k => { if (num(x[k]) > 0) r[k] = round2(num(x[k])); });
+  return r;
+}
+let regs = normList(safeLoad('tp_regs'), normReg);
 let orders = []; // Yeşil Hat sipariş talepleri (js/orders.js doldurur)
 // Çöp kutusu: silinen kayıtların kopyası 15 gün tutulur, geri alınabilir (iki telefona eşitlenir)
 const TRASH_DAYS = 15;
@@ -174,7 +187,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
 // Bütün listeleri cihaza yazar (yazılamazsa hata fırlatır)
 function writeLists() {
-  Object.entries({ tp_sales: sales, tp_purchases: purchases, tp_expenses: expenses, tp_cards: cards, tp_cardpay: cardPays, tp_cash: cashMoves, tp_wastes: wastes, tp_orders: orders, tp_trash: trash })
+  Object.entries({ tp_sales: sales, tp_purchases: purchases, tp_expenses: expenses, tp_cards: cards, tp_cardpay: cardPays, tp_cash: cashMoves, tp_wastes: wastes, tp_orders: orders, tp_trash: trash, tp_regs: regs })
     .forEach(([k, v]) => localStorage.setItem(k, JSON.stringify(v)));
 }
 function saveAll() {

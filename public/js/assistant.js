@@ -5,12 +5,13 @@ const ASST_UNITS = { adet: 'adet', tane: 'adet', kilo: 'kg', kg: 'kg', kilogram:
 const ASST_NUM = { 'sıfır': 0, bir: 1, iki: 2, 'üç': 3, 'dört': 4, 'beş': 5, 'altı': 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10, yirmi: 20, otuz: 30, 'kırk': 40, elli: 50, 'altmış': 60, 'yetmiş': 70, seksen: 80, doksan: 90 };
 const ASST_CATS = [
   ['Mazot / Yakıt', /mazot|yakit|benzin|motorin|lpg/],
-  ['Nakliye / Taşıma', /nakliye|tasima|hamal|kargo/],
+  ['Eminevim', /emin ?evim/],
+  ['Site aidatı', /(?<!kart\w* )aidat/],   // kart aidatı ev gideri değil
   ['Araç Bakım / Tamir', /tamir|bakim|lastik|servis|sanayi/],
   ['Elektrik / Su / Fatura', /elektrik|fatura|dogalgaz|internet|telefon/],
   ['Yemek / Çay', /yemek|cay|kumanya|kahvalti|simit|ogle/],
   ['Market', /market|malzeme|poset|naylon|bakkal/],
-  ['Kira', /kira/],
+  ['Ev kirası', /kira/],
 ];
 const ASST_FILLER = new Set(['fatura', 'faturası', 'faturasi', 'faturayla', 'fiş', 'fişi', 'irsaliye', 'irsaliyesi', 'kayıt', 'kaydı', 'kaydet', 'alış', 'satış', 've', 'de', 'da', 'ile', 'için', 'lira', 'tl', '@', 'sattım', 'sattık', 'sattı', 'satış', 'sat', 'verdim', 'verdik', 'aldım', 'aldık', 'alış', 'ekle', 'kaydet', 'yaz', 'tane', 'bir', 'olarak', 'toplam', 'her', 'birim', 'fiyat', 'fiyatı', 'fiyatına', 'fiyatla', 'fiyatından']);
 const asstFold = s => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/â/g, 'a').replace(/î/g, 'i').replace(/û/g, 'u');
@@ -270,7 +271,8 @@ function asstReport(cmd) {
     return `Toplam alacak: <b>${formatMoney(bal(sales, 'customer'))}</b> · Toplam borç: <b>${formatMoney(bal(purchases, 'supplier'))}</b>`;
   }
   const S = sum(sales.filter(r => inR(r.date)), r => r.total), P = sum(purchases.filter(r => inR(r.date)), r => r.total);
-  const E = round2(sum(expenses.flatMap(expEntries).filter(x => inR(x.date)), x => x.amount) + sum(sales.flatMap(discountsOf).filter(p => inR(p.date)), p => p.amount) + sum(sales.filter(r => inR(r.date)), giftCost)); // kesinti ve hediye dahil
+  const expIn = h => sum(expenses.filter(e => isHome(e) === h).flatMap(expEntries).filter(x => inR(x.date)), x => x.amount), H = expIn(true);   // ev ve birikim kârdan ayrı
+  const E = round2(expIn(false) + sum(sales.flatMap(discountsOf).filter(p => inR(p.date)), p => p.amount) + sum(sales.filter(r => inR(r.date)), giftCost)); // kesinti ve hediye dahil
   if (cmd.metric === 'top') {
     const m = {}; sales.filter(r => inR(r.date)).forEach(r => r.items.forEach(i => { const k = fk(i.prod) + '|' + i.unit; const o = m[k] || (m[k] = { n: i.prod, u: i.unit, q: 0, t: 0 }); o.q += i.qty; o.t += i.total || round2(i.qty * i.price); }));
     const top = Object.values(m).sort((x, y) => y.t - x.t).slice(0, 3);
@@ -278,7 +280,7 @@ function asstReport(cmd) {
   }
   if (cmd.party && cmd.party.kind === 'customer') return `${label} <b>${esc(cmd.party.name)}</b>'e satış: <b>${formatMoney(sum(sales.filter(r => inR(r.date) && fk(r.customer) === fk(cmd.party.name)), r => r.total))}</b>`;
   if (cmd.metric === 'profit') return `${label}: satış ${formatMoney(S)} − alış ${formatMoney(P)} − gider ${formatMoney(E)} = net kâr <b>${formatMoney(round2(S - P - E))}</b>`;
-  if (cmd.metric === 'expense') return `${label} gider: <b>${formatMoney(E)}</b>` + (P ? ` (ayrıca mal alışı ${formatMoney(P)})` : '');
+  if (cmd.metric === 'expense') return `${label} gider: <b>${formatMoney(E)}</b>` + (P ? ` (ayrıca mal alışı ${formatMoney(P)})` : '') + (H ? `<br>Ev ve birikim ödemeleri (kârdan ayrı): <b>${formatMoney(H)}</b>` : '');
   if (cmd.metric === 'purchase') return `${label} mal alışı: <b>${formatMoney(P)}</b>`;
   if (cmd.metric === 'gift') {
     const m = {}; sales.filter(r => inR(r.date)).forEach(r => { const g = giftCost(r); if (g) m[r.customer.trim()] = (m[r.customer.trim()] || 0) + g; });

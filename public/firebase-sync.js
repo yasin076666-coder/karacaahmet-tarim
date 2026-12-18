@@ -4,7 +4,7 @@
    böylece çevrimdışı eklenen kayıt yüklenir, öbür telefonda silinen kayıt burada da silinir. */
 (function () {
   const $ = id => document.getElementById(id);
-  const KINDS = ['sales', 'purchases', 'expenses', 'cards', 'cardPays', 'cashMoves', 'wastes', 'orders', 'trash'];
+  const KINDS = ['sales', 'purchases', 'expenses', 'cards', 'cardPays', 'cashMoves', 'wastes', 'orders', 'trash', 'regs'];   // regs: düzenli ödemeler (eski sürüm bu türü hiç görmez, silemez)
   const COLLS = KINDS.concat('meta');            // meta/settings = { biz, phones }
   const BULK_DELETE_CONFIRM = 10;                // bundan çok silme tek seferde onaysız gitmez
   const status = $('fb-status'), actions = $('fb-cloud-actions'), authFields = $('fb-auth-fields');
@@ -33,7 +33,7 @@
   }
   // Anahtar->JSON haritasından uygulamanın beklediği veri nesnesi.
   function toAppData(m) {
-    const d = { sales: [], purchases: [], expenses: [], cards: [], cardPays: [], cashMoves: [], wastes: [], orders: [], trash: [], biz: '', phones: {}, markets: {}, cust: {}, dayp: {} };
+    const d = { sales: [], purchases: [], expenses: [], cards: [], cardPays: [], cashMoves: [], wastes: [], orders: [], trash: [], regs: [], biz: '', phones: {}, markets: {}, cust: {}, dayp: {} };
     Object.keys(m).forEach(key => {
       const [k] = key.split('/'), v = JSON.parse(m[key]);
       if (k === 'meta') { d.biz = typeof v.biz === 'string' ? v.biz : ''; d.phones = v.phones && typeof v.phones === 'object' ? v.phones : {}; d.markets = v.markets && typeof v.markets === 'object' ? v.markets : {}; d.cust = v.cust && typeof v.cust === 'object' ? v.cust : null; d.dayp = v.dayp && typeof v.dayp === 'object' ? v.dayp : {}; }

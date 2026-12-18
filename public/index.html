@@ -120,6 +120,7 @@
           <div class="ds-row ds-minus" id="ds-disc" hidden><span>Kesinti ve iskonto</span><b id="stat-discounts">₺0</b></div>
           <div class="ds-row ds-minus" id="ds-gift" hidden><span>Hediye ürün maliyeti</span><b id="stat-gifts">₺0</b></div>
           <div class="ds-net" id="ds-net"><span>Net kâr<small id="ds-margin"></small></span><b id="stat-net-profit">₺0</b></div>
+          <div class="ds-row ds-minus ds-home" id="ds-home" hidden><span>Ev ve birikim ödemeleri<small>Kira, aidat, Eminevim · kârdan ayrı</small></span><b id="stat-home">₺0</b></div>
         </div>
         <div>
           <p class="ds-sub">Açık hesaplar</p>
@@ -192,6 +193,11 @@
     <!-- SEKME 3: GİDERLER -->
     <div id="tab-expenses" class="tab-content space-y-3 hidden">
       <div class="tab-h"><h2>Giderler</h2><span class="tab-n"><span id="count-expenses">0</span> gider</span><button type="button" class="pn-btn pn-btn-main" onclick="openModal('expense-modal')"><i class="fa-solid fa-plus" aria-hidden="true"></i>Gider ekle</button></div>
+      <!-- Düzenli ödemeler (regular.js): bu ay ödendi mi, Öde, taksit planı -->
+      <section id="rg-panel" class="pn" aria-labelledby="rg-title">
+        <div class="pn-h"><span class="pn-ic pn-ic-a" aria-hidden="true"><i class="fa-solid fa-calendar-check"></i></span><span class="pn-tt"><b id="rg-title">Düzenli ödemeler</b><small id="rg-sub"></small></span><button type="button" class="pn-btn rg-add" onclick="openReg()" aria-label="Düzenli ödeme ekle"><i class="fa-solid fa-plus" aria-hidden="true"></i></button></div>
+        <div id="rg-list" class="pn-body"></div>
+      </section>
       <div class="flt-slot"></div>
       <section id="exp-dist" class="pn" aria-label="Gider dağılımı">
         <div class="pn-h"><span class="pn-ic pn-ic-r" aria-hidden="true"><i class="fa-solid fa-chart-pie"></i></span><span class="pn-tt"><b>Gider dağılımı</b><small id="exp-dist-sub"></small></span><b id="exp-dist-total" class="ed-tot"></b></div>
@@ -426,10 +432,13 @@
             <option value="Yemek / Çay">🍽️ Yemek / Çay / Kumanya</option>
             <option value="Market">🛒 Market / Malzeme</option>
             <option value="Elektrik / Su / Fatura">⚡ Elektrik / Su / Fatura</option>
-            <option value="Nakliye / Taşıma">🚚 Nakliye / Hamaliye</option>
             <option value="Araç Bakım / Tamir">🔧 Araç Bakım / Tamir</option>
-            <option value="Kira">🏢 Dükkan / Depo Kirası</option>
             <option value="Diğer">📦 Diğer Giderler</option>
+            <optgroup label="Ev ve birikim (işin kârından düşmez)">
+              <option value="Ev kirası">🏠 Ev kirası</option>
+              <option value="Site aidatı">🏢 Site aidatı</option>
+              <option value="Eminevim">🏦 Eminevim</option>
+            </optgroup>
           </select>
         </div>
         <div>
@@ -693,6 +702,32 @@
     </div>
   </div>
 
+  <!-- MODAL: DÜZENLİ ÖDEME (regular.js openReg): ad, aylık tutar, gün, kategori, ödeme şekli; isteğe bağlı taksit planı -->
+  <div id="reg-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
+    <form id="reg-form" onsubmit="saveReg(event)" class="nc bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full shadow-2xl max-h-[92vh]" role="dialog" aria-modal="true" aria-labelledby="rg-mtitle">
+      <div class="bp-h nc-head"><h3 id="rg-mtitle">Düzenli ödeme ekle</h3>
+        <button type="button" onclick="closeModal('reg-modal')" aria-label="Kapat" class="bp-x">&times;</button></div>
+      <div class="bp nc-body">
+        <label class="nc-f"><span class="bp-lbl">Adı</span><input id="rg-name" class="nc-in nc-name" maxlength="40" autocomplete="off" placeholder="Örn. Ev kirası"></label>
+        <div class="bp-two">
+          <label class="nc-f"><span class="bp-lbl">Aylık tutar (₺)</span><input id="rg-amount" class="nc-in" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+          <label class="nc-f"><span class="bp-lbl">Ayın kaçında <span>(isteğe bağlı)</span></span><input id="rg-day" class="nc-in" type="number" min="1" max="31" inputmode="numeric" placeholder="Örn. 15"></label>
+        </div>
+        <label class="nc-f"><span class="bp-lbl">Gider kategorisi<small class="nc-hint">O ay bu kategoride bu ödemenin gideri girilince ödendi sayılır.</small></span><select id="rg-cat" class="nc-in"></select></label>
+        <label class="nc-f"><span class="bp-lbl">Ödeme şekli</span><select id="rg-method" class="nc-in"><option value="cash">Nakit</option><option value="bank">Banka</option><option value="card">Kart</option></select></label>
+        <details id="rg-plan" class="nc-sec rg-plan">
+          <summary><span class="rg-ps"><b>Taksit planı</b><small>Eminevim gibi toplamı belli ödemeler: ödenen ve kalan görünür.</small></span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary>
+          <div class="rg-pf">
+            <label class="nc-f"><span class="bp-lbl">Toplam tutar (₺)<small class="nc-hint">Finansman ya da borcun tamamı.</small></span><input id="rg-total" class="nc-in" type="number" min="0" step="any" inputmode="decimal" placeholder="Örn. 3500000"></label>
+            <label class="nc-f"><span class="bp-lbl">Bugüne kadar ödenen (₺)<small class="nc-hint">Uygulamaya girilmemiş eski taksitlerin toplamı.</small></span><input id="rg-before" class="nc-in" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+            <label class="nc-f"><span class="bp-lbl">Organizasyon / katılım ücreti (₺)<small class="nc-hint">Ödendiyse yazın; bilgi olarak görünür, kalana katılmaz.</small></span><input id="rg-fee" class="nc-in" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+          </div>
+        </details>
+      </div>
+      <div class="nc-acts"><button type="button" id="rg-del" onclick="deleteReg()" class="pn-btn pn-btn-del hidden">Sil</button><button type="button" onclick="closeModal('reg-modal')" class="pn-btn">Vazgeç</button><button type="submit" class="pn-btn pn-btn-main">Kaydet</button></div>
+    </form>
+  </div>
+
   <!-- MODAL: AY SONU EKSTRELERİ -->
   <div id="monthend-modal" class="custom-modal fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white rounded-t-3xl sm:rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-3 text-xs overflow-y-auto max-h-[92vh]">
@@ -916,6 +951,7 @@
   <script src="js/orders.js"></script>
   <script src="js/sitecatalog.js"></script>
   <script src="js/holidays.js"></script>
+  <script src="js/regular.js"></script>
 
   <!-- Firebase bulut ayarları: küçük ayar simgesinden açılır; yerel kayıtlar korunur. -->
   <div id="firebase-panel" role="dialog" aria-label="Hesap Defterim bulut ayarları" aria-modal="false" style="display:none;position:fixed;z-index:99999;top:calc(72px + env(safe-area-inset-top));right:12px;width:min(370px,calc(100vw - 24px));max-height:calc(100dvh - 110px - env(safe-area-inset-top));overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:16px;box-shadow:0 12px 35px #21352930;padding:14px;font:13px/1.45 system-ui,sans-serif;color:#213529">

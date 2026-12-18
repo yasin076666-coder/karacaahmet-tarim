@@ -103,12 +103,15 @@ function renderExtras(fExp, fSal, fPur) {
     expEntries(e).forEach(x => { if (dateFilterPass(x.date)) ent.push({ e, amount: x.amount }); });
   });
   const expTotal = ent.reduce((a, x) => a + x.amount, 0);
+  const home = round2(ent.filter(x => isHome(x.e)).reduce((a, x) => a + x.amount, 0)), bizExp = round2(expTotal - home);   // ev ve birikim kârdan ayrı
   // Net kâr tek yerde: taksitli giderler + kesinti (tahsilat tarihine göre) + hediye maliyeti (satış tarihine göre)
   const disc = round2(sales.flatMap(discountsOf).filter(x => dateFilterPass(x.date)).reduce((a, x) => a + x.amount, 0));
   const gifts = round2(fSal.reduce((a, s) => a + giftCost(s), 0));
-  const sTot = fSal.reduce((a, x) => a + x.total, 0), net = round2(sTot - fPur.reduce((a, x) => a + x.total, 0) - expTotal - disc - gifts);
-  document.getElementById('stat-expenses').textContent = formatMoney(expTotal);
-  document.getElementById('stat-expenses').parentElement.classList.toggle('ds-z', !expTotal);
+  const sTot = fSal.reduce((a, x) => a + x.total, 0), net = round2(sTot - fPur.reduce((a, x) => a + x.total, 0) - bizExp - disc - gifts);
+  document.getElementById('stat-expenses').textContent = formatMoney(bizExp);
+  document.getElementById('stat-expenses').parentElement.classList.toggle('ds-z', !bizExp);
+  document.getElementById('stat-home').textContent = formatMoney(home);
+  document.getElementById('ds-home').hidden = !home;
   document.getElementById('stat-discounts').textContent = formatMoney(disc);
   document.getElementById('stat-gifts').textContent = formatMoney(gifts);
   document.getElementById('ds-disc').hidden = !disc; document.getElementById('ds-gift').hidden = !gifts; // sıfırsa satır gizli
@@ -214,7 +217,7 @@ function renderExtras(fExp, fSal, fPur) {
   }).join('') + `<div class="ed-pay">${pay('Nakit', 'fa-money-bill-wave', cash)}${pay('Banka', 'fa-building-columns', bank)}${pay('Kart', 'fa-credit-card', card)}</div>`;
 }
 const _render = render;
-render = function (a, b, c) { _render(a, b, c); renderExtras(c, a, b); renderCash(); renderTables(); };
+render = function (a, b, c) { _render(a, b, c); renderExtras(c, a, b); renderCash(); renderTables(); renderRegs(); };
 
 function stmtAllRows(kind, ref) {
   const rows = [];

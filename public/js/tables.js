@@ -84,7 +84,7 @@ function buildMonthly() {
   const mo = {}, M = k => mo[k] || (mo[k] = { s: 0, p: 0, g: 0, t: 0 });
   sales.forEach(r => { M(r.date.slice(0, 7)).s += r.total; M(r.date.slice(0, 7)).g += giftCost(r); r.payments.forEach(p => { if (p.kind === 'kesinti') M(p.date.slice(0, 7)).g += p.amount; else M(p.date.slice(0, 7)).t += p.amount; }); });
   purchases.forEach(r => { M(r.date.slice(0, 7)).p += r.total; });
-  expenses.forEach(e => expEntries(e).forEach(x => { M(x.date.slice(0, 7)).g += x.amount; }));
+  expenses.filter(e => !isHome(e)).forEach(e => expEntries(e).forEach(x => { M(x.date.slice(0, 7)).g += x.amount; }));   // ev ve birikim kârdan ayrı
   const keys = Object.keys(mo).sort().reverse(), T = { s: 0, p: 0, g: 0, t: 0 };
   const rows = keys.map(k => {
     const o = mo[k]; ['s', 'p', 'g', 't'].forEach(f => { T[f] += o[f]; });
@@ -157,7 +157,7 @@ function monthTotals() {
   const mo = {}, M = k => mo[k] || (mo[k] = { s: 0, c: 0 });
   sales.forEach(r => { M(r.date.slice(0, 7)).s += r.total; M(r.date.slice(0, 7)).c += giftCost(r); discountsOf(r).forEach(p => { M(p.date.slice(0, 7)).c += p.amount; }); });
   purchases.forEach(r => { M(r.date.slice(0, 7)).c += r.total; });
-  expenses.forEach(e => expEntries(e).forEach(x => { M(x.date.slice(0, 7)).c += x.amount; }));
+  expenses.filter(e => !isHome(e)).forEach(e => expEntries(e).forEach(x => { M(x.date.slice(0, 7)).c += x.amount; }));
   const t = getTodayString(), y = +t.slice(0, 4), m = +t.slice(5, 7), out = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(y, m - 1 - i, 1), k = d.getFullYear() + '-' + pad(d.getMonth() + 1);
@@ -238,7 +238,7 @@ function exportMovesCsv() {
 
 // Firebase köprüsü: mevcut hesaplama ve kayıt işlevleri değiştirilmeden veri erişimi açılır.
 window.__ktGetData = function () {
-  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust(), dayp: getDayPrices() };
+  return { schemaVersion: 1, sales, purchases, expenses, cards, cardPays, cashMoves, wastes, orders, trash, regs, biz: getBiz(), phones: getPhones(), markets: getMarkets(), cust: getCust(), dayp: getDayPrices() };
 };
 window.__ktApplyData = function (d) {
   if (!d || typeof d !== 'object') throw new Error('Bulut verisi geçersiz.');
@@ -252,6 +252,7 @@ window.__ktApplyData = function (d) {
   const known = new Set(orders.map(o => o.id));
   orders = normList(d.orders, normOrder);
   trash = normList(d.trash || [], normTrash);
+  regs = normList(d.regs || [], normReg);
   const arrived = orders.filter(o => o.state === 'yeni' && !known.has(o.id));
   try {
     writeLists();

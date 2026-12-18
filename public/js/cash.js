@@ -70,6 +70,8 @@ async function archiveRecords() {
   sales = sales.filter(r => !aS.includes(r));
   purchases = purchases.filter(r => !aP.includes(r));
   expenses = expenses.filter(e => !aE.includes(e));
+  // Taksit planlı düzenli ödemenin arşivlenen ödemeleri "önceden ödenen"e eklenir: ilerleme geri düşmesin
+  regs.filter(r => r.total).forEach(r => { const a = round2(aE.filter(e => regOf(r, e)).reduce((s, e) => s + e.amount, 0)); if (a) r.before = round2((r.before || 0) + a); });
   if (net !== 0) cashMoves.unshift({ id: newId('M'), date: cut, amount: net, note: `Devir (${formatDate(cut)} öncesi arşivlendi)` });
   if (netB !== 0) cashMoves.unshift({ id: newId('M'), date: cut, amount: netB, note: `Banka devir (${formatDate(cut)} öncesi arşivlendi)`, via: 'banka' });
   saveAll(); applyFilters();

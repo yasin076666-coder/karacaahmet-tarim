@@ -383,6 +383,8 @@ rect.ch-s{fill:var(--k-sales)}rect.ch-c{fill:var(--k-cost)}
 .ds-net b{font-size:19px;font-weight:700;color:var(--k-pos);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.2px}
 .ds-net.neg{background:var(--k-neg-bg)}
 .ds-net.neg b,.ds-net.neg small{color:var(--k-neg)}
+.ds-home{margin-top:6px;border-bottom:0}
+.ds-home>span small{display:block;font-size:12px;color:var(--k-muted)}
 .ds-sub{margin:16px 0 0;font-size:13px;font-weight:600;color:var(--k-muted)}
 .ds-link{width:100%;text-align:left}
 .ds-link:last-child{border-bottom:0}
@@ -444,6 +446,37 @@ rect.ch-s{fill:var(--k-sales)}rect.ch-c{fill:var(--k-cost)}
 .ed-pay span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:99px;background:var(--k-soft);border:1px solid var(--k-line2);font-size:13px;color:var(--k-muted)}
 .ed-pay b{font-weight:600;color:var(--k-ink);font-variant-numeric:tabular-nums}
 .ed-pay i{color:var(--k-faint)}
+/* Düzenli ödemeler (Gider sekmesi, regular.js): bu ayın durumu, Öde, taksit planı ilerlemesi */
+.rg-add{width:44px;padding:0}
+.rg-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:8px 0;border-top:1px solid var(--k-line2)}
+.rg-row:first-child{border-top:0;padding-top:0}
+.rg-main{display:flex;align-items:center;gap:10px;min-width:0;min-height:48px;border-radius:12px;text-align:left}
+.rg-main:active{background:var(--k-soft)}
+.rg-t{flex:1;min-width:0;display:grid;gap:2px}
+.rg-t b{font-size:15px;font-weight:600;color:var(--k-ink);overflow-wrap:anywhere}
+.rg-t small{font-size:12.5px;line-height:1.35;color:var(--k-muted)}
+.rg-done .rg-t small{color:var(--k-pos)}
+.rg-late .rg-t small{color:var(--k-neg);font-weight:600}
+.rg-amt{font-size:15px;font-weight:700;color:var(--k-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rg-pay{min-width:64px}
+.rg-ok{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--k-pos-bg);color:var(--k-pos);font-size:16px}
+.rg-pb{grid-column:1/-1;display:grid;gap:6px;margin-top:8px;padding:10px 12px;border-radius:14px;background:var(--k-soft)}
+.rg-bar{height:8px;border-radius:99px;background:var(--k-line);overflow:hidden}
+.rg-bar i{display:block;height:100%;border-radius:99px;background:var(--k-pos)}
+.rg-pl{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--k-muted)}
+.rg-pl b{font-weight:600;color:var(--k-ink);font-variant-numeric:tabular-nums}
+.rg-pb small{font-size:12.5px;line-height:1.35;color:var(--k-muted)}
+.rg-first{margin-top:12px}
+.rg-plan>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px}
+.rg-plan>summary::-webkit-details-marker{display:none}
+.rg-ps{flex:1;min-width:0;display:grid;gap:2px}
+.rg-ps b{font-size:14.5px;font-weight:600;color:var(--k-ink)}
+.rg-ps small{font-size:12px;line-height:1.35;color:var(--k-muted)}
+.rg-plan>summary i{color:var(--k-muted);font-size:13px;transition:transform .2s ease-out}
+.rg-plan[open]>summary i{transform:rotate(180deg)}
+.rg-pf{display:grid;gap:14px;margin-top:12px}
+.rg-main:focus-visible,.rg-plan>summary:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.rg-plan>summary i{transition:none}}
 .qa-b:focus-visible,.rc-main:focus-visible,.rc-pay:focus-visible,.rc-more>summary:focus-visible,.rc-menu button:focus-visible,.ds-link:focus-visible{outline:2px solid var(--k-ink);outline-offset:2px}
 
 /* ===== Özet sekmesi: kasa yalnız Özet'te; diğer sekmelerde başlık + ekle düğmesi ===== */

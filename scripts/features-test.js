@@ -127,6 +127,60 @@ const s = http.createServer((q, res) => { const u = q.url.split('?')[0]; const f
   await p.locator('#tt-list button[aria-label$="sil"]').click();   // onay penceresi otomatik kabul
   check((await p.locator('#tt-list').innerText()).includes('Kayıtlı tatil yok') && (await p.evaluate(() => toDateStr(deliveryDay({ date: '2026-12-03', time: '14:00', district: 'Kepez' }).day))) === '2026-12-03', 'silinince teslim günü normale döndü (16.00 öncesi: aynı gün)');
   await p.evaluate(() => closeModal('tatil-modal'));
+
+  console.log('7) Düzenli ödemeler (bugün 2 Aralık)');
+  await p.evaluate(() => { regs = []; saveAll(); setQuickDate('today'); switchTab('tab-expenses', true); });
+  check((await p.locator('#rg-list').innerText()).includes('Düzenli ödeme ekle'), 'boşken açıklama ve "Düzenli ödeme ekle"');
+  const addReg = async (o) => {
+    await p.click('#rg-panel .rg-add'); await p.fill('#rg-name', o.name); await p.fill('#rg-amount', String(o.amount));
+    if (o.day) await p.fill('#rg-day', String(o.day));
+    await p.selectOption('#rg-cat', o.cat); await p.selectOption('#rg-method', o.method || 'bank');
+    if (o.total) { await p.click('#rg-plan > summary'); await p.fill('#rg-total', String(o.total)); await p.fill('#rg-before', String(o.before)); await p.fill('#rg-fee', String(o.fee)); }
+    await p.click('#reg-form button[type=submit]');
+  };
+  await addReg({ name: 'Eminevim', amount: 35000, cat: 'Eminevim', total: 3500000, before: 560000, fee: 297500 });
+  await addReg({ name: 'Ev kirası', amount: 19000, cat: 'Ev kirası', day: 1 });
+  await addReg({ name: 'Site aidatı', amount: 1500, cat: 'Site aidatı', day: 4 });
+  const rgRow = n => p.locator('.rg-row', { hasText: n });
+  let em = await rgRow('Eminevim').innerText();
+  check(await p.evaluate(() => regs.length) === 3 && em.includes('Bu ay ödenmedi') && em.includes('₺560.000,00') && em.includes('%16') && em.includes('₺2.940.000,00') && em.includes('84 taksit kaldı') && em.includes('organizasyon ücreti ₺297.500,00 ödendi'), 'Eminevim: ödenen 560.000, %16, kalan 2.940.000, 84 taksit, organizasyon ücreti');
+  check(await rgRow('Ev kirası').evaluate(e => e.classList.contains('rg-late')) && (await rgRow('Ev kirası').innerText()).includes('Gecikti · son gün 1 Aralık'), 'ayın 1’i geçti: kira gecikti (kırmızı)');
+  check((await rgRow('Site aidatı').innerText()).includes('Son gün 4 Aralık · 2 gün kaldı'), 'aidat: son gün 4 Aralık, 2 gün kaldı');
+  check((await p.locator('#rg-sub').innerText()) === 'Aralık · ₺55.500,00 · kalan ₺55.500,00', 'başlıkta ay toplamı ve kalan → ' + await p.locator('#rg-sub').innerText());
+  let tcard = await p.locator('#today-card').innerText();
+  check(tcard.includes('Ev kirası ₺19.000,00 · gecikti (son gün 1 Aralık)') && tcard.includes('Site aidatı ₺1.500,00 · son gün 4 Aralık') && !tcard.includes('Eminevim'), 'Bugün yapılacaklar: gecikmiş kira, 2 gün kalan aidat; günsüz Eminevim ay sonuna kadar yok');
+  const net0 = await p.locator('#stat-net-profit').innerText(), exp0 = await p.locator('#stat-expenses').innerText(), mt0 = await p.evaluate(() => monthTotals().pop().c);
+  await rgRow('Eminevim').locator('.rg-pay').click();
+  check(await p.locator('#expense-modal').isVisible() && await p.inputValue('#expense-category') === 'Eminevim' && await p.inputValue('#expense-amount') === '35000' && await p.inputValue('#expense-desc') === 'Eminevim' && await p.evaluate(() => expMethod) === 'bank'
+    && (await p.locator('#expense-modal-title').innerText()).includes('Eminevim ödemesi'), '"Öde": gider formu dolu (Eminevim, 35.000, banka)');
+  await p.click('#expense-submit-btn');
+  em = await rgRow('Eminevim').innerText();
+  check(await rgRow('Eminevim').evaluate(e => e.classList.contains('rg-done')) && em.includes('Ödendi · 02.12.2026') && em.includes('₺595.000,00') && em.includes('%17') && em.includes('₺2.905.000,00') && em.includes('83 taksit kaldı'), 'ödendi: 595.000, %17, kalan 2.905.000, 83 taksit');
+  check((await p.locator('#rg-sub').innerText()).endsWith('kalan ₺20.500,00'), 'ay kalanı 20.500');
+  check(await p.locator('#stat-net-profit').innerText() === net0 && await p.locator('#stat-expenses').innerText() === exp0 && await p.evaluate(() => monthTotals().pop().c) === mt0, 'Eminevim net kârı, "Giderler"i ve grafik maliyetini değiştirmedi');
+  check(await p.evaluate(() => !document.getElementById('ds-home').hidden && document.getElementById('stat-home').textContent === '₺35.000,00'), 'özette ayrı satır: Ev ve birikim ödemeleri 35.000');
+  check(await p.evaluate(() => cashRows().filter(x => x.bank).some(x => x.amount === -35000)), 'bankadan 35.000 düştü');
+  const reply = await p.evaluate(() => asstReport({ period: 'today', metric: 'expense' }));
+  check(reply.includes('Ev ve birikim ödemeleri (kârdan ayrı): <b>₺35.000,00</b>'), 'asistan gider cevabında ayrı satır');
+  // Elle girilen gider: ev kategorisi tek ödemedeyse açıklamasız da sayılır; genel kategoride yalnız açıklamasında adı geçen
+  const m = await p.evaluate(() => {
+    const t = normReg({ id: 'RT', name: 'Telefon', cat: 'Elektrik / Su / Fatura', amount: 500 }); regs.push(t);
+    const r = regs.find(x => x.name === 'Ev kirası'), e = (category, desc) => ({ category, desc, amount: 1, date: getTodayString() });
+    const out = [regOf(r, e('Ev kirası', '')), regOf(t, e('Elektrik / Su / Fatura', 'Elektrik')), regOf(t, e('Elektrik / Su / Fatura', 'Telefon faturası Aralık'))];
+    regs = regs.filter(x => x.id !== 'RT'); return out;
+  });
+  check(m.join() === 'true,false,true', 'eşleşme: açıklamasız ev kirası sayılır; elektrik faturası telefon sayılmaz, "Telefon faturası" sayılır');
+  await rgRow('Ev kirası').locator('.rg-main').click();
+  check(await p.inputValue('#rg-name') === 'Ev kirası' && await p.inputValue('#rg-amount') === '19000' && await p.inputValue('#rg-day') === '1' && !(await p.locator('#rg-plan').evaluate(e => e.open)) && await p.locator('#rg-del').isVisible(), 'düzenleme penceresi dolu açıldı (plan kapalı, Sil görünür)');
+  await p.fill('#rg-amount', '21000'); await p.click('#reg-form button[type=submit]');
+  check((await rgRow('Ev kirası').innerText()).includes('₺21.000,00'), 'kira tutarı 21.000 oldu');
+  await rgRow('Site aidatı').locator('.rg-main').click(); await p.click('#rg-del');   // onay otomatik kabul
+  check(await p.evaluate(() => regs.length) === 2 && await p.evaluate(() => expenses.some(e => e.category === 'Eminevim')), 'silindi; girilmiş gider duruyor');
+  await p.reload({ waitUntil: 'networkidle' });
+  check(await p.evaluate(() => regs.map(r => r.name + ':' + r.amount).join()) === 'Eminevim:35000,Ev kirası:21000', 'yenileyince düzenli ödemeler duruyor');
+  await p.evaluate(() => { document.getElementById('archive-date').value = getTodayString(); window.exportData = () => {}; });
+  await p.evaluate(() => archiveRecords());
+  check(await p.evaluate(() => !expenses.some(e => e.category === 'Eminevim') && regs.find(r => r.name === 'Eminevim').before === 595000) && (await rgRow('Eminevim').innerText()).includes('₺595.000,00'), 'arşivlenen taksit "önceden ödenen"e eklendi, ilerleme 595.000 kaldı');
   check(errs.length === 0, 'sayfa hatası yok ' + errs.slice(0, 2));
   console.log(fails ? `SONUÇ: ${fails} BAŞARISIZ` : 'SONUÇ: TÜM KONTROLLER GEÇTİ'); await b.close(); s.close(); process.exit(fails ? 1 : 0);
 });

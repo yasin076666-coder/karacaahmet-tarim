@@ -117,6 +117,7 @@ async function run() {
   check(await denied(() => firebase.firestore().doc(`users/${firebase.auth().currentUser.uid}/appData/main`).set({ x: 1 })), 'eski tek belgeye yazma reddedildi');
   check(await denied(() => firebase.firestore().doc('users/baskasi/sales/S_1').set({ ownerUid: 'baskasi', data: { id: 'S_1' }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() })), 'başka hesaba yazma reddedildi');
   check(await denied(() => { const u = firebase.auth().currentUser.uid; return firebase.firestore().doc(`users/${u}/sales/S_X`).set({ ownerUid: u, data: { id: 'BASKA' }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }), 'kimliği tutmayan kayıt reddedildi');
+  check(await denied(() => firebase.firestore().doc('users/baskasi/regs/R_1').set({ ownerUid: 'baskasi', data: { id: 'R_1' }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() })), 'başka hesabın düzenli ödemesine yazma reddedildi');
   check(await A2.evaluate(() => firebase.firestore().doc(`users/${firebase.auth().currentUser.uid}/appData/main`).get().then(d => d.exists && d.data().revision === 122)), 'eski belge (rev 122) okunabiliyor ve değişmemiş');
 
   console.log('10) Gecikme rozetleri ve WhatsApp hatırlatma (A2)');
@@ -228,6 +229,13 @@ async function run() {
   check(await until(B, async () => (await data(B)).orders.some(o => o.business === 'Test Lokanta' && o.state === 'yeni')), 'A’da eklenen sipariş B’ye ulaştı');
   await B.evaluate(() => { setOrderState('11111111-2222-4333-8444-555555555555', 'hazir'); });
   check(await until(A2, async () => (await data(A2)).orders.some(o => o.business === 'Test Lokanta' && o.state === 'hazir')), 'B’deki durum değişikliği A’ya ulaştı');
+
+  console.log('20) Düzenli ödeme eşitlenir (yeni kayıt türü regs)');
+  await A2.evaluate(() => { regs.push(normReg({ id: 'R_test', name: 'Eminevim', cat: 'Eminevim', amount: 35000, method: 'bank', total: 3500000, before: 560000 })); saveAll(); applyFilters(); });
+  check(await until(B, async () => (await data(B)).regs.some(r => r.id === 'R_test' && r.before === 560000)), 'A’da eklenen düzenli ödeme B’ye ulaştı');
+  check(await until(B, async () => (await B.locator('#rg-list').innerText()).includes('₺2.940.000,00')), 'B’de Gider sekmesinde kalan 2.940.000');
+  await B.evaluate(() => { regs = regs.filter(r => r.id !== 'R_test'); saveAll(); applyFilters(); });
+  check(await until(A2, async () => !(await data(A2)).regs.some(r => r.id === 'R_test')), 'B’de silinen düzenli ödeme A’dan da silindi');
 
   const errs = [...A.errs, ...B.errs, ...A2.errs];
   check(errs.length === 0, 'sayfa hatası yok ' + (errs.length ? JSON.stringify(errs.slice(0, 3)) : ''));
