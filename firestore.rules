@@ -33,7 +33,7 @@ service cloud.firestore {
     // Eksik alan okunursa kural hata verir ve yazma reddedilir; bu yüzden hasAll gerekmez.
     function validLine(l) {
       return l.keys().hasOnly(['prod', 'qty', 'unit', 'price']) && l.prod.size() <= 80 && l.unit.size() <= 40 && l.qty is int && l.qty >= 1 && l.qty <= 500
-        && l.get('price', 0) is number;  // talep anındaki paket fiyatı
+        && l.get('price', 0) >= 0;  // talep anındaki paket fiyatı: sayı ve eksi değil (sayı olmayan karşılaştırma hata verir → red; ayrı "is number" 1000 ifade sınırını aşıyordu)
     }
     // 1–10 kalem (sitede en fazla 10 ürün çeşidi). Döngü olmadığı için kalemler tek tek denetlenir.
     // Kural dili istek başına 1000 ifadeyle sınırlı: kalem başına denetim kısa, kalem sayısı 10.
